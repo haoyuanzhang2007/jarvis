@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Jarvis uses the microphone to transcribe a meeting on this Mac when you choose Start transcribing.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Include other participants by transcribing audio from Mac apps when you explicitly select it.</string>
+</dict>
+</plist>

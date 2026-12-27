@@ -1,0 +1,32 @@
+#!/bin/sh
+# Cargo runner for the native macOS debug target. Keep the process attached
+# to cargo so Tauri can restart it on Rust edits, without bundling Next.js.
+set -eu
+contents="${LATENT_DATA_DIR:?}/../Jarvis Dev.app/Contents"
+mkdir -p "$contents/MacOS" "$contents/Resources"
+cat > "$contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Jarvis Dev</string>
+  <key>CFBundleDisplayName</key><string>Jarvis Dev</string>
+  <key>CFBundleIdentifier</key><string>app.latent.desktop.dev</string>
+  <key>CFBundleExecutable</key><string>jarvis-desktop</string>
+  <key>CFBundleIconFile</key><string>icon.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Jarvis uses the microphone to transcribe a meeting on this Mac when you choose Start transcribing.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Include other participants by transcribing audio from Mac apps when you explicitly select it.</string>
+</dict>
+</plist>
+PLIST
+cp icons/icon.icns "$contents/Resources/icon.icns"
+binary="$contents/MacOS/jarvis-desktop"
+cp "$1" "$binary.new"
+mv "$binary.new" "$binary"
+shift
+exec "$binary" "$@"

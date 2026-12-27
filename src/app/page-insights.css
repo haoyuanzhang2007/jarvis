@@ -1,0 +1,393 @@
+.discussion-pane[data-insights] .disc-pane-top {
+  height: var(--page-bar-height);
+}
+.discussion-pane[data-insights] header {
+  height: 52px;
+  padding: 0 7px;
+  border-bottom: 1px solid var(--border);
+}
+.insight-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 100%;
+}
+.insight-tabs button {
+  height: 28px;
+  border-radius: 6px;
+  padding: 0 8px;
+  position: relative;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  transition:
+    color var(--dur-1),
+    background-color var(--dur-1);
+}
+.insight-tabs button[aria-selected="true"] {
+  color: var(--fg);
+}
+.insight-tabs button[aria-selected="true"]::after {
+  position: absolute;
+  content: "";
+  inset: auto 8px -11px;
+  height: 2px;
+  background: currentColor;
+}
+.insight-tabs button:hover,
+.insight-setting:hover,
+.insight-all:hover,
+.insight-clear button:hover {
+  background: var(--hover-color);
+}
+.insight-analytics,
+.insight-updates {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.insight-analytics {
+  padding: 16px 29px 48px 16px;
+}
+.insight-analytics h3,
+.insight-analytics strong {
+  font-weight: 540;
+}
+.insight-analytics h3 > span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.insight-chart-heading,
+.insight-person,
+.insight-range,
+.insight-setting,
+.insight-clear,
+.insight-all,
+.insight-privacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.insight-chart-heading {
+  justify-content: space-between;
+}
+.insight-chart-heading h3 {
+  min-width: 0;
+}
+.insight-range,
+.insight-setting {
+  flex: none;
+  border-radius: 14px;
+  font-size: 13px;
+  padding: 0 8px 0 9px;
+  height: 24px;
+  font-weight: 500;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  gap: 6px;
+  transition: background-color var(--dur-1);
+}
+.insight-range:hover {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.insight-range-menu[role="menu"] {
+  min-width: 132px;
+}
+.insight-privacy-menu[role="menu"] {
+  min-width: 180px;
+}
+:is(.insight-range, .insight-setting) svg {
+  width: 13px;
+  height: 13px;
+}
+.insight-chart {
+  height: 168px;
+  margin: 20px 0 32px 26px;
+  padding-bottom: 24px;
+  font-size: 12px;
+  position: relative;
+}
+.insight-axis {
+  position: absolute;
+  right: calc(100% + 13px);
+  transform: translateY(-50%);
+}
+.insight-axis::after {
+  position: absolute;
+  content: "";
+  top: 50%;
+  left: calc(100% + 2px);
+  width: 10px;
+  border-top: 1px solid var(--workspace-hint);
+}
+.insight-bars {
+  position: relative;
+  height: 100%;
+  border-left: 1px solid var(--workspace-hint);
+  border-bottom: 1px solid var(--workspace-hint);
+  cursor: crosshair;
+}
+.insight-plot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  color: #468dff;
+}
+.insight-plot g + g {
+  color: #d6a046;
+}
+.insight-plot polygon {
+  opacity: 0.1;
+}
+.insight-plot g + g polygon {
+  fill: #fcf3de;
+  opacity: 1;
+}
+.dark .insight-plot g + g polygon {
+  fill: #473923;
+}
+.insight-bars > div {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  pointer-events: none;
+}
+.insight-bars > div[data-current] {
+  background: var(--workspace-hint);
+}
+.insight-point {
+  position: absolute;
+  inset-block-start: 10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+  width: 142px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  box-shadow:
+    0 2px 10px rgb(0 0 0 / 12%),
+    0 0 0 1px var(--border);
+  background: var(--bg);
+}
+.insight-point span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.insight-point span::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #468dff;
+}
+.insight-point span + span::before {
+  background: #d6a046;
+}
+.insight-point b {
+  font-weight: 550;
+  margin-inline-start: auto;
+}
+.insight-legend {
+  position: relative;
+}
+.insight-legend span {
+  position: absolute;
+  padding-top: 10px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.insight-legend span::before {
+  content: "";
+  width: 1px;
+  height: 6px;
+  background: var(--muted);
+  position: absolute;
+  inset: 0 auto auto 50%;
+}
+.insight-analytics > h3 {
+  margin: 30px 0 11px;
+}
+.insight-privacy {
+  justify-content: space-between;
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--surface);
+}
+.insight-privacy p,
+.insight-stats,
+.insight-analytics small,
+.insight-person time,
+.insight-update time {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.35;
+  margin-top: 3px;
+}
+.insight-setting {
+  height: 28px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+}
+.insight-clear {
+  font-size: 13px;
+  padding: 8px 0;
+}
+.insight-clear button {
+  padding: 4px;
+  border-radius: 5px;
+}
+.insight-clear button:last-child {
+  color: var(--danger);
+}
+.insight-person {
+  min-height: 43px;
+  margin: 5px 0 10px;
+}
+.insight-person time {
+  flex: none;
+  margin: 0 0 0 auto;
+}
+.insight-loading-row,
+.insight-update {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  padding: 15px 15px 18px 20px;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.insight-update h3 {
+  line-height: 20px;
+  margin-right: 22px;
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+.insight-update strong {
+  font-weight: 550;
+}
+.insight-update > button.shell-icon {
+  position: absolute;
+  right: 15px;
+  top: 11px;
+}
+.insight-update > .shell-icon svg {
+  width: 14px;
+}
+.insight-update :is(p, .insight-line) {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.insight-update time {
+  font-size: 12px;
+  color: var(--workspace-hint);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin: 3px 23px 12px 0;
+}
+.insight-line > * {
+  display: block;
+  white-space: pre-wrap;
+}
+.insight-line > span,
+.insight-line del {
+  color: var(--muted);
+}
+.insight-line > span {
+  font-size: 12px;
+}
+.insight-line del {
+  margin-bottom: 12px;
+}
+.insight-line ins {
+  color: #2878ed;
+  background: #e7effb;
+  text-decoration: none;
+  padding: 4px 2px;
+}
+.dark .insight-line ins {
+  color: #74b5ff;
+  background: #233755;
+}
+.insight-line > .insight-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  color: var(--workspace-hint);
+  margin-bottom: 3px;
+}
+.insight-field svg {
+  width: 16px;
+  height: 16px;
+}
+/* The compact feed presents each changed row independently. */
+.insight-line[data-block="tableRow"] :is(ins, del) {
+  padding: 4px;
+}
+.insight-line table {
+  width: auto;
+  max-width: 100%;
+  border-collapse: collapse;
+  font: inherit;
+  line-height: 20px;
+  text-decoration: inherit;
+}
+.insight-line td {
+  vertical-align: top;
+  border: 1px solid var(--border);
+  padding: 4px;
+  overflow-wrap: anywhere;
+  max-width: 132px;
+}
+.insight-line[data-block="title"] :is(ins, del) {
+  display: inline;
+  padding: 0;
+  margin: 0;
+}
+.insight-line[data-block="title"] del {
+  margin-inline-end: 5px;
+}
+.insight-line + .insight-line {
+  margin-top: 2px;
+}
+.insight-remaining {
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 3px 6px;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.insight-remaining:hover {
+  background: var(--hover-color);
+}
+.insight-all {
+  margin: 12px auto 32px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--workspace-ink);
+}
+.insight-all svg,
+.insight-error svg {
+  width: 15px;
+  height: 15px;
+}
+.insight-error,
+.insight-updates > p {
+  margin: 16px;
+  color: var(--muted);
+}
+.insight-error button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--accent);
+}

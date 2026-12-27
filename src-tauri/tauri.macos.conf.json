@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Jarvis",
+        "width": 1360,
+        "height": 900,
+        "minWidth": 800,
+        "minHeight": 580,
+        "center": true,
+        "resizable": true,
+        "maximizable": true,
+        "acceptFirstMouse": true,
+        "titleBarStyle": "Overlay",
+        "trafficLightPosition": { "x": 13, "y": 20 },
+        "hiddenTitle": true
+      }
+    ]
+  },
+  "bundle": {
+    "externalBin": [],
+    "macOS": {
+      "files": {
+        "Helpers/Jarvis Helper.app/Contents/Info.plist": "macos/jarvis-node.plist",
+        "Helpers/Jarvis Helper.app/Contents/MacOS/jarvis-node": "binaries/jarvis-node"
+      },
+      "minimumSystemVersion": "13.5",
+      "dmg": {
+        "windowSize": { "width": 660, "height": 400 },
+        "appPosition": { "x": 180, "y": 200 },
+        "applicationFolderPosition": { "x": 480, "y": 200 }
+      }
+    }
+  }
+}

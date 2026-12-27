@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="680" viewBox="0 0 1600 680" fill="none">
+  <title>Sea and headland</title>
+  <defs>
+    <filter id="grain" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" stitchTiles="stitch"/></filter>
+    <linearGradient id="water" x2=".21" y2="1"><stop stop-color="#52a6aa"/><stop offset="1" stop-color="#006774"/></linearGradient>
+    <pattern id="surf" width="190" height="70" patternUnits="userSpaceOnUse" patternTransform="skewX(-26)">
+      <path d="M14 15h16m70 42h33m14-24h14M45 41h14" stroke="#f9f2df" stroke-width="2.5" opacity=".43"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="680" fill="#b4d1db"/>
+  <path fill="#e2e1d3" d="M-70 101h550v32H260q-47 0-49 28h405q35 0 74 42H0ZM1000 160h214l81-26h442v73h-737q-22-27 0-47"/>
+  <path fill="#668fa3" d="M430 299l270-5 121-54 66 8 42-13 81 17 56-12 96 29 270-43 168 9v110H430Z"/>
+  <path fill="#315878" d="M1600 229l-267 20-112 28-231 34h610z"/>
+  <rect y="294" width="1600" height="386" fill="url(#water)"/>
+  <rect y="317" width="1600" height="363" fill="url(#surf)"/>
+  <path fill="#f1e2bf" d="M0 211q275-39 424 21l93 63 50 32-124 76 237 69 188 88-72 120H0Z"/>
+  <path fill="#2d5965" d="m0 182 285 38 124 29 111 88-91 32-47-40-108 73 121 39 89-14 305 109-19 144H0Z"/>
+  <path fill="#889c64" d="M0 43q239 143 425 179l93 116-189-51-70 76L0 410ZM0 406l91-20 255 44 172 116L0 621Z"/>
+  <path fill="#1e4046" d="M0 263l226 46-12 100 329 66 126 93 69 112H0Z"/>
+  <path fill="#f8e9cc" d="M343 238l7-71h19l8 79zm-1-81 17-16 19 16z"/>
+  <path fill="#c36548" d="M345 176h28v12h-28zm7-20h16v12h-16z"/>
+  <path d="m1045 404 40-2 12-1-13 11h-28Z" fill="#142e42"/><path fill="#fffbf0" d="m1073 343-25 55h25Zm4 21v34h16Z"/>
+  <path stroke="#c3e2d6" stroke-width="3" d="M929 418h158m-111 7h28m-213 17h52m371 84h180"/>
+  <rect width="1600" height="680" filter="url(#grain)" style="mix-blend-mode:multiply" opacity=".21"/>
+</svg>

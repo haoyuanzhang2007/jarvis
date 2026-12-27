@@ -1,0 +1,369 @@
+/* ============================================================================
+   Jarvis design tokens — see docs/DESIGN_SYSTEM.md
+   ----------------------------------------------------------------------------
+   Imported by globals.css. Rules:
+   1. Colours come from `--color-*` (Tailwind utilities) — never raw hex in a
+      component.
+   2. Motion comes from `--dur-*` + `--ease-*` — never an ad-hoc duration.
+   3. Layering comes from `--z-*` — never a magic z-index.
+   4. Radius/shadow come from the scale — never a one-off value.
+   Every token must exist in light (`:root`), dark (`.dark`) and high contrast
+   (`[data-contrast="more"]` + `.dark [data-contrast="more"]`).
+   ============================================================================ */
+
+:root {
+  /* Surfaces beyond bg/sidebar/surface (third elevation step). */
+  --surface-3: #e5e4e2;
+  --border-strong: #d3d3cf;
+  /* Form controls need a 3:1 boundary against the page (WCAG 1.4.11); the
+     hairline `--border` is deliberately too quiet for that job. */
+  --border-control: #8f8f88;
+  --fg-subtle: #6b6b65;
+  --accent-soft: rgba(47, 111, 159, 0.1);
+  /* Status inks are text colours, so each clears AA on every surface the
+     product puts them on (white, sidebar, surface). The previous amber was
+     2.75:1 and the red 4.26:1 — both failed normal text. */
+  --danger: #c23b36;
+  --danger-fg: #ffffff;
+  --danger-soft: rgba(194, 59, 54, 0.1);
+  --success: #3c7355;
+  --success-soft: rgba(60, 115, 85, 0.12);
+  --warning: #94640e;
+  --warning-soft: rgba(148, 100, 14, 0.14);
+  --overlay: rgba(15, 15, 15, 0.4);
+  --ring: rgba(47, 52, 55, 0.32);
+
+  /* Tag palette (10 hues): text / background / border per hue. */
+  --tag-gray-fg: #5a5a55;   --tag-gray-bg: #f1f1ef;   --tag-gray-bd: #e3e3e0;
+  --tag-brown-fg: #8a5a3b;  --tag-brown-bg: #f4eeee;  --tag-brown-bd: #ecdcd3;
+  --tag-orange-fg: #b5602a; --tag-orange-bg: #faebdd; --tag-orange-bd: #f2d5bd;
+  --tag-yellow-fg: #9a7621; --tag-yellow-bg: #fbf3db; --tag-yellow-bd: #f0e2b6;
+  --tag-green-fg: #3f7d54;  --tag-green-bg: #edf3ec;  --tag-green-bd: #d7e6d8;
+  --tag-blue-fg: #2a6bb0;   --tag-blue-bg: #e7f0fb;   --tag-blue-bd: #c9ddf5;
+  --tag-purple-fg: #6b4fa8; --tag-purple-bg: #f0ecf9; --tag-purple-bd: #ddd4f0;
+  --tag-pink-fg: #ad4a76;   --tag-pink-bg: #f9eef4;   --tag-pink-bd: #f0d6e3;
+  --tag-red-fg: #b03a38;    --tag-red-bg: #fbeceb;    --tag-red-bd: #f3d3d1;
+  --tag-teal-fg: #2c7a72;   --tag-teal-bg: #e8f2f1;   --tag-teal-bd: #cfe4e2;
+
+  /* Motion durations (one vocabulary for the whole app). */
+  --dur-stagger: 40ms;
+  --dur-hover: 70ms;
+  --dur-dismiss: 90ms;
+  --dur-control: 100ms;
+  --dur-menu: 110ms;
+  --dur-1: 120ms;
+  --dur-shift: 140ms;
+  --dur-fast: 150ms;
+  --dur-fade: 160ms;
+  --dur-slide: 165ms;
+  --dur-post-reveal: 170ms;
+  --dur-overlay: 200ms;
+  --ease-default: ease;
+  --ease-out: ease-out;
+  --ease-loop: ease-in-out;
+
+  /* Repeating indicators and the temporary edit highlight. */
+  --dur-pulse: 840ms;
+  --dur-caret: 850ms;
+  --dur-chart: 900ms;
+  --dur-spin: 1s;
+  --dur-highlight: 1050ms;
+  --dur-meter: 1100ms;
+  --dur-skeleton: 1300ms;
+  --dur-working: 1600ms;
+  --dur-jarvis-breathe: 3.8s;
+  --dur-jarvis-idle: 10.6s;
+  --dur-jarvis-read: 2.4s;
+  --dur-jarvis-think: 4.8s;
+  --dur-jarvis-speak: 3.6s;
+  --dur-jarvis-nod: 600ms;
+  --dur-jarvis-gesture: 480ms;
+  --dur-panel: 220ms;
+  --dur-sidebar: 200ms;
+  --ease-sidebar: cubic-bezier(0.2, 0, 0.2, 1);
+  --ease-open: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-panel: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --dur-2: 180ms;
+  --dur-3: 240ms;
+  --dur-4: 320ms;
+  --dur-note-stack: 350ms;
+
+  /* Layering. */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-sidebar: 30;
+  --z-overlay: 40;
+  --z-popover: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+  --z-drag: 90;
+
+  /* 4px spacing grid, for custom CSS only (Tailwind utilities already use it). */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Type scale — including the small steps the app actually uses. They were
+     written as arbitrary values (`text-[11px]`) only because no token existed
+     for them, which is exactly the inconsistency the audit flagged. */
+  --text-3xs: 0.625rem; /* 10px — dense chrome */
+  --text-2xs: 0.6875rem; /* 11px — metadata, captions */
+  --text-md: 0.8125rem; /* 13px — secondary body copy */
+
+  /* Page headings. Twelve surfaces wrote the same size and tracking as
+     arbitrary values, which is a token waiting to be named rather than twelve
+     coincidences. `page-title` is the document title itself; it sits one step
+     above every section heading so the page never reads as a flat outline. */
+  --text-title: 2rem; /* 32px — page headings */
+  --text-page-title: 2.5rem; /* 40px — the document title */
+  --tracking-title: -0.02em; /* page headings */
+  /* …and the same is true one step down: eleven panel/section headings shared
+     one tracking value. */
+  --tracking-heading: -0.01em; /* panel + section headings */
+}
+
+.dark {
+  --surface-3: #343434;
+  --border-strong: #454545;
+  --border-control: #707070;
+  --fg-subtle: rgba(255, 255, 255, 0.58);
+  --accent-soft: rgba(143, 189, 232, 0.16);
+  --danger: #ff8a85;
+  --danger-fg: #191919;
+  --danger-soft: rgba(255, 138, 133, 0.18);
+  --success: #7bc99a;
+  --success-soft: rgba(123, 201, 154, 0.22);
+  --warning: #e0b45c;
+  --warning-soft: rgba(224, 180, 92, 0.22);
+  --overlay: rgba(0, 0, 0, 0.55);
+  --ring: rgba(232, 232, 228, 0.35);
+
+  --tag-gray-fg: #c7c7c2;   --tag-gray-bg: #2f2f2f;   --tag-gray-bd: #3b3b3b;
+  --tag-brown-fg: #d3a88b;  --tag-brown-bg: #33291f;  --tag-brown-bd: #443528;
+  --tag-orange-fg: #e0a173; --tag-orange-bg: #362619; --tag-orange-bd: #4a3321;
+  --tag-yellow-fg: #d8bb6a; --tag-yellow-bg: #322b17; --tag-yellow-bd: #463c20;
+  --tag-green-fg: #93c9a4;  --tag-green-bg: #1e2a22;  --tag-green-bd: #2b3d30;
+  --tag-blue-fg: #8fbdee;   --tag-blue-bg: #1e2836;   --tag-blue-bd: #2a3a4f;
+  --tag-purple-fg: #b6a2e0; --tag-purple-bg: #282338; --tag-purple-bd: #382f4d;
+  --tag-pink-fg: #e2a0c0;   --tag-pink-bg: #33222b;   --tag-pink-bd: #472e3b;
+  --tag-red-fg: #e8938f;    --tag-red-bg: #34211f;    --tag-red-bd: #472c2a;
+  --tag-teal-fg: #7fc7bf;   --tag-teal-bg: #1c2b29;   --tag-teal-bd: #283d3a;
+}
+
+[data-contrast="more"] {
+  --surface-3: #e2e2de;
+  --border-strong: #4a4a4a;
+  --border-control: #4a4a4a;
+  --fg-subtle: #4a4a4a;
+  --ring: #000000;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.22);
+  --shadow-2: 0 6px 16px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.24);
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(0, 0, 0, 0.26);
+}
+
+.dark [data-contrast="more"] {
+  --surface-3: #3f3f3f;
+  --border-strong: #9a9a9a;
+  --border-control: #9a9a9a;
+  --fg-subtle: rgba(255, 255, 255, 0.72);
+  --ring: #ffffff;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.18);
+  --shadow-2: 0 6px 16px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.2);
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/* --- Keyframes (paired with the --animate-* theme tokens) ---------------- */
+@keyframes shimmer {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(2px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+/* Distinct animation names allow Radix Presence to wait for each exit. */
+@keyframes rise-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(2px) scale(.985); }
+}
+@keyframes scale-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(.98); }
+}
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slide-in-left {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slide-in-bottom {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+/* The undo-countdown bar. Lives here with the rest of the vocabulary so a
+   component never ships its own <style> block (and so the duration can be fed
+   from a local `--undo-window` var, which is data, not design). */
+@keyframes undo-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* --- Utilities ----------------------------------------------------------- */
+
+/* One focus ring, everywhere: a neutral outline plus a soft halo. */
+.focus-ring {
+  outline: none;
+}
+.focus-ring:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-focus);
+}
+
+/* Standard transitions (never animate layout on scroll). */
+.u-colors {
+  transition: background-color var(--dur-1) var(--ease-smooth),
+    border-color var(--dur-1) var(--ease-smooth),
+    color var(--dur-1) var(--ease-smooth);
+}
+.u-transform {
+  transition: transform var(--dur-1) var(--ease-smooth), opacity var(--dur-1) var(--ease-smooth);
+}
+.u-surface {
+  transition: background-color var(--dur-1) var(--ease-smooth),
+    box-shadow var(--dur-2) var(--ease-smooth);
+}
+
+/* Interactive surfaces: hover + press without layout shift. */
+.u-interactive {
+  transition: background-color var(--dur-1) var(--ease-smooth),
+    border-color var(--dur-1) var(--ease-smooth), color var(--dur-1) var(--ease-smooth),
+    transform var(--dur-1) var(--ease-smooth);
+}
+.u-interactive:active {
+  transform: scale(0.985);
+}
+
+/* Raised surfaces (popovers, menus, modals). */
+.surface-raised {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-2);
+  border-radius: var(--radius-card);
+}
+.surface-raised-strong {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-3);
+  border-radius: var(--radius-overlay);
+}
+
+/* Tag / chip. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-chip);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  border: 1px solid var(--tag-gray-bd);
+  background: var(--tag-gray-bg);
+  color: var(--tag-gray-fg);
+}
+
+/* Thin, non-intrusive scrollbars (Notion-like). */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+  background-clip: content-box;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Edge fade for scrolled lists. */
+.edge-fade-b {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+.edge-fade-t {
+  mask-image: linear-gradient(to top, #000 calc(100% - 24px), transparent);
+}
+.edge-fade-both {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--space-6),
+    #000 calc(100% - var(--space-6)),
+    transparent
+  );
+}
+
+/* Token-driven skeleton sweep (preferred over the legacy .notion-skeleton). */
+.u-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--surface-2) 0%,
+    var(--surface-3) 50%,
+    var(--surface-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: sweep 1.4s var(--ease-in-out-soft) infinite;
+}
+@keyframes sweep {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Never animate while the user is dragging a resizer. */
+.u-no-transition,
+.u-no-transition * {
+  transition: none !important;
+}

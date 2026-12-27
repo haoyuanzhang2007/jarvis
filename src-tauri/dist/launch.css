@@ -1,0 +1,247 @@
+/* Used by the local bootstrap and by the very first workspace paint.
+   All dimensions and fonts must work before the app or a font has loaded. */
+#jarvis-launch {
+  --launch-face-size: clamp(152px, 21vh, 184px);
+  --launch-note-fill: #fff;
+  --launch-paper: #fdfcf9;
+  --launch-ink: #221f1b;
+  --launch-caption: #716e69;
+  --launch-track: #e9e6e0;
+  --jarvis-bow: #f02e10;
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  place-items: center;
+  color: var(--launch-ink);
+  background: var(--launch-paper);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: normal;
+  text-align: center;
+  user-select: none;
+  isolation: isolate;
+}
+
+.jarvis-shell #jarvis-launch,
+html[data-jarvis-launch] #jarvis-launch,
+#jarvis-launch:target[data-step="4"],
+#jarvis-launch[data-visible] {
+  display: grid;
+}
+
+@media (prefers-color-scheme: dark) {
+  .jarvis-shell:not([data-theme="light"]) #jarvis-launch {
+    --launch-note-fill: #2c2a28;
+    --launch-paper: #1c1b1a;
+    --launch-ink: #f4f1eb;
+    --launch-caption: #b5b2ae;
+    --launch-track: #3e3c39;
+    --jarvis-bow: #ff6046;
+  }
+}
+.jarvis-shell[data-theme="dark"] #jarvis-launch,
+.dark #jarvis-launch {
+  --launch-note-fill: #2c2a28;
+  --launch-paper: #1c1b1a;
+  --launch-ink: #f4f1eb;
+  --launch-caption: #b5b2ae;
+  --launch-track: #3e3c39;
+  --jarvis-bow: #ff6046;
+}
+
+#jarvis-launch .launch-content {
+  position: relative;
+  width: 280px;
+  max-width: 95vw;
+  margin-block-end: 5vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+#jarvis-launch .launch-face {
+  display: block;
+  width: var(--launch-face-size);
+  height: var(--launch-face-size);
+  overflow: visible;
+}
+#jarvis-launch .launch-name {
+  margin-top: 14px;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 640;
+  letter-spacing: -.035em;
+}
+#jarvis-launch .launch-meter {
+  position: relative;
+  margin-top: 30px;
+  width: 248px;
+  max-width: 100%;
+  height: 5px;
+  background: var(--launch-track);
+  border-radius: 4px;
+  overflow: hidden;
+}
+#jarvis-launch .launch-meter > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--launch-ink);
+  transform-origin: left center;
+  /* A singular transform makes WebKit jump straight to the first stop.
+     This stays below one device pixel and still interpolates from rest. */
+  transform: scaleX(.0001);
+}
+#jarvis-launch[data-step="1"] .launch-meter > div { transform: scaleX(.16667); }
+#jarvis-launch[data-step="2"] .launch-meter > div { transform: scaleX(.33333); }
+#jarvis-launch[data-step="3"] .launch-meter > div { transform: scaleX(.5); }
+#jarvis-launch[data-step="4"] .launch-meter > div { transform: scaleX(.66667); }
+#jarvis-launch[data-step="5"] .launch-meter > div { transform: scaleX(.83333); }
+#jarvis-launch[data-step="6"] .launch-meter > div { transform: none; }
+#launch-label {
+  color: var(--launch-caption);
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 22px;
+  letter-spacing: .005em;
+}
+
+#jarvis-launch .launch-note {
+  display: none;
+  position: absolute;
+  top: calc(var(--launch-face-size) + 7px);
+  width: 200px;
+  height: 140px;
+  overflow: visible;
+}
+#jarvis-launch .launch-leaf { fill: var(--launch-note-fill); }
+#jarvis-launch .launch-fold { fill: var(--launch-track); }
+#jarvis-launch .launch-writing,
+#jarvis-launch .launch-box { stroke: var(--launch-caption); }
+#jarvis-launch .launch-check { stroke: var(--jarvis-bow); }
+@media (max-height: 500px) {
+  #jarvis-launch { --launch-face-size: 112px; }
+  #jarvis-launch .launch-content { margin-bottom: 0; }
+}
+
+/* A broken script must never trap the user behind the launch artwork. */
+html[data-jarvis-launch] #jarvis-launch:not([data-visible]),
+html:not(.jarvis-shell) #jarvis-launch:target[data-step="4"]:not([data-visible]) {
+  animation: launch-uncover 0s 12s forwards;
+}
+@keyframes launch-uncover { to { visibility: hidden; pointer-events: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The shell can briefly have an unstyled full-width track. Start transitions
+     only after the first styled frame so progress never slides backwards. */
+  .jarvis-shell:not([data-painted]) #jarvis-launch .launch-meter > div {
+    transform: scaleX(.0001);
+  }
+  .jarvis-shell[data-painted] #jarvis-launch .launch-meter > div,
+  #jarvis-launch[data-visible] .launch-meter > div {
+    will-change: transform;
+    transition: transform 300ms cubic-bezier(.28,.5,.36,1);
+  }
+  #jarvis-launch[data-step="6"] .launch-meter > div { transition-duration: 150ms; }
+  /* One continuous line, from the filled meter to the title. Both the
+     paper and its three lines are decorative and never block input. */
+  #jarvis-launch[data-visible="done"] {
+    pointer-events: none;
+    animation: launch-finish 170ms 650ms ease-out both;
+  }
+  #jarvis-launch[data-visible="done"] .launch-content {
+    animation: launch-lift 350ms 90ms ease-out both;
+  }
+  #jarvis-launch[data-visible="done"] :is(.launch-name, #launch-label) {
+    animation: launch-caption-out 110ms 78ms ease-in both;
+  }
+  #jarvis-launch[data-visible="done"] .launch-meter {
+    transform-origin: left center;
+    animation: launch-title 240ms 150ms cubic-bezier(.31,.66,.29,1) both;
+  }
+  #jarvis-launch[data-visible="done"] .launch-note {
+    display: block;
+    animation: launch-page 245ms 165ms cubic-bezier(.31,.66,.29,1) both;
+  }
+  #jarvis-launch[data-visible="done"] .launch-writing path {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: launch-line 170ms 292ms ease-in-out both;
+  }
+  #jarvis-launch[data-visible="done"] .launch-writing path:nth-child(2) { animation-delay: 334ms; }
+  #jarvis-launch[data-visible="done"] .launch-writing path:nth-child(3) { animation-delay: 378ms; }
+  #jarvis-launch[data-visible="done"] .launch-box {
+    animation: launch-draw-box 86ms 360ms ease-out both;
+  }
+  #jarvis-launch[data-visible="done"] .launch-check {
+    stroke-dasharray: 40;
+    animation: launch-tick 146ms 450ms cubic-bezier(.4,0,.2,1) both;
+  }
+  #jarvis-launch[data-visible="done"] .launch-face {
+    transform-origin: center 94%;
+    animation: launch-breathe 2.9s var(--launch-phase, 0ms) ease-in-out infinite,
+      launch-nod 430ms 195ms ease-in-out both;
+  }
+  #jarvis-launch [data-part] { transform-box: fill-box; transform-origin: center; }
+  #jarvis-launch [data-part="head"] {
+    transform-origin: 53% 94%;
+    animation: launch-look 2.9s ease-in-out infinite;
+  }
+  #jarvis-launch [data-part="brow"] { animation: launch-brow 2.9s ease-in-out infinite; }
+  #jarvis-launch [data-part="eye"] { animation: launch-blink 2.9s ease-in-out infinite; }
+  #jarvis-launch [data-part="bow"] { animation: launch-bow 2.9s ease-in-out infinite; }
+  /* Both documents use the same phase, independent of server start time. */
+  #jarvis-launch [data-part] { animation-delay: var(--launch-phase, 0ms); }
+  #jarvis-launch .launch-face {
+    will-change: transform;
+    animation: launch-breathe 2.9s var(--launch-phase, 0ms) ease-in-out infinite;
+  }
+  #jarvis-launch[data-visible="done"] .launch-content,
+  #jarvis-launch[data-visible="done"] .launch-note { will-change: transform, opacity; }
+}
+@keyframes launch-breathe {
+  0%, 100% { translate: 0 0; }
+  47% { translate: 0 -2.5px; }
+}
+@keyframes launch-lift { to { transform: translateY(-9px); } }
+@keyframes launch-caption-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes launch-title { to { transform: translate(62px,-46px) scaleX(.32); } }
+@keyframes launch-page {
+  from { opacity: 0; transform: translateY(13px) scale(.82,.24); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes launch-line { from { transform: scaleX(.0001); } to { transform: scaleX(1); } }
+@keyframes launch-draw-box { from { opacity: 0; } to { opacity: 1; } }
+@keyframes launch-tick { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+@keyframes launch-nod {
+  0%, 100% { transform: none; }
+  46% { transform: translateY(5px) rotate(3deg) scaleY(.965); }
+  80% { transform: translateY(-1px) rotate(-1deg); }
+}
+@keyframes launch-finish { to { opacity: 0; } }
+@keyframes launch-look {
+  0%, 54%, 100% { transform: none; }
+  16%, 23% { transform: translateY(-2%) rotate(7deg); }
+  39% { transform: translateY(1%) rotate(-2.5deg); }
+  70% { transform: translateY(2%) rotate(-3deg); }
+  78% { transform: translateY(-1%); }
+  89% { transform: none; }
+}
+@keyframes launch-brow {
+  0%, 6%, 39%, 100% { transform: none; }
+  15%, 24% { transform: translateY(-14%) rotate(-3deg); }
+}
+@keyframes launch-blink {
+  0%, 9%, 14%, 44%, 49%, 89%, 94%, 100% { transform: none; }
+  11%, 46%, 91% { transform: scaleY(.08); }
+}
+@keyframes launch-bow {
+  0%, 20%, 54%, 100% { transform: none; }
+  31% { transform: translateY(6%) rotate(-10deg); }
+  40% { transform: translateY(-4%) rotate(6deg); }
+  48% { transform: rotate(-1deg); }
+}
+@media (forced-colors: active) {
+  #jarvis-launch { --jarvis-bow: currentColor; }
+  #jarvis-launch .launch-meter { outline: 1px solid CanvasText; }
+  #jarvis-launch .launch-meter > div { background: CanvasText; forced-color-adjust: none; }
+}
+@media print { html #jarvis-launch:is(:target, [data-visible]) { display: none; } }

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Jarvis Dev",
+  "identifier": "app.latent.desktop.dev",
+  "build": {
+    "devUrl": "http://127.0.0.1:3200",
+    "beforeDevCommand": null
+  },
+  "app": {
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "hot-workspace",
+          "description": "Only the local development workspace. No sidecar, filesystem or database administration.",
+          "windows": ["main", "latent-page-*"],
+          "local": true,
+          "permissions": [
+            "allow-desktop-info",
+            "allow-recent-logs",
+            "allow-set-theme",
+            "allow-open-page-window",
+            "allow-desktop-notice",
+            "allow-read-chat-share",
+            "allow-window-chrome",
+            "allow-desktop-search",
+            "core:event:allow-listen",
+            "core:event:allow-unlisten"
+          ]
+        },
+        {
+          "identifier": "hot-command",
+          "windows": ["latent-command"],
+          "local": true,
+          "permissions": [
+            "allow-desktop-search",
+            "core:event:allow-listen",
+            "core:event:allow-unlisten"
+          ]
+        }
+      ]
+    },
+    "windows": [
+      {
+        "label": "main",
+        "url": "api/desktop/launch/index.html",
+        "title": "Jarvis Dev",
+        "width": 1360,
+        "height": 900,
+        "minWidth": 800,
+        "minHeight": 580,
+        "resizable": true,
+        "maximizable": true,
+        "acceptFirstMouse": true,
+        "center": true,
+        "titleBarStyle": "Overlay",
+        "trafficLightPosition": { "x": 13, "y": 20 },
+        "hiddenTitle": true
+      }
+    ]
+  },
+  "bundle": {
+    "active": false,
+    "resources": [],
+    "externalBin": []
+  }
+}

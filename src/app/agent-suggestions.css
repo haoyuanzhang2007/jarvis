@@ -1,0 +1,171 @@
+.agent-review {
+  color: var(--fg);
+  background: var(--bg);
+  margin: 9px 0 6px;
+  padding: 9px 11px;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.035);
+  font: 13px/1.45 var(--font-sans);
+}
+.agent-review :is(header, footer, .review-page, .review-total, button) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.agent-review :is(header, .review-total) {
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 24px;
+}
+.agent-review header {
+  gap: 1px;
+}
+.agent-review header strong {
+  font-weight: 550;
+  font-size: 13px;
+  margin-inline-end: auto;
+  color: var(--fg);
+}
+.agent-review header span {
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: 4px;
+}
+.agent-review svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  stroke-width: 1.75;
+}
+.agent-review .shell-icon {
+  width: 23px;
+  height: 23px;
+  justify-content: center;
+}
+.agent-review .review-detail {
+  padding: 3px 0 1px;
+  animation: workspace-menu-in var(--dur-menu) var(--ease-open);
+  transform-origin: center;
+}
+.agent-review .review-page {
+  font-size: 12px;
+  line-height: 20px;
+  width: fit-content;
+  max-width: 100%;
+  text-decoration: none;
+  color: var(--muted);
+  padding: 0 3px;
+  margin-inline-start: -3px;
+  border-radius: 4px;
+}
+.agent-review .review-page span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-review .review-diff,
+.agent-review .review-history {
+  margin: 7px 0 4px;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: min(30vh, 216px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.agent-review .review-phrase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.45;
+}
+.agent-review .review-phrase svg {
+  color: var(--muted);
+}
+.agent-review .review-phrase :is(ins, del) {
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.agent-review :is(del, ins) {
+  padding: 1px 1.5px;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.agent-review del {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.agent-review ins {
+  background: var(--success-soft);
+  color: var(--success);
+  text-decoration: none;
+}
+.agent-review p,
+.agent-review small {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 5px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.agent-review .review-history {
+  padding-top: 3px;
+  border-top: 1px solid var(--border);
+}
+.agent-review p[role="alert"] {
+  color: var(--danger);
+}
+.agent-review footer {
+  margin-top: 9px;
+  gap: 5px;
+  justify-content: flex-end;
+}
+.agent-review footer button {
+  min-height: 26px;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.agent-review footer button:last-child {
+  color: var(--success);
+  font-weight: 550;
+  background: var(--success-soft);
+}
+.agent-review
+  :is(.review-page:hover, footer button:hover, .review-total:hover) {
+  background: var(--hover-color);
+}
+.agent-review footer button:last-child:hover {
+  background: color-mix(in srgb, var(--success) 22%, transparent);
+}
+.agent-review button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.agent-review.review-finished {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+.agent-review .review-total {
+  padding: 1px 4px;
+  border-radius: 5px;
+}
+.agent-review .review-total[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.disc-card .agent-review:not(.review-finished) {
+  margin-inline-start: -3px;
+  padding: 7px 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-review .review-detail {
+    animation: none;
+  }
+}

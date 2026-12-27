@@ -1,0 +1,540 @@
+/* A place edits as a single value, even in a narrow table column or peek. */
+.db-place-popup {
+  width: min(340px, var(--radix-popover-content-available-width, 340px));
+  max-height: var(--radix-popover-content-available-height, 520px);
+  padding: 0;
+  overflow: auto;
+  border-radius: 11px;
+}
+.place-picker {
+  font-size: 14px;
+  color: var(--fg);
+  line-height: 1.35;
+}
+.place-picker svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
+  stroke-width: 1.8;
+}
+.place-query {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.place-picker input {
+  background: transparent;
+  min-width: 0;
+  width: 100%;
+  outline: none;
+  color: var(--fg);
+  font-size: 14px;
+}
+.place-picker input::placeholder {
+  color: var(--muted);
+  opacity: 0.83;
+}
+.place-picker p {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 10px 12px;
+}
+.place-picker p[role="alert"] {
+  color: var(--danger);
+  padding: 0;
+}
+.place-results:not(:empty),
+.place-tools {
+  padding: 5px;
+}
+.place-results {
+  overflow-y: auto;
+  max-height: min(35vh, 258px);
+}
+.place-results:not(:empty),
+.place-picker p + .place-tools {
+  border-bottom: 1px solid var(--border);
+}
+.place-results button,
+.place-tools button,
+.place-edit-actions button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  min-height: 31px;
+  gap: 9px;
+  border-radius: 6px;
+  text-align: start;
+  padding: 5px 8px;
+  transition: background-color var(--dur-menu);
+}
+.place-picker :is(button:hover, button[aria-selected="true"]) {
+  background: var(--hover-color);
+}
+.place-picker button span {
+  display: block;
+  min-width: 0;
+}
+.place-picker :is(strong, small) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.place-picker strong {
+  font-weight: 460;
+}
+.place-picker small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 1px;
+}
+.place-picker form {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.place-picker form input {
+  border-radius: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+}
+.place-picker form input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.place-coordinates {
+  display: flex;
+  gap: 10px;
+}
+.place-coordinates label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.place-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.place-edit-actions button {
+  width: auto;
+  font-size: 13px;
+  padding-inline: 11px;
+}
+.place-edit-actions button[type="submit"] {
+  background: #2383e2;
+  color: white;
+}
+.place-edit-actions button[type="submit"]:enabled:hover {
+  background: #1c75c9;
+}
+.place-picker button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.db-map {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  user-select: none;
+  background: var(--surface-2);
+  border-radius: 8px;
+  cursor: grab;
+  width: 100%;
+  height: clamp(370px, 49cqi, min(68vh, 720px));
+  outline-offset: 2px;
+  touch-action: none;
+}
+.db-map[data-moving] {
+  cursor: grabbing;
+}
+.db-map[data-moving] .map-pin-button,
+.db-map[data-picking] .map-pin-button {
+  pointer-events: none;
+}
+.db-map[data-picking] {
+  cursor: crosshair;
+}
+.db-map-canvas {
+  position: absolute;
+  display: block;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.map-pin-button {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  position: absolute;
+  width: 26px;
+  height: 30px;
+  transform: translate(-50%, -100%);
+  border-radius: 12px;
+  color: #d66051;
+  cursor: pointer;
+  outline-offset: 1px;
+}
+.map-pin-button svg,
+.map-cluster {
+  flex: none;
+  transform-origin: center bottom;
+  filter: drop-shadow(0 1px 1px #65170e33);
+  transition:
+    transform var(--dur-fast) cubic-bezier(0.2, 0.85, 0.35, 1.4),
+    filter var(--dur-menu);
+}
+.map-pin-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  z-index: 1;
+}
+.map-pin-button:is(:hover, :focus-visible, [aria-expanded="true"])
+  :is(svg, .map-cluster) {
+  filter: drop-shadow(0 2px 2px #65170e42);
+  transform: scale(1.2);
+}
+.map-pin-button:active :is(svg, .map-cluster) {
+  transform: scale(1.06);
+}
+.map-cluster {
+  display: grid;
+  place-items: center;
+  background: #cd5547;
+  color: #fff;
+  min-width: 26px;
+  padding-inline: 5px;
+  height: 26px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1.5px solid white;
+  border-radius: 16px;
+  line-height: 1;
+}
+.map-pin-preview {
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  background: var(--surface);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px #0000000e,
+    0 1px 5px #00000014,
+    0 8px 22px #00000018;
+  transform-origin: 50% 0;
+  translate: -50% 0;
+  width: min(186px, 90%);
+  animation: map-pop var(--dur-fade) var(--dur-dismiss) both cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+.map-pin-preview[data-above] {
+  translate: -50% -100%;
+  transform-origin: 50% 100%;
+}
+.map-pin-preview .db-gallery-banner {
+  width: 100%;
+  margin: 0;
+}
+.map-pin-data {
+  padding: 12px 13px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.map-pin-data .page-glyph {
+  font-size: 18px;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.map-pin-data :is(small, strong),
+.map-menu-row :is(span, small),
+.map-menu-header > span,
+.map-picking span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.map-pin-data small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.map-pin-data strong {
+  font-size: 14px;
+  line-height: 1.36;
+  font-weight: 600;
+}
+.map-control {
+  display: flex;
+  align-items: center;
+  color: var(--fg);
+  font-size: 13px;
+  background: var(--surface);
+  border-radius: 7px;
+  box-shadow:
+    0 0 0 1px #00000010,
+    0 1px 4px #00000014,
+    0 2px 9px #00000008;
+}
+.map-tools,
+.map-overlay,
+.map-picking {
+  position: absolute;
+  z-index: 2;
+  cursor: default;
+}
+.map-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  top: 12px;
+  right: 12px;
+}
+.map-overlay,
+.map-picking {
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 88px);
+}
+.map-control svg,
+.map-menu-row svg,
+.map-menu-header svg,
+.db-place-popup > label svg,
+.map-no-field button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.8;
+}
+.map-tools .map-control {
+  flex-direction: column;
+}
+.map-tools button,
+.map-picking button,
+.map-index,
+.map-menu-header button,
+.map-menu-row button,
+.map-no-field button {
+  min-width: 30px;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background var(--dur-menu),
+    color var(--dur-menu),
+    opacity var(--dur-menu);
+}
+.map-tools button + button {
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+}
+.map-tools button:hover,
+.map-index:hover {
+  background: color-mix(in srgb, var(--fg) 6%, var(--surface));
+}
+.map-tools button[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.map-tools button:active,
+.map-index:active {
+  background: color-mix(in srgb, var(--fg) 11%, var(--surface));
+}
+.map-tools,
+.map-index:not([data-empty]) {
+  opacity: 0;
+  transition: opacity var(--dur-shift) var(--ease-default);
+}
+.db-map:is(:hover, :focus-within) :is(.map-tools, .map-index),
+.map-index[data-state="open"] {
+  opacity: 1;
+}
+.map-index[data-empty],
+.map-picking {
+  padding-inline: 9px;
+  gap: 7px;
+}
+.map-picking {
+  padding-right: 1px;
+}
+.map-picking button:hover,
+.map-menu-header button:hover,
+.map-menu-row button:hover {
+  background: var(--hover-color);
+}
+.map-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  color: var(--fg);
+  filter: drop-shadow(0 1px 1px white);
+  pointer-events: none;
+}
+.map-reticle svg {
+  width: 16px;
+  height: 16px;
+}
+.map-message,
+.map-credit {
+  position: absolute;
+  bottom: 0;
+  font-size: 10.5px;
+  line-height: 16px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--fg);
+}
+.map-message {
+  padding: 2px 7px;
+  bottom: 19px;
+  left: 8px;
+  border-radius: 4px;
+  pointer-events: none;
+  font-size: 12px;
+}
+.map-credit {
+  padding-inline: 6px;
+  right: 0;
+  cursor: default;
+  border-top-left-radius: 4px;
+}
+.map-credit a:hover {
+  text-decoration: underline;
+}
+.map-loading {
+  position: absolute;
+  overflow: hidden;
+  width: 100%;
+  height: 2px;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.map-loading::after {
+  content: "";
+  display: block;
+  width: 32%;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.65;
+  animation: map-load var(--dur-spin) infinite var(--ease-loop);
+}
+.map-no-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: default;
+}
+.map-no-field button {
+  padding: 5px 12px;
+  gap: 5px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.map-no-field button:hover {
+  border-color: var(--border-control);
+}
+.map-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px;
+  font-weight: 520;
+  border-bottom: 1px solid var(--border);
+}
+.map-menu-header .page-glyph,
+.map-menu-row .page-glyph,
+.map-menu-header button,
+.map-menu-row button + button {
+  flex: none;
+  color: var(--muted);
+}
+.map-row-list {
+  padding: 5px;
+  max-height: min(390px, 46vh);
+  overflow: auto;
+}
+.map-row-list h4,
+.map-row-list p {
+  font-weight: 510;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 7px 8px 5px;
+}
+.map-menu-row {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-height: 32px;
+}
+.map-menu-row button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: start;
+  gap: 9px;
+  padding: 5px 8px;
+  text-align: start;
+  line-height: 1.4;
+}
+.map-menu-row small {
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+}
+.db-place-popup > label.place-query input {
+  width: 100%;
+  font-size: 14px;
+  outline: none;
+}
+@keyframes map-load {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(315%);
+  }
+}
+@keyframes map-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .db-map *,
+  .db-map *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.db-place-popup button.map-comment {
+  width: auto;
+  min-width: 27px;
+  padding-inline: 5px;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

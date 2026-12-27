@@ -1,0 +1,388 @@
+.x-post-source {
+  container-type: inline-size;
+  margin: 6px 0 14px;
+  padding: 4px 0 16px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-sans, system-ui), sans-serif;
+  color: var(--fg);
+  user-select: none;
+  line-height: 1.4;
+}
+.x-post-byline,
+.x-post-quote,
+.x-post-author > div,
+.x-post-source .x-post-link {
+  display: flex;
+  align-items: center;
+}
+.x-post-byline {
+  gap: 12px;
+}
+.x-post-avatar {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  background: var(--surface-2);
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 550;
+}
+.x-post-source .x-post-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0;
+  border-radius: 50%;
+}
+.x-post-author {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.x-post-author > div {
+  gap: 7px;
+  white-space: nowrap;
+  align-items: baseline;
+}
+.x-post-author strong {
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+.x-post-author strong,
+.x-post-author span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.x-post-author time {
+  display: block;
+  font-size: 12.5px;
+  margin-top: 1px;
+}
+.x-post-source a.x-post-link {
+  gap: 6px;
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+  opacity: 1;
+  border: 1px solid var(--border);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-1) var(--ease-default),
+    border-color var(--dur-1) var(--ease-default);
+}
+.x-post-source a.x-post-link:hover {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+.x-post-link svg:last-child {
+  color: var(--muted);
+  transition: transform var(--dur-1) var(--ease-default);
+}
+.x-post-link:hover svg:last-child {
+  transform: translate(1px, -1px);
+}
+.x-post-quote {
+  margin: 18px 0 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  gap: 6px;
+}
+@container (max-width: 390px) {
+  .x-post-link span {
+    display: none;
+  }
+  .x-post-author > div {
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .x-post-link:hover svg:last-child {
+    transform: none;
+  }
+}
+
+.x-post-card {
+  position: relative;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 10px 0;
+  scroll-margin-top: 60px;
+  padding: 18px 20px 17px;
+  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+  border-radius: 15px;
+  background: var(--bg);
+  box-shadow:
+    0 2px 5px rgb(0 0 0 / 0.025),
+    0 1px 1px rgb(0 0 0 / 0.02);
+  transition:
+    border-color var(--dur-2) var(--ease-default),
+    box-shadow var(--dur-2) var(--ease-default);
+}
+.x-post-card:hover {
+  border-color: color-mix(in srgb, var(--fg) 24%, transparent);
+  box-shadow:
+    0 3px 10px rgb(0 0 0 / 0.045),
+    0 1px 2px rgb(0 0 0 / 0.03);
+}
+.x-post-card[data-selected] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.x-post-card .x-post-source {
+  margin: 0 0 13px;
+  padding: 0;
+  border: 0;
+}
+.x-post-content {
+  font-family: var(--font-sans, system-ui), sans-serif;
+  overflow-wrap: anywhere;
+}
+.x-post-card .x-post-content p {
+  font-size: 16px;
+  line-height: 1.53;
+  padding-block: 3px;
+  margin-block: 2px;
+}
+.x-post-card .x-post-content .latent-image-block {
+  margin-block: 11px 0;
+}
+.x-post-card .x-post-content .latent-image-figure img {
+  border-radius: 10px;
+}
+/* An extra button for image comments. Keep the toolbar inside wide photos
+   and allow it to sit above a thumbnail after the user resizes the image. */
+.x-post-card
+  .x-post-content
+  .latent-image-figure:not([data-small-media])
+  .media-buttons {
+  left: auto;
+  right: 7px;
+  transform: none;
+}
+.x-post-card .x-post-content p a {
+  color: color-mix(in srgb, currentColor 82%, var(--muted));
+  text-decoration-color: color-mix(in srgb, currentColor 34%, transparent);
+  text-underline-offset: 3px;
+}
+.x-post-card .x-post-content p a:hover {
+  color: var(--fg);
+  text-decoration-color: currentColor;
+}
+.x-post-content[data-x-gallery] {
+  container-type: inline-size;
+}
+@container (min-width: 360px) {
+  .x-post-content[data-x-gallery] > [data-node-view-content-react] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+    align-items: start;
+  }
+  .x-post-content[data-x-gallery]
+    > [data-node-view-content-react]
+    > :not(.node-image) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .x-post-content[data-x-gallery="3"]
+    > [data-node-view-content-react]
+    > .node-image:first-of-type {
+    grid-column: 1 / -1;
+  }
+}
+@container (min-width: 540px) {
+  .x-post-content[data-x-gallery="3"] > [data-node-view-content-react] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .x-post-content[data-x-gallery="3"]
+    > [data-node-view-content-react]
+    > .node-image:first-of-type {
+    grid-column: auto;
+  }
+}
+.x-post-card .node-image[data-photo-highlight] .latent-image-figure {
+  outline: 2px solid #edb537;
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.x-post-card .x-post-card {
+  box-shadow: none;
+  padding: 14px 16px;
+  margin: 12px 0 0;
+  border-radius: 12px;
+}
+.x-post-card .x-post-card .x-post-avatar {
+  flex-basis: 30px;
+  width: 30px;
+  height: 30px;
+}
+.x-post-card .x-post-card .x-post-quote {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+.x-post-reading {
+  min-width: 0;
+}
+.x-post-reading > .x-post-content {
+  display: flow-root;
+}
+.x-post-reading[data-x-fold="closed"] {
+  overflow: clip;
+  max-height: clamp(320px, 52vh, 560px);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 50px), transparent);
+}
+/* ProseMirror can update decorations without rendering the React node view.
+   Search is temporary. Its active result must be measurable immediately. */
+.node-xPost[data-find-open]
+  > .x-post-card
+  > .x-post-reading[data-x-fold="closed"] {
+  overflow: visible;
+  max-height: none;
+  mask-image: none;
+}
+.node-xPost[data-find-open]
+  > .x-post-card
+  > .x-post-reading[data-x-fold="closed"]
+  + .x-post-footer {
+  display: none;
+}
+/* A leading cover can be ProseMirror's initial selection on page load. */
+.ProseMirror:not(.ProseMirror-focused)
+  .x-post-card
+  .node-image.ProseMirror-selectednode {
+  background: transparent;
+}
+.ProseMirror:not(.ProseMirror-focused)
+  .x-post-card
+  .latent-image-block.is-selected
+  .latent-image {
+  outline: none;
+}
+.ProseMirror:not(.ProseMirror-focused)
+  .x-post-card
+  .latent-image-block.is-selected:not(:hover, :focus-within)
+  :is(.latent-image-resize, .media-buttons):not(
+    [data-active],
+    :has([data-state="open"])
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
+.x-post-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 9px;
+  user-select: none;
+}
+.x-post-more,
+.x-post-collapse {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-default),
+    background var(--dur-1) var(--ease-default);
+}
+.x-post-collapse {
+  padding: 6px;
+}
+.x-post-more:hover,
+.x-post-collapse:hover {
+  background: var(--hover-color);
+  color: var(--fg);
+}
+.x-post-more svg {
+  transition: transform var(--dur-2) var(--ease-default);
+}
+.x-post-more[aria-expanded="true"] svg {
+  transform: rotate(-180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .x-post-reading[data-x-fold="open"] {
+    animation: x-post-reveal var(--dur-post-reveal) var(--ease-out);
+  }
+}
+@keyframes x-post-reveal {
+  from {
+    opacity: 0.82;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.x-post-slot {
+  margin: 8px 0;
+}
+.x-post-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  width: 100%;
+  min-height: 55px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 9px 16px;
+  cursor: pointer;
+  color: var(--fg);
+  text-align: left;
+  background: var(--bg);
+  transition: background-color var(--dur-1) var(--ease-default);
+}
+.x-post-entry:hover,
+.x-post-entry[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--fg) 6%, var(--bg));
+}
+.x-post-slot [hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .x-post-card {
+    transition: none;
+  }
+}
+
+@media print {
+  .x-post-reading[data-x-fold] {
+    overflow: visible;
+    max-height: none;
+    mask-image: none;
+    animation: none;
+  }
+  .x-post-footer,
+  .x-post-collapse,
+  .x-post-slot,
+  .x-post-card :is(.media-buttons, .latent-image-resize, .media-alt-badge) {
+    display: none;
+  }
+  .x-post-card {
+    box-shadow: none;
+    border: 0;
+    padding-inline: 0;
+  }
+  .x-post-source {
+    break-after: avoid;
+  }
+}

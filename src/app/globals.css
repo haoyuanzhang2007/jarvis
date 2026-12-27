@@ -1,0 +1,2398 @@
+/* `source(none)` disables Tailwind's automatic content detection; the explicit
+   @source rules below scope scanning to real application code. Without this,
+   Tailwind also scans docs/, scripts/ and CI files — and any prose that looks
+   like a utility (e.g. an ad-hoc bracket duration quoted in docs/DESIGN_SYSTEM.md) is
+   compiled into a real rule. One such string produced `var(…)` with a U+2026
+   ellipsis, which is invalid CSS and made Turbopack fail to parse the whole
+   stylesheet (every route 500). */
+@import "tailwindcss" source(none);
+@import "./tokens.css";
+@import "prosemirror-gapcursor/style/gapcursor.css";
+@source "../app";
+@source "../components";
+@source "../lib";
+
+/* Keep the ProseMirror editing defaults in the initial sheet. Injecting them
+   when the first editor mounts makes WebKit restyle the entire workspace. */
+.ProseMirror {
+  position: relative;
+  overflow-wrap: break-word;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+}
+.ProseMirror [contenteditable="false"] { white-space: normal; }
+.ProseMirror [contenteditable="false"] [contenteditable="true"],
+.ProseMirror pre { white-space: pre-wrap; }
+.ProseMirror-gapcursor { margin: 0; }
+.ProseMirror-hideselection * { caret-color: transparent; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-hideselection *::-moz-selection { background: transparent; }
+img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Class-based dark mode (next-themes sets `.dark` on <html>). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --text-3xs: var(--text-3xs);
+  --text-2xs: var(--text-2xs);
+  --text-md: var(--text-md);
+  --text-title: var(--text-title);
+  --text-title--line-height: 1.25;
+  --text-page-title: var(--text-page-title);
+  --text-page-title--line-height: 1.15;
+  --tracking-title: var(--tracking-title);
+  --tracking-heading: var(--tracking-heading);
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-control: var(--border-control);
+  --color-fg: var(--fg);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-action: var(--action);
+  --color-action-fg: var(--action-fg);
+  --color-action-soft: var(--action-soft);
+  --color-link: var(--link);
+  --color-selection: var(--selection);
+  --color-selection-soft: var(--selection-soft);
+  --color-selection-strong: var(--selection-strong);
+  --color-highlight: var(--highlight);
+  --color-highlight-fg: var(--highlight-fg);
+  --color-focus: var(--focus);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-overlay: var(--overlay);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  /* Radius scale — semantic, softened, never pill-shaped. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-overlay: 14px;
+  --radius-chip: 6px;
+
+  /* Elevation — soft, low-opacity, never pure black. */
+  --shadow-1: 0 1px 2px rgba(15, 15, 15, 0.06), 0 0 0 1px rgba(15, 15, 15, 0.04);
+  --shadow-2: 0 4px 12px rgba(15, 15, 15, 0.08), 0 2px 4px rgba(15, 15, 15, 0.04), 0 0 0 1px rgba(15, 15, 15, 0.035);
+  --shadow-3: 0 12px 32px rgba(15, 15, 15, 0.16), 0 0 0 1px rgba(15, 15, 15, 0.06);
+  --shadow-focus: 0 0 0 4px var(--focus-halo);
+
+  /* Motion — one vocabulary for the whole app. */
+  --ease-smooth: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  /* Constant rate — for loops (spin) and for anything that must advance in
+     lockstep with real time (the undo countdown). */
+  --ease-linear: linear;
+  --animate-shimmer: shimmer 1.4s var(--ease-in-out-soft) infinite;
+  --animate-rise: rise var(--dur-menu) var(--ease-open) both;
+  --animate-fade: fade var(--dur-2) var(--ease-smooth) both;
+  --animate-scale-in: scale-in var(--dur-2) var(--ease-open) backwards;
+  --animate-scale-out: scale-out var(--dur-1) var(--ease-smooth) both;
+  --animate-rise-out: rise-out var(--dur-1) var(--ease-smooth) both;
+  --animate-fade-out: fade-out var(--dur-1) var(--ease-smooth) both;
+  --animate-slide-in-right: slide-in-right 0.24s var(--ease-smooth) both;
+  --animate-slide-in-left: slide-in-left 0.24s var(--ease-smooth) both;
+  --animate-slide-in-bottom: slide-in-bottom 0.24s var(--ease-smooth) both;
+  --animate-spin: spin 0.9s var(--ease-linear) infinite;
+  --animate-pulse-soft: pulse-soft 1.6s var(--ease-in-out-soft) infinite;
+  --animate-sweep: sweep 1.4s var(--ease-in-out-soft) infinite;
+}
+
+:root {
+  /* Notion-like neutral palette */
+  --bg: #ffffff;
+  --sidebar: #f9f8f7;
+  --surface: #f6f5f4;
+  --surface-2: #eeedeb;
+  --border: #eae9e7;
+  --fg: #2c2c2b;
+  --muted: #6b6a67;
+  --accent: #146fbe;
+  --accent-fg: #ffffff;
+  --action: #1677cf;
+  --action-fg: #ffffff;
+  --action-soft: rgba(35, 131, 226, 0.1);
+  --link: #146fbe;
+  --selection: #cde6fc;
+  --editor-text-selection: #ccddf9;
+  --editor-block-selection: #e4ecfb;
+  --selection-soft: rgba(47, 111, 159, 0.1);
+  --selection-strong: rgba(47, 111, 159, 0.18);
+  --highlight: #f4e6ad;
+  --highlight-fg: #5c4a12;
+  --focus: #2f3437;
+  --focus-halo: rgba(47, 52, 55, 0.16);
+  --focus-border: #8f8f88;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Apple Color Emoji",
+    "Segoe UI Emoji", sans-serif;
+  --font-mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.dark {
+  --bg: #191919;
+  --sidebar: #202020;
+  --surface: #2c2c2c;
+  --surface-2: #333333;
+  --border: #2f2f2f;
+  --fg: rgba(255, 255, 255, 0.81);
+  --muted: rgba(255, 255, 255, 0.68);
+  --accent: #8fbde8;
+  --accent-fg: #191919;
+  --action: #87bff4;
+  --action-fg: #191919;
+  --action-soft: rgba(232, 232, 228, 0.12);
+  --link: #8fbde8;
+  --selection: #23415a;
+  --editor-text-selection: var(--selection);
+  --editor-block-selection: var(--selection-soft);
+  --selection-soft: rgba(143, 189, 232, 0.14);
+  --selection-strong: rgba(143, 189, 232, 0.24);
+  --highlight: #5a4a18;
+  --highlight-fg: #f5e6a8;
+  --focus: #e8e8e4;
+  --focus-halo: rgba(232, 232, 228, 0.2);
+  --focus-border: #9a9a9a;
+}
+
+/* ---------------------------------------------------------------------------
+   Editor-sheet tokens.
+   Raw values that used to live inline in the rules below are hoisted here so
+   every rule references a token. These belong in tokens.css long-term; that
+   file is shared, so they live here until the token layer can
+   take them. Light + dark are covered; the block tints intentionally keep their
+   light value in both modes, matching the behaviour that shipped before.
+   --------------------------------------------------------------------------- */
+:root {
+  /* Inline code + highlight mark. */
+  --code-inline-fg: #eb5757;
+  --code-inline-bg: #eb5757;
+  --mark-bg: #fdecc8;
+
+  /* highlight.js token palette (light). */
+  --hljs-keyword: #cf222e;
+  --hljs-string: #0a3069;
+  --hljs-number: #0550ae;
+  --hljs-title: #8250df;
+  --hljs-type: #953800;
+  --hljs-builtin: #b35900;
+  --hljs-meta: #0550ae;
+  --hljs-deletion: #82071e;
+
+  /* Block background tints. */
+  --block-gray-bg: #f1f1ef;
+  --block-brown-bg: #eee0da;
+  --block-orange-bg: #faebdd;
+  --block-yellow-bg: #fbf3db;
+  --block-green-bg: #edf3ec;
+  --block-blue-bg: #e7f3f8;
+  --block-purple-bg: #f6f3f9;
+  --block-pink-bg: #fbe4e8;
+  --block-red-bg: #fdebec;
+
+  /* Suggestions (track changes). */
+  --suggestion-insert: #2f9e44;
+  --suggestion-insert-fg: #2f9e44;
+  --suggestion-delete: #eb5757;
+  --suggestion-delete-fg: #b91c1c;
+}
+
+.dark {
+  --code-inline-fg: #ff7369;
+  --mark-bg: #5b4b21;
+
+  --hljs-keyword: #ff7b72;
+  --hljs-string: #a5d6ff;
+  --hljs-number: #79c0ff;
+  --hljs-title: #d2a8ff;
+  --hljs-type: #ffa657;
+  --hljs-builtin: #ffa657;
+  --hljs-meta: #79c0ff;
+  --hljs-deletion: #ffa198;
+
+  --suggestion-insert-fg: #69db7c;
+  --suggestion-delete: #ff7369;
+  --suggestion-delete-fg: #ffa198;
+}
+
+/* ---------------------------------------------------------------------------
+   Base element styles. Layered in `base` so Tailwind utilities can override
+   them (previously unlayered, which forced components into inline styles).
+   --------------------------------------------------------------------------- */
+@layer base {
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  /* Use macOS text rasterization for the system face and PingFang fallback. */
+  -webkit-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  border-color: var(--border);
+}
+
+::selection {
+  background: var(--selection);
+}
+
+/* Thin, unobtrusive scrollbars. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted) 35%, transparent);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted) 55%, transparent);
+  background-clip: content-box;
+}
+}
+
+/* ---------------------------------------------------------------------------
+   Editor content — Notion-like typography and rhythm
+   --------------------------------------------------------------------------- */
+
+@layer components {
+/* ---------------------------------------------------------------------------
+   Legacy component classes — KEPT. The frontend audit lists 95 single-class
+   `.notion-*` / `.latent-*` rules as a second style system; a grep over `src/**`
+   (test files excluded) resolves every one of them to live code, so none could
+   be deleted without a visual regression. Consumers, by family:
+     • editor nodes   code-block.tsx · custom-blocks.tsx (callout / toggle / TOC)
+                       bookmark.tsx (bookmark + embed) · page-embed.tsx
+                       linked-database.tsx · image-block.tsx · animated-image.tsx
+     • ask/template   ask-ai.tsx · template-button.tsx · breadcrumb.tsx
+     • drag handle    page-editor.tsx
+     • track changes  suggestions.ts
+     • read-only view doc-renderer.tsx
+     • markdown chrome markdown.tsx (`.notion-markdown*` / `.notion-code*` /
+                       `.notion-check*` / `.notion-ref*`)
+     • empty/skeleton  backlinks.tsx · database/view-renderers.tsx ·
+                       ui/skeleton.tsx + the loading.tsx routes
+   These live in `@layer components`, so token utilities still out-specify
+   them. Port a family into utilities/tokens — or delete a rule — only once its
+   last consumer above migrates and the grep comes back empty.
+   --------------------------------------------------------------------------- */
+.latent-editor .document-lead {
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+  pointer-events: none;
+}
+.latent-editor :is(.ProseMirror, .document-lead) {
+  outline: none;
+  min-height: 2rem;
+  line-height: 1.65;
+  font-size: 16px;
+  font-kerning: normal;
+  word-break: break-word;
+  caret-color: var(--fg);
+}
+
+/* Bottom breathing room (30vh) *inside* the editable area, so the empty space
+   under the last block is part of the document: a click there is a click in the
+   canvas, and the page editor's mousedown handler turns it into the paragraph
+   the writer meant to type in. On the wrapper it would be inert chrome. A short
+   page's own content stays within the fold, so no extra scrollbar appears. */
+.latent-page-canvas :is(.ProseMirror, .document-lead) {
+  padding-bottom: 30vh;
+}
+
+/* Leave native selection visible until the text ranges are ready. */
+@media (forced-colors: none) {
+  .latent-editor [data-text-selection] > .ProseMirror::selection,
+  .latent-editor [data-text-selection] > .ProseMirror *::selection {
+    background-color: transparent;
+  }
+}
+.latent-editor .ProseMirror ::selection,
+.latent-editor .ProseMirror::selection {
+  background: var(--selection);
+}
+
+/* Block context-menu target: keep the hovered block from looking shifted. */
+.latent-editor .ProseMirror .ProseMirror-selectednode {
+  outline: none;
+}
+
+/* Notion-style text cursor: a thin caret, not the default I-beam shape. */
+.latent-editor .ProseMirror p,
+.latent-editor .ProseMirror h1,
+.latent-editor .ProseMirror h2,
+.latent-editor .ProseMirror h3,
+.latent-editor .ProseMirror h4,
+.latent-editor .ProseMirror h5,
+.latent-editor .ProseMirror h6,
+.latent-editor .ProseMirror li {
+  cursor: text;
+}
+
+.latent-editor :is(.ProseMirror, .document-lead) > * + * {
+  margin-top: var(--space-1);
+}
+
+.latent-editor :is(.ProseMirror, .document-lead) p {
+  padding: 3px var(--space-0-5);
+  margin: 0;
+}
+
+/* The document title is independent of the four section sizes. */
+:is(.latent-editor :is(.ProseMirror, .document-lead), .latent-doc-renderer) :is(h1,h2,h3,h4,h5,h6) {
+  scroll-margin-top: 60px;
+}
+:is(.latent-editor :is(.ProseMirror, .document-lead), .latent-doc-renderer) :is(h1,h2,h3,h4) {
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 3px 0;
+  margin: 32px 0 8px;
+  letter-spacing: normal;
+}
+:is(.latent-editor :is(.ProseMirror, .document-lead), .latent-doc-renderer) h1 {
+  font-size: 1.875em;
+  font-weight: 700;
+  letter-spacing: -.015em;
+}
+:is(.latent-editor :is(.ProseMirror, .document-lead), .latent-doc-renderer) h2 {
+  font-size: 1.5em;
+}
+:is(.latent-editor :is(.ProseMirror, .document-lead), .latent-doc-renderer) h3 {
+  font-size: 1.25em;
+  margin-top: 26px;
+}
+:is(.latent-editor :is(.ProseMirror, .document-lead), .latent-doc-renderer) h4 {
+  font-size: 1.125em;
+  margin-top: 24px;
+}
+.latent-editor .ProseMirror h5 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0.9rem 0 0.15rem;
+  padding: 3px var(--space-0-5);
+}
+.latent-editor .ProseMirror h6 {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0.8rem 0 0.15rem;
+  padding: 3px var(--space-0-5);
+}
+
+.latent-editor .ProseMirror ul,
+.latent-editor .ProseMirror ol {
+  padding-inline-start: 1.7rem;
+  margin: var(--space-0-5) 0;
+}
+.latent-editor .ProseMirror ul {
+  list-style: disc;
+}
+.latent-editor .ProseMirror ol {
+  list-style: decimal;
+}
+.latent-editor .ProseMirror li > p {
+  padding: 3px 0;
+}
+.latent-editor .ProseMirror li::marker {
+  color: var(--muted);
+}
+
+.latent-editor .ProseMirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.latent-editor .ProseMirror ul[data-type="taskList"] li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+.latent-editor .ProseMirror ul[data-type="taskList"] li > label {
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+.latent-editor .ProseMirror ul[data-type="taskList"] input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+.latent-editor
+  .ProseMirror
+  ul[data-type="taskList"]
+  li[data-checked="true"]
+  > div
+  > p {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.latent-editor .ProseMirror blockquote {
+  border-inline-start: 3px solid var(--border-strong);
+  padding-block: 4px;
+  padding-inline: var(--space-3) 14px;
+  margin: 8px 0;
+}
+.latent-editor .ProseMirror blockquote {
+  color: var(--muted);
+}
+
+.latent-editor .ProseMirror code {
+  font-family: var(--font-mono);
+  font-size: 85%;
+  color: var(--code-inline-fg);
+  background: color-mix(in srgb, var(--code-inline-bg) 10%, transparent);
+  padding: 0.2em 0.4em;
+  border-radius: var(--radius-sm);
+}
+
+.latent-editor .ProseMirror pre {
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.55;
+  padding: var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin: 8px 0;
+  overflow-x: auto;
+}
+.latent-editor .ProseMirror pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* ------------------------------------------------------------------------ *
+ * Code block wrapper (the language picker lives in the node view now) and the
+ * highlight.js token palette below.
+ * ------------------------------------------------------------------------ */
+.latent-code-block > pre {
+  margin: 0;
+  /* Room for the language chip in the top-left corner. */
+  padding-top: 34px;
+}
+.latent-code-block.is-selected {
+  outline: none;
+}
+
+/* highlight.js token colours (light) - applies to the editor now and to any
+   client-side highlighted output later. */
+.hljs {
+  color: var(--fg);
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--muted);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-formula {
+  color: var(--hljs-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: var(--hljs-string);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-selector-attr,
+.hljs-selector-pseudo,
+.hljs-template-variable,
+.hljs-variable {
+  color: var(--hljs-number);
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--hljs-title);
+}
+.hljs-type,
+.hljs-params {
+  color: var(--hljs-type);
+}
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-class .hljs-title {
+  color: var(--hljs-builtin);
+}
+.hljs-meta {
+  color: var(--hljs-number);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}
+.hljs-deletion {
+  color: var(--hljs-deletion);
+}
+.dark .hljs-keyword,
+.dark .hljs-selector-tag,
+.dark .hljs-literal,
+.dark .hljs-doctag,
+.dark .hljs-formula {
+  color: var(--hljs-keyword);
+}
+.dark .hljs-string,
+.dark .hljs-regexp,
+.dark .hljs-addition,
+.dark .hljs-attribute,
+.dark .hljs-meta .hljs-string {
+  color: var(--hljs-string);
+}
+.dark .hljs-number,
+.dark .hljs-symbol,
+.dark .hljs-bullet,
+.dark .hljs-link,
+.dark .hljs-selector-attr,
+.dark .hljs-selector-pseudo,
+.dark .hljs-template-variable,
+.dark .hljs-variable,
+.dark .hljs-meta {
+  color: var(--hljs-number);
+}
+.dark .hljs-title,
+.dark .hljs-section,
+.dark .hljs-name,
+.dark .hljs-selector-id,
+.dark .hljs-selector-class {
+  color: var(--hljs-title);
+}
+.dark .hljs-type,
+.dark .hljs-params {
+  color: var(--hljs-type);
+}
+.dark .hljs-built_in,
+.dark .hljs-title.class_,
+.dark .hljs-class .hljs-title {
+  color: var(--hljs-type);
+}
+.dark .hljs-deletion {
+  color: var(--hljs-deletion);
+}
+
+.latent-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: var(--space-3) 0;
+}
+.latent-editor .ProseMirror hr.ProseMirror-selectednode {
+  border-top-color: var(--focus);
+}
+
+.latent-editor .ProseMirror img {
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+.latent-editor .ProseMirror img.ProseMirror-selectednode {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.latent-editor .ProseMirror a:where(:not(.db-inline a)) {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.latent-editor .ProseMirror a:where(:not(.db-inline a)):hover {
+  text-decoration-color: var(--link);
+}
+
+/* Placeholder shown on the first empty block. */
+.latent-editor .ProseMirror p.is-editor-empty:first-child::before {
+  color: var(--muted);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Selected block highlight (drag handle / node selection). */
+.latent-editor .ProseMirror .ProseMirror-selectednode {
+  background: var(--selection-soft);
+}
+
+/* Persisted inline-comment range (decoration only, no document mark). */
+.latent-editor .ProseMirror .latent-comment-highlight {
+  background: var(--selection-soft);
+  border-bottom: 1px solid var(--selection-strong);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+.latent-editor .ProseMirror .latent-comment-highlight-active {
+  background: var(--selection);
+  box-shadow: 0 0 0 2px var(--selection-strong);
+}
+
+/* Highlight mark default. */
+.latent-editor .ProseMirror mark {
+  background: var(--mark-bg);
+  border-radius: var(--radius-xs);
+  padding: 0.1em 0;
+}
+.dark .latent-editor .ProseMirror mark {
+  background: var(--mark-bg);
+  color: var(--fg);
+}
+
+/* ---------------------------------------------------------------------------
+   Callout
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-callout,
+.latent-doc-renderer .latent-callout {
+  --callout-neutral:color-mix(in srgb,var(--fg) 3.6%,var(--bg));
+  position:relative; display:flex; align-items:flex-start; gap:10px;
+  margin:7px 0; padding:17px 16px; min-height:64px; border:0; border-radius:10px;
+}
+.dark :is(.latent-editor,.latent-doc-renderer) .latent-callout { --callout-neutral:var(--surface); }
+.latent-callout-emoji,.latent-callout-emoji > button {
+  display:grid; place-items:center; width:20px; height:28px; font-size:20px; line-height:1; flex:none;
+}
+.latent-callout-emoji > button { border-radius:5px; cursor:pointer; }
+.latent-callout-emoji > button:enabled:hover { background:var(--hover-color); }
+.latent-callout[data-no-icon] .latent-callout-emoji { position:absolute; opacity:0; pointer-events:none; }
+.latent-callout[data-no-icon] .latent-callout-emoji:focus-within { opacity:1; }
+.callout-image { width:20px; height:20px; background:transparent center/contain no-repeat; }
+.latent-callout-content > * + * {
+  margin-top: var(--space-0-5);
+}
+
+/* ---------------------------------------------------------------------------
+   Toggle
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-toggle {
+  margin: var(--space-0-5) 0;
+}
+.latent-toggle-chevron:hover {
+  background: var(--surface-2);
+}
+.latent-toggle-summary::placeholder {
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------------------
+   Columns
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-columns { container-type: inline-size; }
+.latent-editor .ProseMirror [data-columns] {
+  --column-gap: min(64px, 10cqi);
+  display: flex;
+  gap: var(--column-gap);
+  padding-block: 17px;
+  margin: 0;
+}
+.latent-editor .ProseMirror .latent-columns-content > [data-node-view-content-react] {
+  display: flex;
+  gap: inherit;
+  min-width: 0;
+  width: 100%;
+}
+.latent-editor .ProseMirror :is(.node-column, [data-columns] > [data-column]) {
+  flex: var(--drag-weight, var(--column-weight, 1)) 1 0px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.latent-column { position: relative; min-width: 0; height: 100%; }
+.latent-column > [data-node-view-content] { min-height: 30px; }
+.node-column:not(:has(+ .node-column)) > .latent-column > .latent-column-resize { display: none; }
+.latent-column-resize {
+  position:absolute; inset-block:-17px;
+  inset-inline-end:calc((var(--column-gap) + 18px) / -2); width:18px;
+  z-index: 2; cursor: col-resize; touch-action: none; user-select: none;
+}
+.latent-column-resize::after {
+  content: ""; position: absolute; inset-block: 0; inset-inline-start: 5px; width: 8px;
+  background: color-mix(in srgb,var(--fg) 12%,transparent); opacity: 0;
+  transition: background-color var(--dur-1), opacity var(--dur-1);
+}
+.latent-columns .latent-column-resize:is(:hover,:focus-visible,[data-dragging])::after { opacity:1; }
+.latent-columns .latent-column-resize:is(:focus-visible,[data-dragging])::after {
+  background:color-mix(in srgb,var(--accent) 38%,transparent);
+}
+.latent-columns .latent-columns-toolbar {
+  border-radius: 6px; padding: 2px; background: var(--bg);
+  box-shadow: var(--shadow-popover); transition: opacity var(--dur-1);
+}
+.latent-editor:has(.latent-column-resize:is(:hover,[data-dragging])) .latent-row-chrome { opacity:0; pointer-events:none; }
+.latent-columns > .latent-columns-toolbar:not(:focus-within) { opacity: 0; pointer-events: none; }
+.latent-columns .latent-columns-toolbar button { background: transparent !important; color: var(--muted) !important; border: 0 !important; }
+.latent-columns .latent-columns-toolbar button:enabled:hover { background: var(--hover-color) !important; color: var(--fg) !important; }
+
+/* ---------------------------------------------------------------------------
+   Tables
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .tableWrapper {
+  overflow-x: auto;
+  margin: var(--space-2) 0;
+}
+.latent-editor .ProseMirror table:where(:not(.db-grid)) {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  overflow: hidden;
+}
+.latent-editor .ProseMirror table:where(:not(.db-grid)) td,
+.latent-editor .ProseMirror table:where(:not(.db-grid)) th {
+  position: relative;
+  min-width: 1em;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border);
+  vertical-align: top;
+}
+.latent-editor .ProseMirror table:where(:not(.db-grid)) th {
+  background: var(--surface);
+  font-weight: 600;
+  text-align: start;
+}
+.latent-editor .ProseMirror table:where(:not(.db-grid)) .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--selection-soft);
+  pointer-events: none;
+}
+.latent-editor .ProseMirror table:where(:not(.db-grid)) .column-resize-handle {
+  position: absolute;
+  inset-inline-end: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background-color: var(--focus-border);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Table of contents
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-toc,
+.latent-doc-renderer .latent-toc {
+  margin: 12px 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: .875em;
+}
+.latent-toc nav > :is(button, a) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 2px;
+  color: inherit;
+  text-align: start;
+  line-height: 1.5;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color var(--dur-1);
+}
+.latent-toc nav > :is(button, a) span {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 24%, transparent);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.latent-toc nav > :is(button, a):hover {
+  background: var(--hover-color, var(--surface-2));
+}
+
+/* ---------------------------------------------------------------------------
+   Math (KaTeX) + drag handle
+   --------------------------------------------------------------------------- */
+.latent-math-node {
+  cursor: text;
+  border-radius: var(--radius-xs);
+}
+.latent-math-node:focus-visible,
+.latent-math-node.is-selected {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.latent-math-node[data-equation-state="error"] {
+  padding: 0 var(--space-1);
+  background: var(--surface-2);
+}
+.latent-math-source {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  white-space: pre-wrap;
+}
+.latent-math-error {
+  margin-inline-start: var(--space-1);
+  color: var(--danger);
+  font-size: 0.75em;
+  overflow-wrap: anywhere;
+}
+.latent-math-empty {
+  color: var(--muted);
+  font-size: 0.875em;
+}
+.latent-drag-handle:hover {
+  background: var(--surface-2);
+  opacity: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   Mentions
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-mention {
+  display: inline;
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--selection-soft);
+  color: var(--fg);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.latent-editor .ProseMirror .latent-mention:hover {
+  background: var(--selection-strong);
+}
+
+/* ---------------------------------------------------------------------------
+   Bookmark
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-bookmark {
+  margin: 6px 0;
+}
+.latent-bookmark-field:focus,
+.latent-embed-field:focus,
+.latent-page-embed-field:focus {
+  border-color: var(--focus);
+}
+.latent-bookmark-btn:hover {
+  background: var(--surface-2);
+}
+.latent-bookmark-card:hover .latent-bookmark-actions,
+.latent-embed-frame:hover .latent-embed-actions {
+  opacity: 1;
+}
+.latent-bookmark-actions button,
+.latent-embed-actions button {
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+}
+.latent-bookmark-actions button:hover,
+.latent-embed-actions button:hover {
+  color: var(--fg);
+}
+
+/* ---------------------------------------------------------------------------
+   Embed
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-embed {
+  margin: var(--space-2) 0;
+}
+.latent-embed-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Breadcrumb
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-breadcrumb {
+  margin: 6px 0;
+  font-size: 13px;
+}
+.latent-breadcrumb-item a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.latent-breadcrumb-item a:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* ---------------------------------------------------------------------------
+   Synced page view
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-page-embed {
+  margin: var(--space-2) 0;
+}
+.latent-page-embed-open:hover,
+.latent-page-embed-remove:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.latent-page-embed-result:hover {
+  background: var(--surface-2);
+}
+
+/* ---------------------------------------------------------------------------
+   Read-only document renderer
+   --------------------------------------------------------------------------- */
+.latent-doc-renderer h1 {
+  margin: 10px 0 var(--space-1);
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+.latent-doc-renderer h2 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+.latent-doc-renderer h3 {
+  margin: 6px 0 var(--space-1);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.latent-doc-renderer h4 {
+  margin: 5px 0 var(--space-1);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.latent-doc-renderer h5 {
+  margin: var(--space-1) 0 var(--space-1);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.latent-doc-renderer h6 {
+  margin: var(--space-1) 0 var(--space-1);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.latent-doc-renderer p {
+  margin: var(--space-0-5) 0;
+}
+.latent-doc-renderer ul {
+  padding-inline-start: 1.5rem;
+  list-style: disc;
+}
+.latent-doc-renderer ol {
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+.latent-doc-renderer .latent-render-tasks {
+  padding-inline-start: 0;
+  list-style: none;
+}
+.latent-doc-renderer blockquote {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 3px solid var(--border);
+  color: var(--muted);
+}
+.latent-doc-renderer pre {
+  overflow-x: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+/* Parity with the editor's code block: the language class rides on <code>
+   (no selector chrome in read-only views, but identical typography). */
+.latent-doc-renderer pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+.latent-doc-renderer pre code[class^="language-"],
+.latent-doc-renderer pre code[class*=" language-"] {
+  background: transparent;
+  color: inherit;
+}
+.latent-doc-renderer table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.latent-doc-renderer td,
+.latent-doc-renderer th {
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border);
+}
+.latent-doc-renderer img {
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+.latent-doc-renderer [data-columns] {
+  display:flex;
+  gap:min(64px,10%);
+  margin-block:20px;
+}
+.latent-doc-renderer [data-column] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Template button
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-template-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 13px;
+}
+.latent-template-insert:hover {
+  background: var(--surface-2);
+}
+.latent-template-remove:hover {
+  color: var(--danger);
+}
+
+/* ---------------------------------------------------------------------------
+   Page settings (width / text size / font)
+   --------------------------------------------------------------------------- */
+.latent-page-small .latent-editor .ProseMirror {
+  font-size: 14.5px;
+}
+.latent-font-serif .latent-editor .ProseMirror,
+.latent-font-serif .latent-doc-renderer {
+  font-family: Georgia, "Times New Roman", serif;
+}
+.latent-font-mono .latent-editor .ProseMirror,
+.latent-font-mono .latent-doc-renderer {
+  font-family: var(--font-mono);
+}
+
+/* ---------------------------------------------------------------------------
+   Compact rich-text fields (ticket description)
+   Borrows the page body's typography via `.latent-editor`, but not its canvas:
+   one comfortable block of writing height, and no page-scale breathing room.
+   --------------------------------------------------------------------------- */
+.latent-description-editor .ProseMirror {
+  min-height: 4.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Ask AI block
+   --------------------------------------------------------------------------- */.latent-editor .ProseMirror .latent-ask-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.latent-ask-input:focus {
+  border-color: var(--focus);
+}
+.latent-ask-btn:hover {
+  background: var(--surface-2);
+}
+.latent-ask-icon:hover {
+  color: var(--danger);
+}
+
+/* ---------------------------------------------------------------------------
+   Linked database (embedded read-only view)
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-linked-shell {
+  margin: var(--space-2) 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.latent-linked-open:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.latent-linked-table th,
+.latent-linked-table td {
+  padding: 5px var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+.latent-linked-table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.latent-linked-result:hover {
+  background: var(--surface-2);
+}
+}
+
+/* ---------------------------------------------------------------------------
+   Accessibility: visible focus ring everywhere.
+   Deliberately UNLAYERED: this is the global a11y safety net and must beat a
+   utility `outline-none` chrome somewhere in the app, which it only does when
+   it is not inside a cascade layer.
+   --------------------------------------------------------------------------- */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A page's writing surfaces — the title and the editor body — are where text is
+   written, not controls to operate: an accent box around the caret reads as a
+   selection. The caret is the affordance, so both opt out of the ring above.
+   `.latent-editor .ProseMirror` already asks for `outline: none`, but that rule
+   sits in `@layer components` and so cannot beat this unlayered safety net —
+   and ProseMirror's own node carries `tabindex="0"`, which is what matched the
+   ring. Every real control keeps it. */
+.latent-page-title:focus-visible,
+.latent-editor .ProseMirror:focus-visible {
+  outline: none;
+}
+
+/* Search palettes put a full-bleed input at the top of a rounded card. The
+   global ring above would trace the input's full-width box, reading as a hard
+   square border inside the card. The field row owns the focus state instead:
+   a quiet surface tint and an ink underline, both clipped by the card. The
+   rounded variant (a searchable select) gets the same treatment around its
+   existing pill. The input keeps its caret; ordinary inputs keep the ring. */
+.latent-search-field:focus-within {
+  background-color: var(--bg);
+  border-bottom-color: var(--focus);
+}
+.latent-search-field-pill:focus-within {
+  border-color: var(--focus);
+  box-shadow: var(--shadow-focus);
+}
+.latent-search-field input:focus-visible {
+  outline: none;
+}
+@layer components {
+.skip-link {
+  position: absolute;
+  inset-inline-start: -9999px;
+  top: 0;
+  z-index: var(--z-tooltip);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.skip-link:focus {
+  inset-inline-start: 12px;
+  top: 12px;
+}
+
+/* ---------------------------------------------------------------------------
+   Markdown rendering (AI answers, Ask AI block, previews)
+   Mirrors `.latent-editor` typography so a reply looks like a Notion page.
+   --------------------------------------------------------------------------- */
+.notion-markdown > *:first-child {
+  margin-top: 0;
+}
+.notion-markdown > *:last-child {
+  margin-bottom: 0;
+}
+.notion-markdown p {
+  margin: 6px 0;
+}
+.notion-markdown h1,
+.notion-markdown h2,
+.notion-markdown h3,
+.notion-markdown h4,
+.notion-markdown h5,
+.notion-markdown h6 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 1em 0 var(--space-1);
+}
+.notion-markdown h1 {
+  font-size: 1.5em;
+}
+.notion-markdown h2 {
+  font-size: 1.25em;
+}
+.notion-markdown h3 {
+  font-size: 1.1em;
+}
+.notion-markdown h4 {
+  font-size: 1em;
+}
+.notion-markdown h5 {
+  font-size: 0.95em;
+}
+.notion-markdown h6 {
+  font-size: 0.9em;
+}
+.notion-markdown strong {
+  font-weight: 600;
+}
+.notion-markdown del {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.notion-markdown a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  text-underline-offset: 2px;
+}
+.notion-markdown a:hover {
+  text-decoration-color: var(--fg);
+}
+.notion-markdown ul,
+.notion-markdown ol {
+  margin: var(--space-1) 0;
+  padding-inline-start: 1.45em;
+}
+.notion-markdown ul {
+  list-style: disc;
+}
+.notion-markdown ul ul {
+  list-style: circle;
+}
+.notion-markdown ul ul ul {
+  list-style: square;
+}
+.notion-markdown ol {
+  list-style: decimal;
+}
+.notion-markdown li {
+  margin: 3px 0;
+}
+.notion-markdown li > ul,
+.notion-markdown li > ol {
+  margin: var(--space-0-5) 0;
+}
+.notion-markdown blockquote {
+  margin: var(--space-2) 0;
+  padding-block: var(--space-0-5);
+  padding-inline: 0 14px;
+  border-inline-start: 3px solid var(--fg);
+}
+.notion-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 14px 0;
+}
+.notion-markdown .notion-inline-code,
+.notion-markdown code {
+  background: var(--surface);
+  border-radius: var(--radius-xs);
+  padding: 0.12em 0.35em;
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--code-inline-fg);
+}
+
+/* Fenced code */
+.notion-code-copy:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.notion-code pre {
+  margin: 0;
+  padding: 10px var(--space-3);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.notion-code pre code {
+  background: none;
+  padding: 0;
+  color: inherit;
+}
+
+/* Tables */
+.notion-markdown table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.notion-markdown th,
+.notion-markdown td {
+  border: 1px solid var(--border);
+  padding: 6px 9px;
+  vertical-align: top;
+}
+.notion-markdown thead th {
+  background: var(--surface);
+  font-weight: 500;
+}
+.notion-markdown tbody tr:hover {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+/* Task lists */
+.notion-markdown-task > :not(.notion-check) {
+  min-width: 0;
+}
+
+/* Note references inside answers */
+.notion-ref-link:hover .notion-ref {
+  background: var(--surface-2);
+}
+
+/* Narrow surfaces (the docked AI rail) */
+.notion-markdown-compact h1 {
+  font-size: 1.2em;
+}
+.notion-markdown-compact h2 {
+  font-size: 1.1em;
+}
+.notion-markdown-compact h3,
+.notion-markdown-compact h4 {
+  font-size: 1em;
+}
+.notion-markdown-compact .notion-ref-title {
+  max-width: 150px;
+}
+
+/* ---------------------------------------------------------------------------
+   Notion-like surface primitives
+   --------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+   Typographic fine-tuning (progressive enhancement — ignored where unsupported)
+   --------------------------------------------------------------------------- */
+/* Keep the opening text and the editable document on the browser's
+   regular line breaker. Rebalancing paragraph endings during a resize or
+   keystroke adds a second pass over long documents in WebKit. */
+.notion-markdown p {
+  text-wrap: pretty;
+}
+.latent-editor :is(.ProseMirror, .document-lead) h1,
+.latent-editor :is(.ProseMirror, .document-lead) h2,
+.latent-editor :is(.ProseMirror, .document-lead) h3,
+.notion-markdown h1,
+.notion-markdown h2,
+.notion-markdown h3 {
+  text-wrap: balance;
+}
+
+}
+
+/* ---------------------------------------------------------------------------
+   Motion: respect the user's preference.
+   UNLAYERED on purpose: like the focus baseline above, this global kill-switch
+   must beat every component transition regardless of cascade-layer order.
+   Neutralises every CSS transition/animation (delays included, so nothing
+   fades in late) and forces instant scrolling app-wide.
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+/* ------------------------------------------------------------------ image */
+.latent-image-block.is-selected .latent-image {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
+}
+.latent-image-caption:focus {
+  color: var(--fg);
+  border-color: var(--border);
+}
+/* Resize + alignment (the picture lives in a shrink-wrapped figure so the
+   handle sits on its right edge whatever the width). */
+.latent-image-figure .latent-image {
+  display: block;
+  width: 100%;
+}
+.latent-image-block:hover .latent-image-resize,
+.latent-image-block.is-selected .latent-image-resize {
+  opacity: 1;
+}
+.latent-image-align button {
+  padding: 3px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+.latent-image-align button:hover {
+  color: var(--fg);
+}
+.latent-image-align button[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--bg);
+  border-color: var(--border);
+}
+
+/* ----------------------------------------------------- block backgrounds */
+.latent-editor .ProseMirror [data-block-color],
+.latent-doc-renderer [data-block-color] {
+  border-radius: var(--radius-sm);
+}
+.latent-editor .ProseMirror [data-block-color="gray"],
+.latent-doc-renderer [data-block-color="gray"] { background-color: var(--block-gray-bg); }
+.latent-editor .ProseMirror [data-block-color="brown"],
+.latent-doc-renderer [data-block-color="brown"] { background-color: var(--block-brown-bg); }
+.latent-editor .ProseMirror [data-block-color="orange"],
+.latent-doc-renderer [data-block-color="orange"] { background-color: var(--block-orange-bg); }
+.latent-editor .ProseMirror [data-block-color="yellow"],
+.latent-doc-renderer [data-block-color="yellow"] { background-color: var(--block-yellow-bg); }
+.latent-editor .ProseMirror [data-block-color="green"],
+.latent-doc-renderer [data-block-color="green"] { background-color: var(--block-green-bg); }
+.latent-editor .ProseMirror [data-block-color="blue"],
+.latent-doc-renderer [data-block-color="blue"] { background-color: var(--block-blue-bg); }
+.latent-editor .ProseMirror [data-block-color="purple"],
+.latent-doc-renderer [data-block-color="purple"] { background-color: var(--block-purple-bg); }
+.latent-editor .ProseMirror [data-block-color="pink"],
+.latent-doc-renderer [data-block-color="pink"] { background-color: var(--block-pink-bg); }
+.latent-editor .ProseMirror [data-block-color="red"],
+.latent-doc-renderer [data-block-color="red"] { background-color: var(--block-red-bg); }
+
+
+}
+
+/* ---------------------------------------------------------------------------
+   Accessibility: high contrast
+   One token set, two entry points (values mirrored by src/lib/high-contrast.ts,
+   which fails if the two drift apart):
+   - `@media (prefers-contrast: more)` — the OS/browser preference, no JS.
+   - `.high-contrast` on the document root — an explicit in-app toggle; the
+     `.high-contrast.dark` block out-specifies `.dark`, so dark mode wins
+     whenever both classes are on <html>.
+   Every value clears WCAG AA (4.5:1) for text and 3:1 for borders against
+   each surface — see the token tests.
+   --------------------------------------------------------------------------- */
+@media (prefers-contrast: more) {
+  :root:not([data-normal-contrast]) {
+    --bg: #ffffff;
+    --sidebar: #f5f5f5;
+    --surface: #ececec;
+    --surface-2: #e0e0e0;
+    --border: #767676;
+    --border-control: #4a4a4a;
+    --fg: #1b1b1b;
+    --muted: #4a4a4a;
+    --accent: #0b57d0;
+    --accent-fg: #ffffff;
+    --action: #1b1b1b;
+    --action-fg: #ffffff;
+    --action-soft: rgba(27, 27, 27, 0.1);
+    --link: #0b57d0;
+    --selection: #a6c9f7;
+    --selection-soft: rgba(11, 87, 208, 0.12);
+    --selection-strong: rgba(11, 87, 208, 0.22);
+    --highlight: #f5e6a8;
+    --highlight-fg: #3d3108;
+    --focus: #000000;
+    --focus-halo: rgba(0, 0, 0, 0.25);
+    --focus-border: #4a4a4a;
+  }
+  .dark:not([data-normal-contrast]) {
+    --bg: #000000;
+    --sidebar: #0a0a0a;
+    --surface: #151515;
+    --surface-2: #202020;
+    --border: #8a8a8a;
+    --border-control: #9a9a9a;
+    --fg: #ffffff;
+    --muted: #c9c9c9;
+    --accent: #7cb8ff;
+    --accent-fg: #000000;
+    --action: #ffffff;
+    --action-fg: #000000;
+    --action-soft: rgba(255, 255, 255, 0.16);
+    --link: #7cb8ff;
+    --selection: #1f4a7a;
+    --selection-soft: rgba(124, 184, 255, 0.18);
+    --selection-strong: rgba(124, 184, 255, 0.3);
+    --highlight: #5a4a18;
+    --highlight-fg: #fff3c4;
+    --focus: #ffffff;
+    --focus-halo: rgba(255, 255, 255, 0.3);
+    --focus-border: #9a9a9a;
+  }
+}
+
+.high-contrast {
+  --bg: #ffffff;
+  --sidebar: #f5f5f5;
+  --surface: #ececec;
+  --surface-2: #e0e0e0;
+  --border: #767676;
+  --border-control: #4a4a4a;
+  --fg: #1b1b1b;
+  --muted: #4a4a4a;
+  --accent: #0b57d0;
+  --accent-fg: #ffffff;
+  --action: #1b1b1b;
+  --action-fg: #ffffff;
+  --action-soft: rgba(27, 27, 27, 0.1);
+  --link: #0b57d0;
+  --selection: #a6c9f7;
+  --selection-soft: rgba(11, 87, 208, 0.12);
+  --selection-strong: rgba(11, 87, 208, 0.22);
+  --highlight: #f5e6a8;
+  --highlight-fg: #3d3108;
+  --focus: #000000;
+  --focus-halo: rgba(0, 0, 0, 0.25);
+  --focus-border: #4a4a4a;
+}
+
+.high-contrast.dark {
+  --bg: #000000;
+  --sidebar: #0a0a0a;
+  --surface: #151515;
+  --surface-2: #202020;
+  --border: #8a8a8a;
+  --border-control: #9a9a9a;
+  --fg: #ffffff;
+  --muted: #c9c9c9;
+  --accent: #7cb8ff;
+  --accent-fg: #000000;
+  --action: #ffffff;
+  --action-fg: #000000;
+  --action-soft: rgba(255, 255, 255, 0.16);
+  --link: #7cb8ff;
+  --selection: #1f4a7a;
+  --selection-soft: rgba(124, 184, 255, 0.18);
+  --selection-strong: rgba(124, 184, 255, 0.3);
+  --highlight: #5a4a18;
+  --highlight-fg: #fff3c4;
+  --focus: #ffffff;
+  --focus-halo: rgba(255, 255, 255, 0.3);
+  --focus-border: #9a9a9a;
+}
+
+/* Same token set, scoped to any owned overlay that carries an explicit
+   `data-contrast="more"` (see src/lib/high-contrast.ts). Values are mirrored by
+   the module; the high-contrast token tests keep the two in sync. */
+[data-contrast="more"] {
+  --bg: #ffffff;
+  --sidebar: #f5f5f5;
+  --surface: #ececec;
+  --surface-2: #e0e0e0;
+  --border: #767676;
+  --border-control: #4a4a4a;
+  --fg: #1b1b1b;
+  --muted: #4a4a4a;
+  --accent: #0b57d0;
+  --accent-fg: #ffffff;
+  --action: #1b1b1b;
+  --action-fg: #ffffff;
+  --action-soft: rgba(27, 27, 27, 0.1);
+  --link: #0b57d0;
+  --selection: #a6c9f7;
+  --selection-soft: rgba(11, 87, 208, 0.12);
+  --selection-strong: rgba(11, 87, 208, 0.22);
+  --highlight: #f5e6a8;
+  --highlight-fg: #3d3108;
+  --focus: #000000;
+  --focus-halo: rgba(0, 0, 0, 0.25);
+  --focus-border: #4a4a4a;
+}
+
+.dark [data-contrast="more"] {
+  --bg: #000000;
+  --sidebar: #0a0a0a;
+  --surface: #151515;
+  --surface-2: #202020;
+  --border: #8a8a8a;
+  --border-control: #9a9a9a;
+  --fg: #ffffff;
+  --muted: #c9c9c9;
+  --accent: #7cb8ff;
+  --accent-fg: #000000;
+  --action: #ffffff;
+  --action-fg: #000000;
+  --action-soft: rgba(255, 255, 255, 0.16);
+  --link: #7cb8ff;
+  --selection: #1f4a7a;
+  --selection-soft: rgba(124, 184, 255, 0.18);
+  --selection-strong: rgba(124, 184, 255, 0.3);
+  --highlight: #5a4a18;
+  --highlight-fg: #fff3c4;
+  --focus: #ffffff;
+  --focus-halo: rgba(255, 255, 255, 0.3);
+  --focus-border: #9a9a9a;
+}
+
+@layer components {
+/* ---------------------------------------------------------------------------
+   Bidi text direction (src/lib/bidi.ts `applyDirAttr`)
+   The engine returns `dir-ltr` / `dir-rtl` alongside the `dir` attribute; the
+   extra `dir-mixed` / `dir-auto` markers let a mixed or strong-less block fall
+   back to first-strong rendering instead of inheriting the container direction.
+   --------------------------------------------------------------------------- */
+.dir-ltr {
+  direction: ltr;
+}
+.dir-rtl {
+  direction: rtl;
+}
+.dir-mixed {
+  unicode-bidi: isolate;
+}
+.dir-auto {
+  unicode-bidi: plaintext;
+}
+/* Inline user fragments (<bdi> / inlineBidiProps): isolate the run so its
+   punctuation and strong characters cannot reorder the surrounding sentence.
+   Direction stays content-derived, exactly like the native <bdi> element. */
+.bidi-isolate {
+  unicode-bidi: isolate;
+}
+
+/* User-authored prose in the editing surface. `plaintext` applies the Unicode
+   P2/P3 first-strong rule per paragraph, so a paragraph or heading typed in
+   Arabic inside an English page (or a Latin path inside an Arabic page) is laid
+   out on its own base direction while the surrounding document/chrome keeps
+   the locale's `dir`. Block placement stays in normal flow — no physical
+   left/right rules are involved. */
+.latent-editor :is(.ProseMirror, .document-lead) :is(p, h1, h2, h3, h4, h5, h6, blockquote) {
+  unicode-bidi: plaintext;
+}
+
+/* ---------------------------------------------------------------------------
+   Suggestions (track changes)
+   Decorations the SmartSuggestions extension emits: a node decoration per
+   inserted / replaced block (`.latent-suggestion` + `data-suggestion-kind`),
+   a sibling badge widget (`.latent-suggestion-badge`) and a strikethrough
+   marker for a deleted block (`.latent-suggestion-delete`). Colours ride on
+   the shared theme tokens so light / dark / high-contrast all agree.
+   --------------------------------------------------------------------------- */
+.latent-editor .ProseMirror .latent-suggestion {
+  border-radius: var(--radius-xs);
+  transition: background-color var(--dur-1) var(--ease-smooth);
+}
+.latent-editor .ProseMirror .latent-suggestion[data-suggestion-kind="insert"] {
+  background: color-mix(in srgb, var(--suggestion-insert) 14%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--suggestion-insert) 55%, transparent);
+}
+.latent-editor .ProseMirror .latent-suggestion[data-suggestion-kind="replace"] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.dark .latent-editor .ProseMirror .latent-suggestion[data-suggestion-kind="insert"] {
+  background: color-mix(in srgb, var(--suggestion-insert) 24%, transparent);
+}
+.dark .latent-editor .ProseMirror .latent-suggestion[data-suggestion-kind="replace"] {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.latent-suggestion-badge[data-suggestion-kind="insert"] {
+  color: var(--suggestion-insert-fg);
+}
+.latent-suggestion-badge[data-suggestion-kind="replace"] {
+  color: var(--accent);
+}
+.dark .latent-suggestion-delete {
+  background: color-mix(in srgb, var(--suggestion-delete) 24%, transparent);
+  color: var(--suggestion-delete-fg);
+}
+}
+@utility latent-code-block{
+  position: relative;
+  margin: 6px 0;
+  }
+@utility latent-callout-emoji{
+  position: relative;
+  flex-shrink: 0;
+  }
+@utility latent-callout-content{
+  flex: 1;
+  min-width: 0;
+  }
+@utility latent-toggle-header{
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  }
+@utility latent-toggle-chevron{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 24px;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+  }
+@utility latent-toggle-summary{
+  flex: 1;
+  padding: 3px var(--space-0-5);
+  font-weight: 500;
+  background: transparent;
+  outline: none;
+  }
+@utility latent-toggle-body{
+  padding-inline-start: 22px;
+  }
+@utility latent-toc-empty{
+  font-size: 14px;
+  color: var(--muted);
+  }
+@utility latent-row-chrome{
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  }
+@utility latent-drag-handle{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0.55;
+  }
+@utility latent-row-add{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.55;
+  }
+.latent-row-add:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+  opacity: 1;
+  }
+@utility latent-bookmark-input{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  }
+@utility latent-bookmark-field{
+  flex: 1;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: 14px;
+  outline: none;
+  }
+@utility latent-embed-field{
+  flex: 1;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: 14px;
+  outline: none;
+  }
+@utility latent-page-embed-field{
+  flex: 1;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: 14px;
+  outline: none;
+  }
+@utility latent-bookmark-btn{
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  }
+@utility latent-bookmark-card{
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  }
+@utility latent-bookmark-link{
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+  }
+@utility latent-bookmark-text{
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  }
+@utility latent-bookmark-title{
+  font-weight: 500;
+  }
+@utility latent-bookmark-desc{
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  }
+@utility latent-bookmark-host{
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: 12px;
+  }
+@utility latent-bookmark-favicon{
+  width: 16px;
+  height: 16px;
+  }
+@utility latent-bookmark-image{
+  width: 120px;
+  height: 84px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  }
+@utility latent-bookmark-actions{
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  display: flex;
+  gap: var(--space-0-5);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-smooth);
+  }
+@utility latent-embed-actions{
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  display: flex;
+  gap: var(--space-0-5);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-smooth);
+  }
+@utility latent-embed-input{
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  }
+@utility latent-embed-hint{
+  color: var(--muted);
+  font-size: 12px;
+  }
+@utility latent-embed-frame{
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  aspect-ratio: 16 / 9;
+  }
+@utility latent-embed-provider{
+  position: absolute;
+  inset-inline-start: 8px;
+  bottom: 8px;
+  padding: var(--space-0-5) 6px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  }
+@utility latent-breadcrumb-trail{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-0-5) var(--space-1);
+  color: var(--muted);
+  }
+@utility latent-breadcrumb-sep{
+  margin-inline-start: var(--space-1);
+  }
+@utility latent-breadcrumb-empty{
+  color: var(--muted);
+  font-style: italic;
+  }
+@utility latent-page-embed-shell{
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  }
+@utility latent-page-embed-header{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--surface);
+  font-size: 13px;
+  }
+@utility latent-page-embed-chevron{
+  display: flex;
+  color: var(--muted);
+  }
+@utility latent-page-embed-title{
+  flex: 1;
+  font-weight: 500;
+  }
+@utility latent-page-embed-open{
+  padding: var(--space-0-5);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  }
+@utility latent-page-embed-remove{
+  padding: var(--space-0-5);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  }
+@utility latent-page-embed-body{
+  padding: 10px 14px;
+  }
+@utility latent-page-embed-loading{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  }
+@utility latent-page-embed-picker{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  }
+@utility latent-page-embed-results{
+  display: flex;
+  flex-direction: column;
+  }
+@utility latent-page-embed-result{
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  text-align: start;
+  }
+@utility latent-doc-renderer{
+  font-size: 15px;
+  line-height: 1.6;
+  }
+@utility latent-template-label{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  }
+@utility latent-template-select{
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 13px;
+  }
+@utility latent-template-insert{
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 13px;
+  }
+@utility latent-template-remove{
+  color: var(--muted);
+  padding: 0 var(--space-1);
+  font-size: 15px;
+  }
+@utility latent-ask-head{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  }
+@utility latent-ask-input{
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: 14px;
+  outline: none;
+  }
+@utility latent-ask-actions{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  }
+@utility latent-ask-config{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  }
+@utility latent-ask-select{
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  }
+@utility latent-ask-source{
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  }
+@utility latent-ask-pending{
+  color: var(--muted);
+  font-size: 12px;
+  }
+@utility latent-ask-error{
+  color: var(--danger);
+  font-size: 13px;
+  }
+@utility latent-ask-btn{
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: 13px;
+  }
+@utility latent-ask-icon{
+  margin-inline-start: auto;
+  color: var(--muted);
+  }
+@utility latent-ask-answer{
+  font-size: 14px;
+  line-height: 1.6;
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+  }
+@utility latent-linked-header{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--surface);
+  font-size: 13px;
+  }
+@utility latent-linked-title{
+  flex: 1;
+  font-weight: 500;
+  }
+@utility latent-linked-open{
+  padding: var(--space-0-5);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  }
+@utility latent-linked-view{
+  max-width: 10rem;
+  padding-inline: var(--space-1);
+  background: transparent;
+  font-size: var(--text-xs);
+  }
+@utility latent-linked-body{
+  overflow-x: auto;
+  padding: var(--space-2) 10px;
+  }
+@utility latent-linked-loading{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  }
+@utility latent-linked-empty{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  }
+@utility latent-linked-table{
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  }
+@utility latent-linked-picker{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  }
+@utility latent-linked-field{
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: 14px;
+  outline: none;
+  }
+@utility latent-linked-results{
+  display: flex;
+  flex-direction: column;
+  }
+@utility latent-linked-result{
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  text-align: start;
+  }
+@utility notion-markdown{
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  }
+@utility notion-code{
+  margin: var(--space-2) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  }
+@utility notion-code-head{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+  }
+@utility notion-code-lang{
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  }
+@utility notion-code-copy{
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-sm);
+  padding: var(--space-0-5) 6px;
+  }
+@utility notion-markdown-table{
+  margin: var(--space-2) 0;
+  overflow-x: auto;
+  }
+@utility notion-markdown-tasks{
+  list-style: none;
+  padding-inline-start: 0.2em;
+  }
+@utility notion-markdown-task{
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  }
+@utility notion-check{
+  flex: none;
+  margin-top: 3px;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-xs);
+  }
+@utility notion-check-on{
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--action-fg);
+  }
+@utility notion-ref{
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 1px 6px;
+  font-size: 0.92em;
+  font-weight: 500;
+  }
+@utility notion-ref-link{
+  text-decoration: none;
+  }
+@utility notion-ref-title{
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  }
+@utility notion-markdown-compact{
+  font-size: 14px;
+  }
+@utility notion-empty{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-10) var(--space-4);
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  }
+@utility notion-empty-icon{
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--muted);
+  }
+@utility notion-skeleton{
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--surface) 0%,
+    var(--surface-2) 50%,
+    var(--surface) 100%
+  );
+  background-size: 200% 100%;
+  animation: var(--animate-sweep);
+  }
+@utility latent-image-block{
+  margin: var(--space-2) 0;
+  }
+@utility latent-image{
+  display: block;
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  }
+@utility latent-image-meta{
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  }
+@utility latent-image-caption{
+  flex: 1;
+  padding: var(--space-0-5) 6px;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  outline: none;
+  }
+@utility latent-image-alt-toggle{
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: underline;
+  }
+@utility latent-image-alt{
+  width: 100%;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  }
+@utility latent-image-caption-view{
+  margin: var(--space-1) 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  }
+@utility latent-image-figure{
+  position: relative;
+  max-width: 100%;
+  }
+@utility latent-image-resize{
+  position: absolute;
+  top: 50%;
+  inset-inline-end: -7px;
+  width: 12px;
+  height: 34px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-md);
+  background: var(--focus-border);
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  transition: opacity var(--dur-1) var(--ease-smooth);
+  }
+@utility latent-image-align{
+  display: inline-flex;
+  gap: var(--space-0-5);
+  }
+
+@utility latent-suggestion-badge{
+  display: inline-block;
+  margin-inline-end: 0.25rem;
+  font-size: 0.85em;
+  line-height: 1;
+  vertical-align: middle;
+  user-select: none;
+  opacity: 0.85;
+  }
+
+@utility latent-suggestion-delete{
+  display: inline-block;
+  margin-inline: 0.25rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--suggestion-delete) 14%, transparent);
+  color: var(--suggestion-delete-fg);
+  text-decoration: line-through;
+  font-size: 0.85em;
+  user-select: none;
+  }

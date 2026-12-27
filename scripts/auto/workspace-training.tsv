@@ -1,0 +1,247 @@
+2	chat	你好呀
+2	chat	这是什么意思
+2	chat	图标旁边的数字表示什么
+2	chat	我的名字是什么
+2	chat	请问今天是星期几
+2	chat	这个单词的读音是什么
+2	chat	给我一个例子
+2	chat	能看到这一页吗
+2	chat	你能做什么
+2	chat	解释一下 ARR
+2	chat	NDA 是什么的缩写
+2	chat	项目的编号是多少
+2	chat	12 英里是多少公里
+2	chat	What is an OKR?
+2	chat	What does TBD mean?
+2	chat	Are you there?
+2	chat	List the three headings here
+2	chat	Can you see my current note?
+2	chat	How old is this file?
+2	chat	Which date is Friday?
+1	chat	怎么设置首页比较好
+1	chat	给我一个合适的方案
+1	chat	你觉得我应该怎么做
+1	chat	能解释一下这里的原理吗
+1	chat	我可以怎样使用工作区管理学习资料
+1	chat	具体怎么操作
+1	chat	继续聊一下这个问题
+1	chat	给一名新手讲讲这个概念
+1	chat	我想听听你的建议
+1	chat	Explain the background in plain English
+1	chat	What would you recommend?
+1	chat	How can I use project templates?
+1	chat	Suggest a few alternatives for my workshop
+1	chat	Help me understand the situation
+1	chat	How does this feature work?
+1	chat	Make a packing list for a short trip
+2	writing	精简一下这句
+2	writing	换个说法
+2	writing	检查这个标题的错别字
+2	writing	优化这行文字
+2	writing	润色以下内容
+2	writing	请校对选中的一句话
+2	writing	这个地方措辞太生硬，换得自然些
+2	writing	帮我看看语法
+2	writing	把文字改成口语
+2	writing	把这一句改得正式点
+2	writing	为这段起个小标题
+2	writing	改个更清楚的名字
+2	writing	删掉重复的词
+2	writing	删去标点
+2	writing	只保留英文字符
+2	writing	加一个感叹号
+2	writing	把它缩短一半
+2	writing	按字母排序这串单词
+2	writing	更正拼写即可
+2	writing	把这句话变成疑问句
+2	writing	Make this more concise
+2	writing	Polish the sentence
+2	writing	Proofread my last paragraph
+2	writing	Rewrite this politely
+2	writing	Correct grammar and punctuation
+2	writing	Make that more formal
+2	writing	Shorten the first line
+2	writing	Turn this into a title
+2	writing	Fix the typo
+2	writing	Remove quotation marks
+2	writing	Change all letters to lowercase
+2	writing	Sort these names alphabetically
+1	writing	帮我写一份活动报名通知
+1	writing	续写本章的结尾
+1	writing	起草一封客户开发信
+1	writing	针对这个问题写一个完整的答复
+1	writing	给这份提案补充开场白
+1	writing	生成一份项目立项书的框架
+1	writing	帮我写一个新人的培训计划
+1	writing	可以把大纲扩写成一篇文章吗
+1	writing	帮我做个空白模版
+1	writing	换成管理层能理解的表达
+1	writing	Draft a response to our vendor
+1	writing	Write a polite business email
+1	writing	Compose a short product pitch
+1	writing	Prepare a template for an onboarding plan
+1	writing	Can you generate a sample agenda
+1	writing	Expand these notes into an announcement
+2	translation	翻译一下
+2	translation	把这句翻成法语
+2	translation	帮我翻成粤语
+2	translation	用日语怎么说
+2	translation	改成英文
+2	translation	这句话英文怎么写
+2	translation	把它译成普通话
+2	translation	译一下这段
+2	translation	英文转中文
+2	translation	中译英
+2	translation	English please
+2	translation	Translate to French
+2	translation	How do I say this in Spanish?
+2	translation	Change to British English
+2	translation	Convert these lines to Mandarin
+2	translation	Translate my current selection
+1	translation	把整个文档翻译成西班牙语
+1	translation	做一个中文和英文对照的版本
+1	translation	这份长报告要准确地翻译成英文，保留小标题
+1	translation	Translate a technical manual maintaining the table layout
+1	translation	Produce a bilingual transcript
+2	summary	一句话概括
+2	summary	简单总结两句
+2	summary	提取这段中的数字
+2	summary	返回三个要点
+2	summary	保留重点，缩写成50字
+2	summary	只告诉我核心结论
+2	summary	Summarize this in one sentence
+2	summary	What is the gist?
+2	summary	TLDR
+2	summary	Give me two key takeaways
+1	summary	整理成要点清单
+1	summary	提取这个文档里的关键信息
+1	summary	请按主题整理课程笔记
+1	summary	把我今天的学习内容做个回顾
+1	summary	把这篇报道的主要观点总结出来
+1	summary	梳理一下这份材料
+1	summary	概述一下这篇文章，保留关键细节
+1	summary	Make a structured overview of this page
+1	summary	Extract milestones and tasks from the report
+1	summary	Turn my notes into a study guide
+1	summary	What are the key findings in this report?
+1	summary	Summarize my reading for the week
+1	summary	Organize this into a concise checklist
+1	meeting	刚才讨论了什么
+1	meeting	请总结本次例会
+1	meeting	把这个会议转录整理好
+1	meeting	列一下开会说到的后续工作
+1	meeting	按发言顺序整理访谈笔记
+1	meeting	从今天的晨会里提取阻塞点
+1	meeting	帮我整理这次电话会议纪要
+1	meeting	整理一下会议内容
+1	meeting	根据上次会议写一个议程
+1	meeting	刚刚是谁说要发图的
+1	meeting	把会议里的决定和待办整理出来
+1	meeting	Make meeting minutes for today
+1	meeting	List action items from the meeting
+1	meeting	Recap our standup
+1	meeting	Summarize the last sales call
+1	meeting	What did we agree on during the call?
+1	meeting	Pull out the tasks and owners from this transcript
+1	meeting	Extract commitments from our interview
+1	meeting	Prepare minutes from yesterday's sync
+1	research	找一下上个月的月报
+1	research	看看上周有哪些任务没完成
+1	research	哪个页面提到了招新流程
+1	research	查找项目的预算资料
+1	research	看一下我们之前做过什么
+1	research	统计一下今天关闭的工单数
+1	research	帮我找回上次写的需求
+1	research	搜一下有关新加坡的页面
+1	research	数据库里面哪些订单还没有付款
+1	research	Where is the roadmap?
+1	research	Look up the next launch date
+1	research	Find all pages about invoice processing
+1	research	Who is responsible for this feature?
+1	research	List pending tasks in my team
+1	research	Search this workspace for a project brief
+0	research	为什么验收一直没通过
+0	research	找一下哪里有自相矛盾的地方
+0	research	从多份材料中找出互相冲突的信息
+0	research	两个阶段的目标一致吗，给原始出处
+0	research	逐条核实财务结论是否能从原始数据推导出来
+0	research	预算突然少了一半，如何调整团队排期最合理
+0	research	给出两种可行方案，再评估最坏情况下谁更稳妥
+0	research	这个结论有漏洞吗，尝试举反例
+0	research	用日志还原事故经过，推断根因
+0	research	列出关键假设和依赖项，分析延迟对下游的影响
+0	research	比较两次调查结果，分析为何出现相反的结论
+0	research	检查合同之间的差异，说明冲突的影响
+0	research	你认为哪个方案风险最低，要考虑资源和预算限制
+0	research	核对所有材料和出处，找出遗漏并解释原因
+0	research	过去三个月用户留存怎么一直在掉，找证据
+0	research	如果减少开发时间需要放弃哪些特性
+0	research	从客户反馈和行为数据验证我们的假设
+0	research	这两个说法哪一个能成立
+0	research	建立依赖关系，反推出上线的最早日期
+0	research	推演这个决定可能引发的连锁反应
+0	research	How do these reports contradict each other?
+0	research	Find conflicts across department plans and show evidence
+0	research	Assess the risks and tradeoffs under budget constraints
+0	research	Explain the root cause with supporting data
+0	research	Evaluate three alternative strategies
+0	research	Cross-check the survey against purchase histories
+0	research	Why are conversion rates so different between regions?
+0	research	Look for discrepancies between the policy drafts
+0	research	Making the deadline with a smaller team requires what tradeoffs?
+0	research	Analyze the failure and propose a plan to prevent recurrence
+0	research	Reconstruct the incident from these documents
+0	research	Verify whether the evidence supports this claim
+1	edit	请在页面末尾添加一个空白表格
+1	edit	把标题改为下一步
+1	edit	给这个页面加个图标
+1	edit	把这页移到私人分组
+1	edit	帮我建一个读书清单
+1	edit	建个项目追踪用的表
+1	edit	在右边加一列截止日期
+1	edit	新建一个叫日报的页面
+1	edit	帮我把这周的任务添加到待办
+1	edit	请给页面加一个标签
+1	edit	给当前数据库创建日历视图
+1	edit	把刚刚的内容保存到新文档里
+1	edit	添加一条评论
+1	edit	重命名这份本地文件
+1	edit	把当前页面归档
+1	edit	把最后一节另存为 Markdown
+1	edit	Change the page icon to a book
+1	edit	Move this into my personal workspace
+1	edit	Add a status property to this table
+1	edit	Create a reading tracker
+1	edit	Rename my last file
+1	edit	Save this answer to a new note
+1	edit	Set up a board view for this data
+0	edit	帮我批量清理过期任务并更新影响到的所有页面
+0	edit	把两张表合并并去重，按日期保留最新一项
+0	edit	把同名客户的条目合并，同时迁移它们的关联属性
+0	edit	将多个附件合并成数据库，清理格式并加上筛选视图
+0	edit	整理全部课程目录，给每个章节关联到原始资料
+0	edit	更新两个版本的文档，确保中英文条目一一对应
+0	edit	按照最近的项目分工批量调整各项任务和截止时间
+0	edit	把旧数据库迁到新系统，保留每条记录的链接
+0	edit	重构整个知识库目录，检查所有双链是否有效
+0	edit	Migrate the existing data and rebuild every view
+0	edit	Merge the customer records and reconcile the linked invoices
+0	edit	Reorganize all projects and verify cross-page references
+0	edit	Change owners across the workspace and deduplicate related tasks
+2	autofill	给这一行自动填充优先级
+2	autofill	根据左侧文本填上分类
+2	autofill	这一列要按标题分组
+2	autofill	根据这条反馈选一个标签
+2	autofill	Auto-fill this property
+2	autofill	Pick a category from the options
+2	autofill	Classify this row by priority
+1	autofill	自动填写整列
+1	autofill	按每行内容补全缺失的标签
+1	autofill	给数据库添加自动摘要
+1	autofill	Fill in the missing values in this column
+1	autofill	Automatically tag each new ticket
+1	skill	执行我的每周复盘技能
+1	skill	运行已保存的面试模板
+1	skill	按照我的笔记整理技能来执行
+1	skill	Run the skill I saved
+1	skill	Use my weekly report skill

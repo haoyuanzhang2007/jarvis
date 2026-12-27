@@ -1,0 +1,518 @@
+{
+  "generatedAt": "2026-10-15T23:50:37.194Z",
+  "baseUrl": "http://localhost:3200",
+  "viewport": {
+    "width": 1280,
+    "height": 900
+  },
+  "tolerance": 2,
+  "routes": {
+    "workspace-home": {
+      "label": "workspace home",
+      "path": "/w/demo-workspace",
+      "themes": {
+        "light": {
+          "hash": "648aa6feca7d34ed9fd867f892fa38e408009388498898e6bc8474ac03d104ad",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              272,
+              138,
+              480,
+              82
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "dark": {
+          "hash": "20cf6f00fb48bb93587f86eaf64bd1b91ea3fed27ac08736dc8d6dbab5758159",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              272,
+              138,
+              480,
+              82
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "high-contrast": {
+          "hash": "5ec05a2f3c7f179564114dcc4ea53edab14c42dc572a5be97845d029db616019",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              272,
+              138,
+              480,
+              82
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        }
+      }
+    },
+    "tickets-board": {
+      "label": "tickets board",
+      "path": "/w/demo-workspace/tickets",
+      "themes": {
+        "light": {
+          "hash": "600810b2d5da067f76acd9151aae078280bcea82ea432422e534333b81b09b46",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              274,
+              162,
+              68,
+              28
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "dark": {
+          "hash": "1961d46395ecf23dbbe5184ac5d6a18f28c1b5f65cd61756df0ec533147188ac",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              274,
+              162,
+              68,
+              28
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "high-contrast": {
+          "hash": "f0aeee96f06dcf6edbcee46111802ed75bf3d4f8bd2650af99029e760cb3cf28",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              274,
+              162,
+              68,
+              28
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        }
+      }
+    },
+    "database-table": {
+      "label": "database table",
+      "path": "/w/demo-workspace/cmv9vpppy000aukbgi4fm9of0",
+      "themes": {
+        "light": {
+          "hash": "d6b1e0aa6cb35b630aa2b55d1172e7d0de10c0a7df435fe51e9bef7b0322cba3",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              289,
+              540,
+              942,
+              35
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "dark": {
+          "hash": "4b53bc8cb4465f322a078277220b1fdbb2dfc0474bda61f1063baefe6a31f063",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              289,
+              540,
+              942,
+              35
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "high-contrast": {
+          "hash": "e03ca4bd366d5271e280cbd758645f54b24281aebde15804a065d971e0db9a9a",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              289,
+              540,
+              942,
+              35
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        }
+      }
+    },
+    "page-code-table": {
+      "label": "page with code block + table",
+      "path": "/w/demo-workspace/cmva3pfqb0001ukgoin89dvx4",
+      "themes": {
+        "light": {
+          "hash": "3ac2149f180309dd608022c9214156338de59f1cbe8e31b68f6ee2a520126a17",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              289,
+              483,
+              943,
+              45
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "dark": {
+          "hash": "39c03110e06e0ea1a182d5fcdcfc86c12c356fc28b83057f7afe6456d3d2c380",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              289,
+              483,
+              943,
+              45
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "high-contrast": {
+          "hash": "73736167b1e8cfb87e7cd8badeda81b30d0aa21673215ada82340a40aae8f5a1",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              289,
+              483,
+              943,
+              45
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        }
+      }
+    },
+    "settings": {
+      "label": "settings",
+      "path": "/w/demo-workspace/settings",
+      "themes": {
+        "light": {
+          "hash": "d572e490279498c54ebe069e1577e01357430e764bc9fba09f213379d0d5fe39",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              422,
+              164,
+              118,
+              32
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "dark": {
+          "hash": "ac8171d5ce7bd0463b1dea856772bfa20d20e524df53363ac0fe8e10d5e27c34",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              422,
+              164,
+              118,
+              32
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "high-contrast": {
+          "hash": "30f2c5179fef7f94c91c855225ea769124781556bf080049168979ab0dc1bfbc",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": [
+              0,
+              0,
+              240,
+              900
+            ],
+            "main": [
+              240,
+              0,
+              1040,
+              900
+            ],
+            "firstCard": [
+              422,
+              164,
+              118,
+              32
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        }
+      }
+    },
+    "dev-ui": {
+      "label": "dev UI",
+      "path": "/dev/ui",
+      "themes": {
+        "light": {
+          "hash": "c8a8bdc8973d4dc2c61efe854941502a75e3b9d4f0cb85d002df0faeaadf5b59",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": null,
+            "main": [
+              0,
+              98,
+              1280,
+              10384
+            ],
+            "firstCard": [
+              124,
+              4877,
+              74,
+              24
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "dark": {
+          "hash": "2baa3aa176cd8a6e2453e64f6f3a3bfa917f2ea7605f7a50f4767b6e6d756346",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": null,
+            "main": [
+              0,
+              98,
+              1280,
+              10384
+            ],
+            "firstCard": [
+              124,
+              4877,
+              74,
+              24
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        },
+        "high-contrast": {
+          "hash": "56dfe79f4b804f5833457f03c24c6735fec33218c0a160ec041da60d4ff36d8a",
+          "width": 1280,
+          "height": 900,
+          "metrics": {
+            "sidebar": null,
+            "main": [
+              0,
+              98,
+              1280,
+              10384
+            ],
+            "firstCard": [
+              124,
+              4877,
+              74,
+              24
+            ],
+            "scrollWidth": 1280,
+            "clientWidth": 1280
+          }
+        }
+      }
+    }
+  }
+}

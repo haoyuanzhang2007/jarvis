@@ -1,0 +1,143 @@
+.export-dialog.surface-raised-strong {
+  top: 50%;
+  translate: 0 -50%;
+  width: min(320px, calc(100vw - 32px));
+  overflow: visible;
+  padding: 24px;
+  background: var(--surface-raised, var(--bg));
+  border: 0;
+  color: var(--fg);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  outline: none;
+}
+.export-dialog .export-field {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.export-field > span:first-child {
+  color: color-mix(in srgb, var(--fg) 48%, var(--bg));
+  flex-shrink: 0;
+}
+.export-field:has(input[type="checkbox"]) {
+  min-height: 32px;
+}
+.export-dialog .export-field label {
+  min-width: 0;
+  min-height: 0;
+  height: 18px;
+  padding: 0;
+}
+.export-field label > span {
+  width: 30px;
+  height: 18px;
+}
+.export-field label [aria-hidden="true"] {
+  width: 14px;
+  height: 14px;
+  background: white;
+}
+.export-field label input:checked + span {
+  translate: 12px -50%;
+}
+.export-field label input {
+  border: none;
+}
+.export-field label input:not(:checked) {
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+}
+.export-field input[type="number"] {
+  appearance: textfield;
+  width: 62px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  text-align: right;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+}
+.export-field input[type="number"]::-webkit-inner-spin-button,
+.export-field input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.export-dialog > form > p {
+  color: var(--destructive, #c03e35);
+  margin-top: 4px;
+  font-size: 13px;
+}
+.export-choice,
+.export-dialog footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 6px;
+  height: 28px;
+  padding-inline: 8px;
+  transition: background-color var(--dur-1);
+}
+.export-choice {
+  text-align: right;
+  padding-inline: 4px;
+  margin-right: -4px;
+  height: auto;
+  min-height: 24px;
+}
+.export-choice:hover,
+.export-choice[data-state="open"],
+.export-dialog .export-cancel:hover {
+  background-color: var(--hover-color);
+}
+.export-choice svg {
+  flex: none;
+  height: 13px;
+  width: 13px;
+  color: var(--muted);
+}
+.export-choices {
+  min-width: 180px;
+  padding: 4px;
+}
+.export-choices [role="menuitem"] {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 14px;
+}
+.export-dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.export-dialog .export-cancel {
+  color: var(--muted);
+}
+.export-dialog .export-go {
+  color: var(--action-fg);
+  background: var(--action);
+  font-weight: 500;
+}
+.export-dialog .export-go:enabled:hover {
+  background: color-mix(in srgb, var(--action) 92%, black);
+}
+.export-dialog .export-go:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+.export-dialog .export-go svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-height: 470px) {
+  .export-dialog.surface-raised-strong {
+    max-height: calc(100dvh - 56px);
+    overflow-y: auto;
+  }
+}

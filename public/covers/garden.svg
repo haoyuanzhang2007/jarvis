@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="680" viewBox="0 0 1600 680" fill="none">
+  <title>Cut-paper garden</title>
+  <defs>
+    <filter id="grain" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" stitchTiles="stitch"/></filter>
+    <path id="leaf" d="M0 0C10-80 86-170 210-170C173-60 94-11 0 0Z"/>
+    <g id="fan"><ellipse rx="28" ry="80" cy="-83" transform="rotate(0)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(32.72727272727273)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(65.45454545454545)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(98.18181818181819)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(130.9090909090909)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(163.63636363636363)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(196.36363636363637)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(229.0909090909091)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(261.8181818181818)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(294.54545454545456)"/><ellipse rx="28" ry="80" cy="-83" transform="rotate(327.27272727272725)"/><circle r="40" fill="#352e2e"/></g>
+  </defs>
+  <rect width="1600" height="680" fill="#eee5d0"/>
+  <path fill="#d3abc4" d="M173 0h413l194 459-79 221H341L516 468Z"/>
+  <path fill="#d99b35" d="M1068 0h532v680h-363q-217-124-155-350t-14-330"/>
+  <path fill="#1e6260" d="M0 0h267Q-15 235 317 422q183 43 181 258H0Z"/>
+  <path stroke="#3a4b39" stroke-width="13" d="M663 700Q742 260 410 39M847 750Q972 380 1347-4"/>
+  <g fill="#36745d"><use href="#leaf" x="598" y="280"/><use href="#leaf" x="677" y="582"/><use href="#leaf" transform="translate(646 428) scale(-1.2 1.1)"/><use href="#leaf" transform="translate(1191 158) rotate(43)"/><use href="#leaf" transform="translate(1038 348) rotate(-53)"/></g>
+  <use href="#fan" fill="#e96942" x="319" y="287"/>
+  <use href="#fan" fill="#303a74" transform="translate(1158 440) scale(.94)"/>
+  <use href="#fan" fill="#f4eede" transform="translate(1432 291) scale(.72)"/>
+  <circle fill="#d25742" cx="845" cy="287" r="85"/>
+  <path fill="#efe2b6" d="M64 500 124 70l182 54Z"/>
+  <rect width="1600" height="680" filter="url(#grain)" style="mix-blend-mode:multiply" opacity=".21"/>
+</svg>

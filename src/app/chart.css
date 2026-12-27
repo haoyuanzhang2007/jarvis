@@ -1,0 +1,132 @@
+/* Chart controls belong to the view menu and use its row metrics. */
+.db-chart-settings .db-choice-label { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.db-chart-types { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 2px 6px 7px; }
+.db-chart-types button {
+  display: grid; height: 37px; place-items: center; border: 1px solid var(--border);
+  border-radius: 6px; transition: background-color var(--dur-1),border-color var(--dur-1);
+}
+.db-chart-types button:hover, .db-chart-settings summary:hover { background: var(--hover-color); }
+.db-chart-types button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+.db-advanced .db-chart-types button svg { width: 20px; height: 20px; }
+.db-advanced .db-chart-types button[aria-pressed=true] svg { color: var(--accent); }
+.db-chart-settings .db-settings-link > span { flex: 0 1 auto; min-width: 0; max-width: 100px; }
+.db-chart-settings summary { list-style: none; cursor: pointer; }
+.db-chart-settings summary::-webkit-details-marker { display: none; }
+.db-chart-settings details:not([open]) summary svg { transform: rotate(-90deg); }
+.db-chart-settings summary svg { transition: transform var(--dur-1) var(--ease-smooth); }
+.db-chart-filter {
+  display: inline-flex; align-items: center; gap: 5px; color: var(--accent); background: var(--accent-soft);
+  padding: 4px 10px; margin-bottom: 8px; border-radius: 99px; font-size: 13px;
+}
+.db-chart-filter button { padding: 2px; border-radius: 99px; }
+.db-chart-filter button:hover { background: var(--hover-color); }
+
+.db-chart { min-width: 0; position: relative; font-size: 14px; color: var(--workspace-ink); }
+.db-chart > header { display: flex; align-items: center; gap: 4px; padding-block: 7px; min-height: 42px; }
+.db-chart > header > button:first-child {
+  display: flex; align-items: center; gap: 5px; max-width: 70%; margin-inline: -6px auto;
+  color: var(--fg); font-weight: 540; padding: 5px 7px; border-radius: 5px;
+}
+.db-chart > header > button:first-child svg { opacity: 0; transition: opacity var(--dur-1); color: var(--muted); }
+.db-chart > header > button:first-child:is(:hover,:focus-visible) svg { opacity: 1; }
+.db-chart > header > button:first-child:enabled:hover { background: var(--hover-color); }
+.db-chart-scroll { max-height: min(74vh,720px); overflow: auto; isolation: isolate; }
+.db-chart-svg { display: block; max-width: none; font-variant-numeric: tabular-nums; user-select: none; }
+.db-plot-mark { outline: none; cursor: pointer; transition: opacity var(--dur-1); }
+.db-plot-mark text { pointer-events: none; }
+.db-plot-mark:focus-visible :is(path,rect,circle:last-child) { stroke: var(--accent); stroke-width: 2.5px; }
+.db-plot-mark:hover :is(rect,path) { fill-opacity: 1; }
+.db-chart-svg:has(.db-plot-mark:is(:hover,:focus-visible)) .db-plot-mark:not(:hover,:focus-visible) { opacity: .62; }
+.db-plot-dot { transition: r var(--dur-1) var(--ease-smooth); }
+.db-plot-mark:hover .db-plot-dot { r: 6; }
+.db-plot-arc { transform-origin: 0 0; transition: transform var(--dur-1) var(--ease-smooth); }
+.db-plot-mark:hover .db-plot-arc { transform: scale(1.025); }
+@media (prefers-reduced-motion: no-preference) {
+  .db-chart-scroll { animation: db-plot-enter var(--dur-2) var(--ease-smooth); }
+  .db-plot-bar { animation: db-bar-y var(--dur-3) var(--ease-smooth); }
+  .db-plot-bar[data-horizontal] { animation-name: db-bar-x; }
+  .db-plot-line { animation: db-trace var(--dur-3) var(--ease-smooth); }
+  .db-plot-arc { animation: db-ring var(--dur-2) var(--ease-smooth); }
+  @keyframes db-plot-enter { from { opacity: .5; transform: translateY(3px); } }
+  @keyframes db-bar-y { from { transform: scaleY(.18); } }
+  @keyframes db-bar-x { from { transform: scaleX(.18); } }
+  @keyframes db-trace { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  @keyframes db-ring { from { transform: scale(.93); opacity: .6; } }
+}
+.db-plot-tip {
+  position: absolute; pointer-events: none; max-width: 208px; padding: 8px 12px;
+  border-radius: 8px; color: var(--fg); background-color: var(--surface);
+  box-shadow: var(--shadow-2), inset 0 0 0 1px var(--border); font-size: 13px;
+  animation: fade var(--dur-1) var(--ease-smooth); overflow-wrap: anywhere;
+}
+.db-plot-tip span { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.db-plot-tip b { font-weight: 560; font-variant-numeric: tabular-nums; }
+.db-chart-legend {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; padding-top: 14px; gap: 2px 5px;
+}
+.db-chart-legend button { display: flex; align-items: center; gap: 6px; min-width: 0; border-radius: 5px; font-size: 13px; padding: 4px 8px; }
+.db-chart-legend button:hover { background: var(--hover-color); }
+.db-chart-legend button[aria-pressed=false] { text-decoration: line-through; opacity: .5; }
+.db-chart-legend button span:not(.sr-only) { max-width: 190px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.db-chart-legend button i.tag, .db-plot-tip i {
+  flex: none; width: 9px; height: 9px; padding: 0; min-height: 0; border: none; border-radius: 3px; opacity: .85;
+}
+.db-chart > small { display: block; font-size: 12px; color: var(--muted); text-align: center; padding: 7px; }
+
+.db-chart-details.surface-raised-strong {
+  top: 12%; max-width: min(990px, 90vw); padding: 16px 0 26px; max-height: 76vh; border-radius: 12px;
+  display: flex; flex-direction: column; font-size: 14px; color: var(--workspace-ink);
+}
+.db-chart-details header, .db-chart-details header > div, .db-chart-table-bar,
+.db-chart-table-bar label, .db-chart-rows button { display: flex; align-items: center; min-width: 0; gap: 8px; }
+.db-chart-details header { padding: 0 14px 0 25px; }
+.db-chart-details header > div { margin-inline-end: auto; color: var(--muted); }
+.db-chart-details header h2 { font-size: 16px; color: var(--fg); font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.db-chart-table-bar { padding: 20px 25px 8px; color: var(--muted); }
+.db-chart-table-bar > span { color: var(--fg); }
+.db-chart-table-bar label { margin-inline-start: auto; width: 180px; height: 28px; padding-inline: 6px; border: 1px solid var(--border); border-radius: 6px; }
+.db-chart-table-bar label:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.db-chart-table-bar input { min-width: 0; outline: none; flex: 1; }
+.db-chart-rows { padding-inline: 20px; overflow: auto; max-height: 55vh; }
+.db-chart-rows table { min-width: 100%; border-spacing: 0; }
+.db-chart-rows :is(th,td) { height: 36px; min-width: 135px; padding-inline: 9px; border-block: 1px solid var(--border); text-align: start; }
+.db-chart-rows :is(th,td):not(:last-child) { border-inline-end: 1px solid var(--border); }
+.db-chart-rows th { position: sticky; top: 0; color: var(--muted); font-weight: 420; background-color: var(--bg); }
+.db-chart-rows :is(th,td):first-child { min-width: 235px; color: var(--fg); }
+.db-chart-rows td { max-width: 310px; }
+.db-chart-rows tr:hover td { background: var(--hover-color); }
+.db-chart-rows button { width: 100%; font-weight: 500; text-align: start; min-height: 32px; }
+.db-chart-rows button span, .db-chart-rows dd>span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-chart-rows button.db-chart-more { color: var(--muted); text-align: center; padding: 8px 12px; font-size: 13px; border-radius: 5px; }
+.db-chart-rows button.db-chart-more:hover { color: var(--fg); background: var(--hover-color); }
+.db-chart-rows p { color: var(--muted); text-align: center; padding-block: 36px; }
+
+
+.db-chart-export.surface-raised-strong {
+  top: 11%; max-height: 80vh; max-width: min(660px, 90vw); padding: 20px 24px; overflow-y: auto;
+  color: var(--fg); border-radius: 12px; font-size: 14px;
+}
+.db-chart-export header, .db-chart-export footer, .db-chart-export footer button {
+  display: flex; align-items: center; gap: 7px;
+}
+.db-chart-export header { justify-content: space-between; font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+.db-chart-preview {
+  display: flex; align-items: center; justify-content: center; min-height: 200px; margin-block: 12px 14px;
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background-color: var(--bg);
+}
+.db-chart-preview[data-solid=false] {
+  background: repeating-conic-gradient(var(--surface-2) 0% 25%, var(--bg) 0% 50%) 0 0 / 18px 18px;
+}
+.db-chart-preview img { display: block; width: 100%; height: auto; max-height: 40vh; object-fit: contain; }
+.db-chart-export label { display: flex; align-items: center; justify-content: space-between; }
+.db-chart-export footer { margin-top: 22px; justify-content: flex-end; gap: 9px; }
+.db-chart-export footer button {
+  border-radius: 6px; border: 1px solid var(--border-strong); padding: 5px 10px; min-height: 32px;
+  transition: filter var(--dur-1), background var(--dur-1);
+}
+.db-chart-export footer button:first-child { margin-inline-end: auto; }
+.db-chart-export footer button:hover { background: var(--hover-color); }
+.db-chart-export footer button:last-child { background: var(--action); color: var(--action-fg); border-color: var(--action); }
+.db-chart-export footer button:last-child:hover { filter: brightness(.94); }
+.db-chart-export footer svg { width: 15px; height: 15px; }
+

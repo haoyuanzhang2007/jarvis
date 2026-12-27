@@ -1,0 +1,66 @@
+.latent-editor .ProseMirror .tableWrapper { margin:14px 0 29px; scrollbar-width:thin; overscroll-behavior-x:contain; }
+.tableWrapper[data-fit-width] > table :is(td,th) { overflow-wrap:anywhere; }
+/* A wide table may use the right page margin before it needs to scroll. */
+.document-column .latent-editor .ProseMirror > .tableWrapper:not([data-fit-width]):has(>table[style^="width:"]) {
+  width:fit-content; min-width:100%; max-width:max(100%,calc(50% + 50cqi - 46px));
+}
+.latent-editor .ProseMirror .tableWrapper table :is(td,th) {
+  vertical-align:top; padding:5px 9px; border:1px solid var(--border); line-height:24px;
+}
+.latent-editor .ProseMirror .tableWrapper table th { font-weight:500; background-color:var(--surface); }
+.latent-editor .ProseMirror .tableWrapper table :is(td,th)>p { margin-block:0; padding:0; }
+.latent-editor .ProseMirror.resize-cursor,
+.latent-editor .ProseMirror.resize-cursor .tableWrapper :is(td,th) * { cursor:col-resize; }
+.latent-editor .ProseMirror .tableWrapper table .column-resize-handle {
+  width:3px; inset-block:-1px; z-index:2; background:#2383e2; opacity:.65;
+}
+.latent-editor .ProseMirror .tableWrapper .column-resize-dragging .column-resize-handle { opacity:1; }
+.latent-editor .ProseMirror .tableWrapper table .selectedCell::after { background:transparent; }
+.latent-editor .ProseMirror .tableWrapper.ProseMirror-selectednode table { background:var(--selection-soft); }
+[data-simple-table-tools] {
+  position:fixed; inset:0; pointer-events:none; user-select:none;
+  color:var(--muted);
+}
+[data-simple-table-tools]>* { position:absolute; }
+.table-cursor { border:2px solid #2383e2; border-radius:2px; }
+[data-table-grip],[data-table-add] {
+  pointer-events:auto; display:grid; place-items:center;
+  border-radius:4px; color:inherit; background:var(--bg); touch-action:none;
+}
+[data-table-grip] { width:14px; height:23px; cursor:grab; transform:translate(-50%,-50%); background:none; }
+[data-table-grip=column] { width:23px; height:14px; }
+.table-grip-mark { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; }
+.table-grip-mark::before {
+  content:""; position:absolute; background:color-mix(in srgb,var(--fg) 34%,var(--bg));
+  width:2px; height:14px; border-radius:5px; box-shadow:0 0 0 2px var(--bg);
+}
+[data-table-grip=column] .table-grip-mark::before { width:14px; height:2px; }
+[data-table-grip] svg { width:15px; height:15px; opacity:0; }
+[data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) {
+  box-shadow:0 0 0 1px var(--border); background:var(--bg);
+}
+[data-table-grip]:is([data-dragging],[aria-expanded=true]) { background:#2383e2; color:white; }
+[data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) .table-grip-mark::before { opacity:0; }
+[data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) svg { opacity:1; }
+[data-simple-table-tools][inert] > * { pointer-events:none; opacity:0; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-table-grip], [data-table-add], [data-table-drag-grip] {
+    animation: table-grip-in var(--dur-1) var(--ease-smooth);
+    transition: opacity var(--dur-dismiss), box-shadow var(--dur-control), background-color var(--dur-control);
+  }
+  [data-simple-table-tools][inert] > * { animation:none; }
+  .table-grip-mark::before, .table-grip-mark svg { transition: opacity var(--dur-control), scale var(--dur-control) var(--ease-smooth); }
+  [data-table-grip]:not(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) svg { scale:.77; }
+  [data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) .table-grip-mark::before { scale:.7; }
+  [data-table-grip][data-dragging], [data-table-grip][data-dragging] * { transition:none; animation:none; }
+}
+@keyframes table-grip-in {
+  from { opacity:0; }
+  to { opacity:1; }
+}
+[data-table-add] { border:1px solid var(--border); cursor:pointer; }
+[data-table-add] svg { width:13px; height:13px; stroke-width:1.6; }
+[data-table-add]:hover { background:var(--hover-color); }
+.table-guide { background:#2383e2; }
+.table-guide[data-grow] { background:var(--selection-soft); border:1px dashed #2383e2; }
+.table-axis-menu.block-action-menu[role=menu] { width:264px; }

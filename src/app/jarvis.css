@@ -1,0 +1,174 @@
+/* Keep the sketch legible over paper, dark surfaces and system high contrast. */
+[data-jarvis] {
+  --jarvis-bow: #f02e10;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.dark [data-jarvis] { --jarvis-bow: #ff664f; }
+@media (forced-colors: active) {
+  [data-jarvis] { --jarvis-bow: currentColor; }
+}
+
+/* The regular pen weight is for the large portrait. Add ink at small sizes. */
+:is(.assistant-bar, .workspace-assistant, .mention-option, .latent-mention, .agent-auto-model, .settings-list, .finder-preview)
+  [data-jarvis] > [data-part="head"],
+[data-jarvis]:is(.size-4, .size-6) > [data-part="head"] {
+  stroke-width: 15;
+}
+.workspace-assistant .agent-avatar > [data-jarvis] { width: 84%; height: 84%; }
+.assistant-bar .assistant-symbol { width: 28px; height: 28px; padding: 0; }
+
+/* Move the drawing and its accessories, never the hit area. Leave passive
+   copies (mentions, old messages and the launch artwork) at rest. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-jarvis] [data-part] {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+  }
+  [data-jarvis] [data-part="head"] { transform-origin: 51% 91%; }
+  [data-jarvis] [data-part="smile"] { transform-origin: 47% 38%; }
+  :is(.workspace-assistant, .assistant-bar .assistant-symbol, .assistant-intro .assistant-symbol) > .agent-avatar {
+    animation: jarvis-breathe var(--dur-jarvis-breathe) var(--ease-loop) var(--jarvis-phase, 0s) infinite;
+    transform-origin: 50% 85%;
+  }
+  .assistant-intro .assistant-symbol { --jarvis-phase: -1.3s; }
+  :is(.workspace-assistant, .assistant-bar, .assistant-intro) [data-jarvis="idle"] {
+    [data-part="head"] {
+      animation: jarvis-survey var(--dur-jarvis-idle) var(--ease-loop) var(--jarvis-phase, 0s) infinite;
+    }
+    [data-part="eye"] {
+      animation: jarvis-blink var(--dur-jarvis-think) var(--ease-loop) var(--jarvis-phase, 0s) infinite;
+    }
+    [data-part="brow"] {
+      animation: jarvis-curious var(--dur-jarvis-idle) var(--ease-loop) var(--jarvis-phase, 0s) infinite;
+    }
+    [data-part="bow"] {
+      animation: jarvis-bow-sway var(--dur-jarvis-breathe) var(--ease-loop) var(--jarvis-phase, 0s) infinite;
+    }
+  }
+  .assistant-dock[inert] .agent-avatar,
+  .assistant-dock[inert] [data-jarvis] [data-part] {
+    animation-play-state: paused;
+  }
+  [data-jarvis="thinking"] [data-part="head"] {
+    animation: jarvis-consider var(--dur-jarvis-think) var(--ease-loop) infinite;
+  }
+  [data-jarvis="thinking"] [data-part="brow"] {
+    animation: jarvis-curious var(--dur-jarvis-think) var(--ease-loop) infinite;
+  }
+  [data-jarvis="thinking"] [data-part="eye"],
+  [data-jarvis="replying"] [data-part="eye"] {
+    animation: jarvis-blink var(--dur-jarvis-think) var(--ease-loop) infinite;
+  }
+  [data-jarvis="thinking"] [data-part="monocle"] {
+    animation: jarvis-focus var(--dur-jarvis-think) var(--ease-loop) infinite;
+  }
+  [data-jarvis="tool"] {
+    [data-part="head"] {
+      animation: jarvis-read var(--dur-jarvis-read) var(--ease-loop) infinite;
+    }
+    [data-part="eye"] {
+      animation: jarvis-scan var(--dur-jarvis-read) var(--ease-loop) infinite;
+    }
+    [data-part="monocle"] {
+      animation: jarvis-focus var(--dur-jarvis-read) var(--ease-loop) infinite;
+    }
+    [data-part="bow"] {
+      animation: jarvis-straighten var(--dur-jarvis-read) var(--ease-loop) infinite;
+    }
+  }
+  [data-jarvis="replying"] [data-part="head"] {
+    animation: jarvis-speak var(--dur-jarvis-speak) var(--ease-loop) infinite;
+  }
+  [data-jarvis="replying"] [data-part="smile"] {
+    animation: jarvis-smile var(--dur-jarvis-speak) var(--ease-loop) infinite;
+  }
+  [data-jarvis="replying"] [data-part="bow"] {
+    animation: jarvis-tie var(--dur-jarvis-speak) var(--ease-loop) infinite;
+  }
+  [data-jarvis="done"] [data-part="head"] {
+    animation: jarvis-nod var(--dur-jarvis-nod) var(--ease-loop);
+  }
+  [data-jarvis="done"] [data-part="bow"] {
+    animation: jarvis-straighten var(--dur-jarvis-gesture) var(--dur-control) var(--ease-loop);
+  }
+  :is(.workspace-assistant, .agent-config-trigger):is(:hover, :focus-visible)
+    [data-jarvis="idle"] [data-part="eye"] {
+    animation: jarvis-wink var(--dur-jarvis-gesture) var(--ease-loop);
+  }
+}
+
+@keyframes jarvis-breathe {
+  0%, 100% { transform: translateY(1.5%) rotate(-1deg); }
+  48% { transform: translateY(-3%) rotate(1deg); }
+}
+@keyframes jarvis-survey {
+  0%, 40%, 63%, 100% { transform: none; }
+  15%, 23% { transform: translate(-1.2%, -1.5%) rotate(-5deg); }
+  48% { transform: translateY(2%) rotate(2deg); }
+  72%, 80% { transform: translateX(1.6%) rotate(5deg); }
+  91% { transform: rotate(-1deg); }
+}
+@keyframes jarvis-bow-sway {
+  0%, 100% { transform: rotate(3deg); }
+  58% { transform: translateY(-4%) rotate(-4deg); }
+}
+@keyframes jarvis-read {
+  0%, 100% { transform: none; }
+  10%, 45%, 66% { transform: translate(-2%, 3.5%) rotate(-6deg); }
+  36%, 57%, 82% { transform: translate(2%, 2.5%) rotate(3deg); }
+}
+@keyframes jarvis-scan {
+  0%, 88%, 96%, 100% { transform: none; }
+  10%, 45%, 66% { transform: translate(-30%, 16%); }
+  36%, 57%, 82% { transform: translate(30%, 16%); }
+  92% { transform: scaleY(.12); }
+}
+@keyframes jarvis-focus {
+  0%, 54%, 100% { transform: none; }
+  12%, 34% { transform: translate(1%, -3%) scale(1.09); }
+}
+@keyframes jarvis-consider {
+  0%, 65%, 100% { transform: none; }
+  14%, 37% { transform: translateY(-1.8%) rotate(6deg); }
+  51% { transform: translateY(-.5%) rotate(-1deg); }
+}
+@keyframes jarvis-curious {
+  0%, 8%, 51%, 100% { transform: none; }
+  17%, 31% { transform: translateY(-13%) rotate(-3deg); }
+}
+@keyframes jarvis-blink {
+  0%, 6%, 10%, 70%, 74%, 100% { transform: none; }
+  7.8%, 71.8% { transform: scaleY(.12); }
+}
+@keyframes jarvis-wink {
+  0%, 19%, 63%, 100% { transform: none; }
+  37% { transform: scaleY(.1); }
+}
+@keyframes jarvis-speak {
+  0%, 25%, 51%, 80%, 100% { transform: none; }
+  10% { transform: translateY(-2.6%) rotate(3deg); }
+  36% { transform: translateY(1.5%) rotate(-2deg); }
+  68% { transform: translateY(-2%) rotate(2deg); }
+}
+@keyframes jarvis-smile {
+  0%, 10%, 21%, 27%, 38%, 56%, 67%, 76%, 100% { transform: none; }
+  4%, 15%, 33%, 62%, 71% { transform: scale(.86, 1.6) rotate(6deg); }
+}
+@keyframes jarvis-tie {
+  0%, 30%, 53%, 80%, 100% { transform: none; }
+  12% { transform: translateY(-7%) rotate(-7deg); }
+  39% { transform: translateY(5%) rotate(5deg); }
+  69% { transform: translateY(-6%) rotate(-5deg); }
+}
+@keyframes jarvis-nod {
+  0%, 100% { transform: none; }
+  30% { transform: translateY(3%) scaleY(.93) rotate(3deg); }
+  62% { transform: translateY(-2%) rotate(-1.5deg); }
+}
+@keyframes jarvis-straighten {
+  0%, 100% { transform: none; }
+  28% { transform: translateY(10%) rotate(9deg); }
+  65% { transform: rotate(-4deg); }
+}

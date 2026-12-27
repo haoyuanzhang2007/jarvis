@@ -1,0 +1,15 @@
+Made with Natural Earth. Public domain.
+https://www.naturalearthdata.com/about/terms-of-use/
+Source files from Natural Earth v5.1.2
+https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson
+
+cities.json uses ne_10m_populated_places.
+earth.json uses ne_50m_land, ne_50m_lakes and ne_50m_admin_0_boundary_lines_land.
+Rebuild with scripts/build-map-data.mjs. Locations denote approximate centers.
+Names and generalized boundaries reflect the source dataset.
+
+Street details, when enabled, are loaded separately from OpenFreeMap.
+https://openfreemap.org/
+© OpenMapTiles https://www.openmaptiles.org/
+Data from OpenStreetMap contributors https://www.openstreetmap.org/copyright
+

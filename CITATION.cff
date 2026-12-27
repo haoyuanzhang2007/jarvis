@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "Please cite Jarvis and acknowledge the original Noema project."
+title: Jarvis
+abstract: >-
+  A local-first macOS knowledge workspace built on Noema.
+  Jot, Archive, Retrieve, Visualize, Interpret, Synthesize.
+type: software
+authors:
+  - name: "haoyuanzhang2007"
+  - family-names: Guembri
+    given-names: Bilel
+  - family-names: Ben Othmen
+    given-names: Wissal
+version: 1.0.0
+date-released: "2026-12-27"
+license: MIT
+repository-code: "https://github.com/haoyuanzhang2007/jarvis"
+url: "https://github.com/haoyuanzhang2007/jarvis"
+keywords:
+  - notion-alternative
+  - note-taking
+  - knowledge-base
+  - databases
+  - wiki
+  - self-hosted
+  - local-first
+  - open-source

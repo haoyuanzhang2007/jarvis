@@ -1,0 +1,4 @@
+#!/bin/sh
+# Enable locally with git config core.hooksPath .githooks
+node scripts/check-release.mjs || exit 1
+node scripts/check-secrets.mjs || exit 1

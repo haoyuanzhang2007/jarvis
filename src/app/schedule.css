@@ -1,0 +1,282 @@
+/* A date view shares the page canvas with the database controls. */
+.db-schedule { color: var(--workspace-ink); font-size: 14px; }
+.db-schedule-head, .db-schedule-tools, .db-schedule-nav, .db-schedule-head button,
+.db-unscheduled :is(a,button,label), .db-add-date {
+  display: flex; align-items: center; gap: 5px;
+}
+.db-schedule-head { padding: 8px 0 12px; min-height: 52px; justify-content: space-between; flex-wrap: wrap; }
+.db-schedule-tools { gap: 12px; margin-inline-start: auto; flex-wrap: wrap; }
+.db-schedule-nav { gap: 1px; }
+.db-schedule-head :is(.db-schedule-month, .db-schedule-none, .db-schedule-nav button, .db-time-scale, .db-time-panel),
+.db-add-date, .db-unscheduled :is(a,button) {
+  min-height: 28px; padding-inline: 7px; border-radius: 5px; transition: background var(--dur-1);
+}
+.db-schedule-head :is(.db-schedule-month, .db-schedule-none, .db-schedule-nav button, .db-time-scale, .db-time-panel):is(:hover,[data-state=open]),
+.db-unscheduled :is(a,button):hover, .db-calendar-day button:hover, .db-calendar-more:hover { background: var(--hover-color); }
+.db-schedule-month { margin-inline-start: -7px; font-size: 16px; font-weight: 600; }
+.db-schedule-month svg { color: var(--muted); opacity: 0; transition: opacity var(--dur-1); }
+.db-schedule-month:is(:hover,:focus-visible,[data-state=open]) svg { opacity: 1; }
+.db-schedule-nav button { color: var(--muted); font-size: 14px; }
+.db-schedule-nav button:has(svg) { width: 26px; justify-content: center; padding: 0; }
+.db-schedule-nav:dir(rtl) svg { transform: rotate(180deg); }
+.db-schedule-none { color: var(--muted); font-size: 13px; }
+.db-add-date { background: var(--action); color: var(--action-fg); padding: 7px 12px; }
+.db-unscheduled.surface-raised { width: min(328px, 90vw); max-height: min(var(--radix-popover-content-available-height), 440px); overflow-y: auto; padding: 5px; }
+.db-unscheduled > div { display: flex; align-items: center; gap: 2px; padding-block: 1px; }
+.db-unscheduled a { flex: 1; min-width: 0; }
+.db-unscheduled a > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.db-unscheduled :is(label,p) { padding: 6px 8px; color: var(--muted); }
+.db-unscheduled input { width: 100%; outline: none; }
+.db-unscheduled button { color: var(--muted); font-size: 13px; }
+.db-date-jump.surface-raised { width: 280px; padding: 9px; }
+.db-calendar-labels, .db-calendar-week {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: start;
+}
+.db-calendar-labels { font-size: 13px; font-weight: 400; color: var(--muted); text-align: center; padding-bottom: 7px; }
+.db-calendar-grid {
+  isolation: isolate; max-height: max(415px, calc(100dvh - 236px)); overflow-y: auto;
+  border-block: 1px solid var(--border);
+  scrollbar-width: none; overflow-anchor: none;
+}
+.db-calendar-grid::-webkit-scrollbar { display: none; }
+.db-calendar-sheet { animation: db-calendar-in var(--dur-2) var(--ease-smooth); }
+.db-calendar-sheet[data-direction="1"] { --slide: 10px; }
+.db-calendar-sheet[data-direction="-1"] { --slide: -10px; }
+@keyframes db-calendar-in { from { opacity: .45; transform: translateY(var(--slide, 0)); } }
+.db-calendar-week { min-height: clamp(124px, 19dvh, 182px); }
+.db-schedule[data-scale=week] .db-calendar-week { min-height: max(300px, calc(100dvh - 310px)); }
+.db-calendar-week + .db-calendar-week { border-top: 1px solid var(--border); }
+.db-calendar-day {
+  grid-row: 1 / -1; align-self: stretch; display: flex; align-items: flex-start; justify-content: flex-end;
+  position: relative; padding: 5px 7px; transition: background-color var(--dur-1);
+}
+.db-calendar-day + .db-calendar-day { border-inline-start: 1px solid var(--border); }
+.db-calendar-day[data-outside] { color: var(--muted); background-color: color-mix(in srgb, var(--hover-color) 48%, transparent); }
+.db-calendar-day[data-marked] { background-color: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.db-calendar-day time { display: flex; align-items: center; gap: 3px; font-size: 14px; font-variant-numeric: tabular-nums; user-select: none; }
+.db-calendar-day b { font-size: 12px; font-weight: 550; }
+.db-calendar-day time > span, .db-calendar-day button {
+  display: grid; width: 22px; height: 22px; padding: 0; place-items: center; border-radius: 50%;
+}
+.db-calendar-day time[aria-current] > span { background: var(--danger); color: var(--action-fg); font-weight: 600; }
+.db-calendar-day button {
+  position: absolute; inset-inline-start: 5px; top: 5px; border-radius: 5px; color: var(--muted);
+  opacity: 0; transition: opacity var(--dur-1), background-color var(--dur-1);
+}
+.db-calendar-day:hover button, .db-calendar-day button:focus-visible { opacity: 1; }
+.db-calendar-more {
+  grid-row: -2 / -1; grid-column: 1 / -1; position: relative; justify-self: start;
+  color: var(--muted); font-size: 12px; margin-inline-start: 5px; padding: 1px 7px; border-radius: 5px;
+}
+.db-calendar-item {
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.db-calendar-item[data-commented] .db-schedule-title {padding-inline-end: 36px;}
+.db-calendar-item .db-disc-count {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 13px;
+  font-size: 11px;
+  min-height: 18px;
+  padding: 0 3px;
+}
+.db-calendar-item .db-disc-count svg {width:13px;height:13px;}
+.db-calendar-card {
+  flex: 1;
+  min-width: 0; position: relative; display: flex; flex-direction: column; gap: 4px;
+  margin: 1px 5px 4px; padding: 5px 7px; border-radius: 6px; font-size: 13px; line-height: 18px;
+  color: var(--workspace-ink); border: 1px solid var(--border); background-color: var(--bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .065); transition: background-color var(--dur-1), opacity var(--dur-1);
+}
+.db-calendar-card:hover { background-color: var(--surface); }
+.db-calendar-card[data-movable] { cursor: grab; user-select: none; -webkit-user-drag: none; }
+.db-calendar-card[data-continued] { margin-inline-start: 0; border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-width: 0; }
+.db-calendar-card[data-continues] { margin-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; border-inline-end-width: 0; }
+.db-calendar-card[data-moving] { opacity: .35; }
+.db-schedule-title { display: flex; min-width: 0; gap: 5px; align-items: flex-start; }
+.db-schedule-title > span { flex: none; display: grid; width: 15px; height: 18px; place-items: center; font-size: 14px; }
+.db-schedule-title > span svg { width: 14px; height: 15px; }
+.db-schedule-title > strong { font-weight: 550; }
+.db-schedule:not([data-wrap]) :is(.db-schedule-title > strong, .db-schedule-fields dd > span, .db-calendar-card time) {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.db-schedule[data-wrap] :is(.db-schedule-title > strong, .db-schedule-fields dd > span) { overflow-wrap: anywhere; white-space: pre-wrap; }
+.db-calendar-card time { color: var(--event-hue); font-size: 12px; }
+.db-schedule-fields { min-width: 0; display: grid; gap: 3px; }
+.db-schedule-fields:empty { display: none; }
+.db-schedule-fields :is(.db-gallery-field, dd) { min-width: 0; color: var(--muted); font-size: 12px; }
+.db-schedule:not([data-wrap]) .db-schedule-fields dd { flex-wrap: nowrap; overflow: hidden; }
+:is(.db-calendar-card,.db-time-bar) [data-edge] {
+  position: absolute; inset-block: 0; width: 10px; cursor: ew-resize;
+  display: grid; place-items: center; opacity: 0; transition: opacity var(--dur-1);
+}
+:is(.db-calendar-card,.db-time-bar) [data-edge=start] { inset-inline-start: -3px; }
+:is(.db-calendar-card,.db-time-bar) [data-edge=end] { inset-inline-end: -3px; }
+:is(.db-calendar-card,.db-time-bar) [data-edge]::after {
+  content: ""; width: 3px; height: 60%; max-height: 24px; border-radius: 3px; background: var(--muted);
+}
+:is(.db-calendar-card,.db-time-bar):hover [data-edge] { opacity: .5; }
+:is(.db-calendar-card,.db-time-bar):hover [data-edge]:hover { opacity: 1; }
+@container database (max-width: 740px) {
+  .db-schedule-head { gap: 6px; }
+  .db-schedule-tools { gap: 5px; }
+  .db-calendar-day { padding-inline: 3px; }
+  .db-calendar-day b { display: none; }
+  .db-calendar-card { margin-inline: 3px; padding-inline: 4px; }
+}
+
+/* Timeline tracks have a fixed pitch shared with their optional left table. */
+.db-time-start { display: flex; align-items: center; gap: 9px; }
+.db-time-panel { color: var(--muted); margin-inline-start: -7px; }
+.db-time-scale { color: var(--muted); font-size: 14px; }
+.db-time-frame {
+  display: flex; align-items: flex-start; border-block: 1px solid var(--border); min-width: 0;
+  --body-height: max(320px, calc(100dvh - 262px));
+}
+.db-time-scroller, .db-time-table {
+  min-width: 0; max-height: var(--body-height); overflow: auto; position: relative;
+  isolation: isolate; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.db-time-scroller { flex: 1; }
+.db-time-table {
+  flex: 0 0 min(353px, 50%); border-inline-end: 1px solid var(--border-strong);
+  scroll-snap-type: x proximity; box-shadow: 2px 0 4px var(--hover-color);
+  animation: db-show-time-table var(--dur-2) var(--ease-smooth);
+}
+@container database (min-width: 1070px) { .db-time-table { flex-basis: 495px; } }
+@container database (min-width: 1370px) { .db-time-table { flex-basis: 637px; } }
+@container database (max-width: 720px) { .db-time-table { flex-basis: 211px; } }
+.db-time-table-head > * { scroll-snap-align: start; }
+.db-schedule [role=radio] { min-width: 60px; height: 24px; }
+.db-time [role=radio] { min-width: 35px; }
+@keyframes db-show-time-table { from { opacity: .25; transform: translateX(-6px); } }
+.db-time-table :is(.db-time-table-head,.db-time-table-footer,.db-time-table-row) {
+  display: flex; align-items: stretch; height: var(--pitch); font-size: 13px; color: var(--muted);
+}
+.db-time-table :is(.db-time-table-head,.db-time-table-footer,.db-time-table-row) > * {
+  width: 142px; min-width: 0; padding-inline: 8px; border-inline-end: 1px solid var(--border);
+  display: flex; align-items: center; gap: 4px; overflow: hidden; white-space: nowrap;
+}
+.db-time-table :is(.db-time-table-head,.db-time-table-footer,.db-time-table-row) > :first-child { width: 210px; }
+.db-time-table :is(.db-time-table-head,.db-time-table-footer,.db-time-table-row) > :last-child { border-inline-end: 0; }
+.db-time-table-row { border-bottom: 1px solid var(--border); }
+.db-time-table-row:hover, .db-time-table-head button:not(:disabled):hover, .db-time-jump:hover { background-color: var(--hover-color); }
+.db-time-table-row > div > button:not(.db-disc-count) {
+  cursor: grab; color: var(--muted); opacity: 0; transition: opacity var(--dur-1);
+}
+.db-time-table-row:hover > div > button:not(.db-disc-count), .db-time-table-row > div > button:not(.db-disc-count):focus-visible { opacity: 1; }
+.db-time-table-row a, .db-time-table-footer button {
+  min-width: 0; display: flex; align-items: center; gap: 5px; padding: 4px 3px; border-radius: 4px;
+}
+.db-time-table-row a { font-weight: 500; color: var(--workspace-ink); }
+.db-time-table-row dd { flex-wrap: nowrap; }
+.db-time-table-row :is(a > span:last-child,dd > span), .db-time-table-footer span {
+  white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.db-time-table-footer button { font-size: 12px; }
+.db-time-table-footer button:hover, .db-time-table-footer button[data-state=open] { background-color: var(--hover-color); color: var(--fg); }
+.db-time-canvas { position: relative; }
+.db-time-axis, .db-time-table-head {
+  position: sticky; top: 0; z-index: 4; height: var(--pitch); background-color: var(--bg);
+  border-bottom: 1px solid var(--border); user-select: none;
+}
+.db-time-table-head button:not(:disabled) { cursor: grab; }
+.db-time-table-head button[data-over] { box-shadow: inset 2px 0 var(--accent); }
+.db-time-axis span {
+  position: absolute; inset-block: 0; color: var(--muted); display: grid; place-items: center;
+  font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
+}
+.db-time-axis b { font-weight: 400; }
+.db-time-axis span[data-now] b {
+  background: var(--danger); color:white; font-weight:600; display:inline-grid; place-items:center;
+  border-radius:14px; min-width:22px; padding-inline:3px; min-height:22px; max-width:100%;
+}
+.db-time-lines { position: absolute; inset: var(--pitch) 0 0; pointer-events: none; }
+.db-time-lines > * { position: absolute; inset-block: 0; }
+.db-time-lines span[data-weekend] { background: color-mix(in srgb, var(--hover-color) 43%, transparent); }
+.db-time-lines i { width: 1px; border: 0; background:var(--danger); z-index:2; }
+.db-time-lines i::before {
+  content: ""; display: block; width: 7px; height: 7px; transform: translateX(-3px);
+  border-radius: 50%; background: var(--danger);
+}
+.db-time-tracks { position: relative; }
+.db-time-track { position: relative; height: var(--pitch); display: flex; align-items: center; }
+.db-time-track:hover { background: color-mix(in srgb, var(--hover-color) 45%, transparent); }
+.db-time[data-table] .db-time-track:not(:last-child) { border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+:is(.db-time-track,.db-time-table-row)[data-over] { box-shadow: inset 0 2px var(--accent); }
+.db-time-bar {
+  width: 100%; height: var(--bar); position: absolute; top: calc((var(--pitch) - var(--bar)) / 2);
+  font-size: 13px; line-height: 18px; border-radius: 6px; color: var(--workspace-ink);
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border);
+}
+.db-time-canvas:not([data-travel]) .db-time-bar {
+  transition: left var(--dur-2) var(--ease-smooth), width var(--dur-2) var(--ease-smooth), box-shadow var(--dur-1);
+}
+.db-time-canvas[data-travel] .db-time-bar { pointer-events: none; }
+.db-time-bar:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.db-time-link {
+  display: flex; min-width: 0; height: 100%; gap: 10px; align-items: center; position: relative;
+  padding: 4px 8px; border-radius: 6px; white-space: nowrap; user-select: none; -webkit-user-drag: none;
+}
+.db-time-bar[data-movable] .db-time-link { cursor: grab; }
+.db-time-link > .db-schedule-title { flex: 0 1 auto; min-width: 46px; }
+.db-time-bar[data-short] .db-time-link { padding-inline-start: calc(100% + 7px); width: 100%; }
+.db-time-bar[data-short] .db-schedule-title { flex: none; min-width: auto; max-width: 210px; }
+.db-time-link .db-schedule-fields { display: flex; flex: 1; gap: 6px; min-width: 0; overflow: hidden; }
+.db-time-track[data-moving] .db-time-bar { box-shadow: 0 0 0 2px var(--accent); z-index: 3; }
+.db-time-bar output {
+  position: absolute; top: 100%; left: 0; margin-top: 4px; pointer-events: none; white-space: nowrap;
+  padding: 4px 8px; border-radius: 5px; font-size: 12px; background: var(--fg); color: var(--bg);
+}
+.db-time-links {
+  position: absolute; top: 0; left: 0; color: var(--muted); pointer-events: none; opacity: .75;
+  fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linecap: round; stroke-linejoin: round;
+}
+.db-time-jump, .db-time-add, .db-time-missing {
+  position: absolute; display: flex; align-items: center; gap: 5px; border-radius: 5px; min-height: 24px;
+  padding: 4px 6px; font-size: 13px; line-height: 16px; color: var(--muted);
+}
+.db-time-jump {
+  z-index: 2; justify-content: center; padding: 0; width: 24px; border-radius: 50%;
+  background: var(--bg); border: 1px solid var(--border); box-shadow: var(--shadow-1);
+}
+.db-time-jump:hover { color: var(--fg); background-color: var(--surface); }
+.db-time-missing { max-width: 244px; background: var(--bg); border: 1px dashed var(--border-strong); }
+.db-time-missing span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--workspace-ink); }
+.db-time-missing span:last-child { white-space: nowrap; font-size: 11px; }
+.db-time-new .db-time-missing { border: none; }
+.db-time-missing:hover { background: var(--surface); color: var(--fg); }
+.db-time-add {
+  transform: translateX(-50%); background: var(--accent-soft); color: var(--accent);
+  border: 1px dashed var(--accent); font-size: 12px; z-index: 2;
+}
+.db-time-track:has(.db-time-missing:hover) .db-time-add { display: none; }
+.db-time-add:is(:hover,:focus-visible) { color: var(--action-fg); background: var(--accent); }
+.db-time-bar [data-edge]:focus-visible { opacity: 1; }
+.db-time-track:has(.db-time-add:hover) .db-time-missing { opacity: .35; }
+.db-time-table-row.db-drag-ghost { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.db-time-table-row.db-drag-ghost > div { display: flex; gap: 4px; }
+
+
+.db-schedule-slot { display:flex; align-items:center; flex:none; }
+.db-schedule-slot:empty { display:none; }
+.db-schedule-slot button { display:flex; align-items:center; gap:4px; padding:4px 6px; font-size:13px; color:var(--muted); border-radius:6px; }
+.db-schedule-slot button:is(:hover,[data-state=open]) { background:var(--hover-color); }
+.db-unscheduled-more { justify-content:center; width:100%; color:var(--muted); }
+.db-time-zoom { display:flex; gap:3px; margin-top:5px; padding-top:5px; border-top:1px solid var(--border); }
+.db-time-zoom > * { flex:1; justify-content:center; }
+.db-time-zoom > [aria-pressed=true] { background:var(--surface-2); }
+.db-time-group-lane { height:var(--pitch); display:flex; align-items:center; }
+.db-time-group { position:sticky; inset-inline-start:3px; font-size:13px; color:var(--muted); display:flex; gap:6px; }
+.db-time-group button { display:flex; align-items:center; gap:7px; padding:3px; border-radius:5px; }
+.db-time-group button:hover { background:var(--hover-color); }
+.db-time-group [aria-expanded=true] > svg { transform:rotate(90deg); }
+.db-time .db-time-canvas { min-height:calc(var(--pitch) * 6); }
+.db-time-table > div { min-height:calc(var(--pitch) * 6); }
+.db-time-lines span[data-weekend] { background:color-mix(in srgb, var(--hover-color) 59%, transparent); }
+@container database (max-width:570px) {
+  .db-schedule-slot button { font-size:12px; gap:1px; padding-inline:2px; }
+}

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Jarvis
+GenericName=Workspace
+Comment=Local-first workspace for notes, docs and databases
+Exec=jarvis-desktop %u
+Icon=jarvis-desktop
+Terminal=false
+Categories=Office;TextEditor;Utility;
+Keywords=notes;docs;database;wiki;workspace;todo;
+StartupWMClass=Jarvis
+MimeType=x-scheme-handler/latent;

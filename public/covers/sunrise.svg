@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="680" viewBox="0 0 1600 680" fill="none">
+  <title>Daybreak over the river</title>
+  <defs>
+    <filter id="grain" x="0%" y="0%" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" stitchTiles="stitch"/></filter>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#e9946b"/><stop offset=".64" stop-color="#f6dda9"/></linearGradient>
+    <linearGradient id="river" x2="0" y2="1"><stop stop-color="#f6c48f"/><stop offset="1" stop-color="#c18b74"/></linearGradient>
+    <path id="bird" d="M0 0q12-6 22 5q7-11 20-12" stroke="#673931" stroke-width="2.8" stroke-linecap="round"/>
+  </defs>
+  <rect width="1600" height="680" fill="url(#sky)"/>
+  <circle cx="1100" cy="302" r="108" fill="#ffefc0"/>
+  <path fill="#ecac7e" d="M0 267Q140 218 240 274T505 319Q624 293 726 317T888 350T1100 356Q1270 339 1380 288T1600 245V680H0Z"/>
+  <path fill="#cf7457" d="M0 256Q116 204 280 304T616 350Q739 333 826 361T1040 371Q1237 346 1372 323T1600 276V550H0Z"/>
+  <rect y="376" width="1600" height="304" fill="url(#river)"/>
+  <path fill="#ffebc2" d="M951 382H1250L1070 388L1193 392L1011 397L1260 405L1080 410L1173 417L1015 421L1103 414L953 409L1057 400L903 393L1024 391Z"/>
+  <path stroke="#fae2ae" stroke-width="3" d="M890 419h66m-24 21h202m42-9h77m-240 29h197m-314 26h104m-156-89h65m113 85h77m60-28h84"/>
+  <path fill="#8b4b49" d="M0 327Q140 288 283 346T565 383L911 401Q495 408 565 426L844 455L0 680ZM1600 337Q1521 306 1426 352L1280 379L1600 390Z"/>
+  <path fill="#4b3d48" d="M0 388Q141 355 309 405C512 468 730 436 960 511C741 579 648 602 512 680H0ZM1600 373Q1480 406 1300 408L1600 441Z"/>
+  <path fill="#293540" d="M1600 390Q1436 391 1291 475T800 580L391 680H1600Z"/>
+  <use href="#bird" x="715" y="242"/><use href="#bird" transform="translate(641 294) scale(.72)"/><use href="#bird" transform="translate(783 218) scale(.58)"/>
+  <rect width="1600" height="680" filter="url(#grain)" style="mix-blend-mode:multiply" opacity=".21"/>
+</svg>

@@ -1,0 +1,72 @@
+.settings-window[data-settings-panel=meetings] .settings-body {
+  scrollbar-gutter: auto;
+  padding-right: calc(clamp(38px, 4.5vw, 72px) + 16px);
+}
+.meeting-settings .settings-panes { margin-top:44px; }
+.meeting-settings .settings-panes button { line-height:20px; color:var(--muted); }
+.meeting-settings .settings-panes button[aria-pressed=true] {
+  color:var(--fg);background:color-mix(in srgb,var(--fg) 5.5%,transparent);
+}
+.meeting-settings .settings-section { margin-top:42px; }
+.meeting-settings .settings-section > h2 {padding-bottom:15px;}
+.meeting-settings .settings-choice {gap:24px;}
+.meeting-settings .settings-choice + .settings-choice {margin-top:22px;}
+.meeting-settings .settings-choice p { line-height:18px;font-size:13px; }
+.meeting-settings .settings-choice .settings-page-trigger {
+  width:300px;max-width:46%;justify-content:flex-start;gap:6px;
+}
+.meeting-settings .settings-page-trigger svg:last-child {margin-left:auto;}
+.meeting-settings .settings-page-trigger:not(:has(.page-glyph)) {color:var(--muted);}
+.meeting-fixed {color:var(--muted);font-weight:400;}
+.filing-rules header,.filing-actions,.filing-form footer,.filing-add {
+  display:flex;align-items:center;gap:8px;
+}
+.filing-rules header {justify-content:space-between;margin-bottom:16px;}
+.filing-rules h2 {line-height:22px;}
+.filing-rules p {color:var(--muted);font-size:14px;line-height:20px;margin-top:15px;}
+.filing-empty,.filing-form {
+  border:1px solid var(--border);border-radius:12px;padding:20px 24px;
+}
+.filing-empty {
+  display:flex;flex-direction:column;align-items:center;
+  text-align:center;padding:30px 14px;
+}
+.filing-empty strong {font-size:14px;font-weight:500;line-height:20px;margin-top:17px;}
+.filing-empty p {font-size:13px;line-height:17px;max-width:274px;margin:10px 0 16px;}
+.filing-illustration {
+  width:min(320px,96%);border-radius:9px;overflow:hidden;background:var(--bg);
+  box-shadow:0 3px 12px #0000000d,0 0 0 1px color-mix(in srgb,var(--fg) 4%,transparent);
+}
+.filing-illustration div {
+  height:36px;display:flex;align-items:center;padding-inline:12px;gap:10px;
+  border-top:1px solid var(--border);opacity:.86;
+}
+.filing-illustration div:first-child {border-top:0;}
+.filing-illustration div::before {content:"";width:3px;height:16px;border-radius:2px;background:currentColor;}
+.filing-illustration i {width:33%;background:color-mix(in srgb,var(--fg) 21%,transparent);height:6px;border-radius:5px;}
+.filing-illustration div:nth-child(2) i:first-child {width:45%;}
+.filing-illustration div:last-child i:first-child {width:26%;}
+.filing-illustration i:last-child {margin-left:auto;opacity:.66;width:24%;position:relative;}
+.filing-illustration i:last-child::before {content:"";position:absolute;left:-20px;top:-2px;width:10px;height:10px;background:currentColor;border-radius:3px;}
+.filing-illustration div:first-child i:last-child::before {border-radius:50%;}
+.filing-add {
+  justify-content:center;white-space:nowrap;height:25px;border-radius:5px;
+  gap:3px;padding:0 7px;color:white;background:var(--accent);font-size:14px;font-weight:500;
+}
+.filing-add:hover {filter:brightness(.94);}
+.filing-rules button:disabled {opacity:.45;cursor:default;}
+.filing-form input {
+  min-width:0;border:1px solid var(--border);height:28px;padding-inline:8px;
+  border-radius:6px;width:300px;max-width:46%;background:var(--bg);font-weight:400;
+}
+.filing-form footer {margin-top:24px;justify-content:flex-end;}
+.filing-form .filing-add,.filing-rules header .filing-add {height:28px;}
+.filing-actions {gap:2px;}
+.filing-actions .shell-icon {width:26px;height:26px;}
+.filing-actions .shell-icon svg {width:15px;height:15px;}
+.filing-actions .shell-icon:last-of-type {margin-right:8px;}
+.filing-target {display:grid;min-width:0;text-align:start;flex:1;line-height:20px;padding:5px;border-radius:6px;}
+.filing-target:hover {background:var(--hover-color);}
+.filing-target span+span {font-size:13px;font-weight:400;color:var(--muted);}
+.filing-target span[data-missing] {color:var(--danger);}
+.filing-rules .settings-choice + .settings-choice {margin-top:12px;}

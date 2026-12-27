@@ -1,0 +1,133 @@
+/* The compact activity preview follows the page actions, including split views. */
+.document-actions {
+  position: relative;
+}
+.document-tools[data-menu-only] {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(50% + 14px);
+}
+.document-tools[data-menu-only] > summary {
+  display: none;
+}
+.document-activity-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 450;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--workspace-hint) 85%, var(--bg));
+  transition: background-color var(--dur-control) var(--ease-default);
+}
+.document-activity-trigger:is(:hover, :focus-visible) {
+  background: var(--hover-color);
+}
+.document-activity-icon {
+  display: none;
+  width: 16px;
+  height: 16px;
+}
+.document-activity-card {
+  position: absolute;
+  inset-inline-end: 1px;
+  top: calc(50% + 19px);
+  width: min(300px, calc(100cqw - 24px), calc(100vw - 24px));
+  z-index: 2;
+  padding-bottom: 6px;
+  background: var(--bg);
+  overflow: hidden;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 16px;
+  color: color-mix(in srgb, var(--workspace-ink) 82%, var(--bg));
+  box-shadow:
+    0 0 0 1px rgb(15 15 15 / 7%),
+    0 4px 12px rgb(15 15 15 / 3%),
+    0 16px 28px rgb(15 15 15 / 6%);
+  transform-origin: top left;
+  transition:
+    opacity var(--dur-overlay) var(--ease-default),
+    transform var(--dur-overlay) var(--ease-default);
+}
+.dark .document-activity-card {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 12px 32px rgb(0 0 0 / 32%);
+}
+.document-activity-card > header {
+  display: flex;
+  align-items: center;
+  font-weight: 550;
+  height: 37px;
+  padding-inline: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--workspace-edge);
+  background: color-mix(in srgb, var(--workspace-hint) 6%, var(--bg));
+}
+.document-activity-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  height: 36px;
+  padding-inline: 12px;
+  gap: 12px;
+}
+.document-activity-row > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.document-activity-row strong {
+  font-weight: 550;
+  color: var(--fg);
+}
+.document-activity-row time {
+  color: color-mix(in srgb, var(--workspace-hint) 85%, var(--bg));
+}
+.document-activity-card[data-leaving] {
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(.96);
+}
+@starting-style {
+  .document-activity-card {
+    opacity: 0;
+    transform: scale(.96);
+  }
+}
+@container document (max-width: 780px) {
+  .document-activity .document-edited {
+    display: inline;
+  }
+}
+@container document (max-width: 540px) {
+  .document-activity .document-edited {
+    display: none;
+  }
+  .document-activity-icon {
+    display: block;
+  }
+}
+.document-actions:has(.document-suggesting) .document-activity-icon,
+:is(.document-peek:not([data-mirror]), main[data-mirror-editor])
+  .document-activity-icon {
+  display: block;
+}
+.workspace-stage[data-discussion-dock="docked"]
+  > main
+  .document-activity {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .document-activity-card,
+  .document-activity-trigger {
+    transition: none;
+  }
+}

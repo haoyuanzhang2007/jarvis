@@ -1,0 +1,717 @@
+/* Keep KaTeX metrics independent of inherited letter spacing, text wraps and
+   the editor's pre-wrapped whitespace. A wide equation scrolls on its own
+   horizontally. Leave the vertical axis to the surrounding page or chat. */
+.latent-math-block-view,
+.latent-math-node,
+.tex-sheet,
+.tex-compact-preview {
+  min-width: 0;
+  max-width: 100%;
+  direction: ltr;
+  letter-spacing: normal;
+  unicode-bidi: isolate;
+}
+.latent-math-node:not([tabindex]) {
+  cursor: auto;
+}
+.latent-math-node .katex,
+.tex-compact-preview .katex {
+  font-size: 1.21em;
+}
+.latent-math-node :is(.katex, .katex-display),
+.tex-compact-preview .katex,
+.answer-equation .katex {
+  letter-spacing: normal;
+  text-wrap: wrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-indent: 0;
+  font-style: normal;
+  white-space: normal;
+}
+.latent-editor .ProseMirror [data-type="block-math"] {
+  margin: 0;
+  padding-block: 8px;
+}
+.latent-math-block {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding-block: 0;
+  border-radius: 10px;
+  color: var(--fg);
+  text-align: center;
+  transition: background-color var(--dur-1) var(--ease-default);
+}
+.latent-math-block[tabindex]:hover,
+.latent-math-block[data-editing],
+.latent-math-inline[tabindex]:hover {
+  background: var(--hover-color);
+}
+.latent-math-block .latent-math-render {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding: 1.3em 0;
+}
+.latent-math-block .katex-display,
+.tex-compact-preview .katex-display {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+}
+.latent-math-node .katex-display > .katex,
+.tex-compact-preview .katex-display > .katex,
+.answer-equation .katex-display > .katex {
+  white-space: nowrap;
+}
+.latent-math-inline .latent-math-render {
+  white-space: normal;
+}
+.latent-math-inline-view {
+  max-width: 100%;
+}
+/* The grid exports the actual mathematical baseline of the child. An
+   overflow:auto inline-block would align text with its bottom edge. Keep
+   internal breakpoints (sums and equalities), scroll unbreakable atoms. */
+.latent-math-inline .latent-math-render,
+.answer-equation:not(.display-equation) {
+  display: inline-grid;
+  max-width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: baseline;
+  vertical-align: baseline;
+}
+.latent-math-inline .latent-math-render > .katex,
+.answer-equation:not(.display-equation) > .katex {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.latent-math-node[data-equation-state="error"],
+.tex-error {
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+.latent-math-block[data-equation-state="error"] {
+  padding: 9px 12px;
+}
+[data-tex-output] {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+  vertical-align: middle;
+}
+[data-tex-output][data-kind="block"] {
+  display: block;
+  margin-inline: auto;
+  text-align: center;
+}
+[data-tex-output][data-article] {
+  text-align: start;
+}
+[data-tex-output] .latent-pdf-shell {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  cursor: default;
+}
+.tex-sheet {
+  display: block;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.tex-sheet:not([data-inline]) {
+  padding-block: 1.25em;
+}
+.tex-sheet canvas {
+  display: block;
+  margin-inline: auto;
+  max-width: none;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+.dark .tex-sheet canvas {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+.tex-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font: 13px/1.5 var(--font-sans);
+}
+.tex-error code {
+  display: block;
+  width: 100%;
+  max-height: 11em;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.tex-error > span,
+.tex-error > button {
+  color: var(--danger);
+}
+.tex-error button {
+  border-radius: 5px;
+  padding: 4px;
+}
+.tex-error button:hover {
+  background: var(--hover-color);
+}
+.tex-pending {
+  display: inline-flex;
+  gap: 6px;
+  font: 13px/1.5 var(--font-sans);
+  color: var(--muted);
+  align-items: center;
+}
+[data-kind="block"] > .tex-pending {
+  min-height: 72px;
+}
+.tex-error svg,
+.tex-pending svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tex-layer {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  font: 14px/1.5 var(--font-sans);
+  display: grid;
+  place-items: center;
+  color: var(--fg);
+}
+.tex-popover {
+  position: fixed;
+  max-height: calc(100dvh - 24px);
+  max-width: calc(100vw - 24px);
+}
+.tex-compact-preview {
+  background: var(--bg);
+  font-size: 16px;
+  position: relative;
+  border-radius: 10px;
+  text-align: center;
+  isolation: isolate;
+  overflow: auto;
+  scrollbar-width: thin;
+  max-height: min(36dvh, 360px);
+  overscroll-behavior: contain;
+}
+.tex-compact-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--hover-color);
+}
+.tex-compact-preview[data-kind="block"] {
+  padding-block: 1.3em;
+}
+.tex-compact-preview[data-kind="inline"] {
+  margin-left: var(--tex-offset);
+  width: fit-content;
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 24px;
+}
+.tex-compact-preview[data-empty] {
+  text-align: start;
+  min-height: 49px;
+  padding: 12px 15px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.tex-logo {
+  font:
+    14px/18px Georgia,
+    serif;
+  letter-spacing: -2px;
+}
+.tex-invalid {
+  padding-inline: 9px;
+  color: var(--danger);
+  font-size: 14px;
+}
+.tex-input-side {
+  position: relative;
+  width: min(400px, 100%);
+  border-radius: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-popover, var(--shadow-3));
+}
+.tex-input-wrap {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.tex-input-wrap textarea,
+.tex-input-wrap pre {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  margin: 0;
+  background: transparent;
+  resize: none;
+  text-indent: 0;
+  text-align: start;
+  font: 14px/21px var(--font-mono);
+  tab-size: 2;
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: normal;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--fg);
+}
+.tex-input-wrap pre {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+.tex-input-wrap textarea {
+  position: relative;
+  overflow: auto;
+  caret-color: var(--fg);
+}
+.tex-input-wrap textarea::placeholder {
+  color: var(--muted);
+}
+.tex-input-wrap textarea[data-highlight] {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.tex-input-wrap textarea[data-highlight]::selection {
+  background-color: color-mix(in srgb, var(--action) 24%, transparent);
+}
+.tex-input-wrap .tex-control {
+  color: var(--danger);
+}
+.tex-input-wrap .tex-brace {
+  color: var(--workspace-hint);
+}
+.tex-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 3px;
+}
+.tex-controls button,
+.tex-editor-heading button {
+  height: 24px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 5px;
+  color: var(--muted);
+  gap: 4px;
+  padding-inline: 5px;
+  transition:
+    background-color var(--dur-1),
+    opacity var(--dur-1);
+}
+.tex-controls button svg,
+.tex-editor-heading button svg {
+  width: 14px;
+  height: 14px;
+}
+.tex-controls button:hover,
+.tex-editor-heading button:hover {
+  background: var(--hover-color);
+}
+.tex-controls .tex-apply {
+  font-size: 14px;
+  font-weight: 530;
+  padding-inline: 6px;
+  background: var(--action);
+  color: var(--action-fg);
+}
+.tex-controls .tex-apply:hover {
+  background: color-mix(in srgb, var(--action) 90%, var(--fg));
+}
+.tex-controls .tex-apply:disabled {
+  opacity: 0.45;
+}
+.tex-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+}
+.tex-layer:not([data-large]) .tex-tools {
+  position: absolute;
+  right: 6px;
+  bottom: 100%;
+  padding-bottom: 5px;
+  opacity: 0;
+  transition: opacity var(--dur-1);
+  background: transparent;
+}
+.tex-layer:not([data-large]) .tex-tools button {
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.tex-layer:not([data-large]) .tex-tools button:hover {
+  background: var(--bg);
+  color: var(--fg);
+}
+.tex-layer:not([data-large]) .tex-input-side {
+  min-height: 41px;
+}
+.tex-layer:not([data-large]) .tex-input-side:hover .tex-tools,
+.tex-layer:not([data-large]) .tex-tools:focus-within {
+  opacity: 1;
+}
+.tex-layer:not([data-large]) .tex-input-wrap textarea:placeholder-shown {
+  min-height: 24px;
+}
+.tex-editor-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 450;
+}
+.tex-editor-heading > div button:last-child {
+  margin-inline-start: 6px;
+}
+.tex-editor-heading button:disabled {
+  opacity: 0.4;
+}
+.tex-layer:not([data-large]) .tex-compact-preview:has([data-tex-output]) {
+  padding-block: 0;
+}
+.tex-layer[data-large] {
+  background: rgb(15 15 15 / 0.6);
+}
+.tex-layer[data-large] .tex-popover {
+  position: relative;
+  width: min(94vw, 1280px);
+  height: min(88dvh, 920px);
+  display: grid;
+  grid-template-columns: minmax(280px, 40%) minmax(0, 1fr);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: var(--shadow-popover, var(--shadow-3));
+}
+.tex-layer[data-large] .tex-input-side {
+  grid-column: 1;
+  grid-row: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  border-radius: 0;
+  padding: 14px 18px;
+  box-shadow: none;
+  border-right: 1px solid var(--border);
+  align-items: stretch;
+  background: var(--bg);
+}
+.tex-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 560;
+}
+.tex-layer[data-large] .tex-input-wrap {
+  min-height: 0;
+}
+.tex-layer[data-large] .tex-input-wrap :is(pre, textarea) {
+  height: 100%;
+  font-size: 13px;
+  line-height: 21px;
+}
+.tex-layer[data-large] .tex-controls {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tex-layer[data-large] .tex-controls .tex-apply {
+  height: 28px;
+}
+.tex-tools .tex-engine {
+  font-size: 12px;
+}
+.tex-tools .tex-engine[aria-pressed="true"] {
+  color: var(--action);
+  background: color-mix(in srgb, var(--action) 10%, transparent);
+}
+.tex-layer[data-large] .tex-tools span {
+  font-size: 12px;
+  margin-inline-start: 6px;
+}
+.tex-layer[data-large] .tex-compact-preview {
+  margin: 0;
+  border-radius: 0;
+  padding: 16px;
+  grid-row: 1;
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  align-items: center;
+  background: var(--surface-2);
+}
+.tex-layer[data-large] .tex-compact-preview::before {
+  display: none;
+}
+.tex-layer[data-large] .tex-compact-preview:has([data-article]) {
+  padding: 0;
+}
+.tex-layer[data-large] [data-tex-output][data-article] {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.tex-layer[data-large] [data-article] .latent-pdf-shell {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.tex-layer[data-large] .pdf-stage {
+  flex: 1;
+  height: auto;
+}
+.tex-layer[data-large] [data-article] .tex-error {
+  padding: 24px;
+}
+@media (forced-colors: active) {
+  .tex-input-wrap textarea[data-highlight] {
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+  .tex-input-wrap pre {
+    display: none;
+  }
+}
+
+.tex-setup-toggle,
+.tex-setup-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 10px;
+  height: 28px;
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  background: var(--bg);
+  transition: background-color var(--dur-1) var(--ease-default);
+}
+.tex-setup-toggle:hover,
+.tex-setup-actions button:hover {
+  background: var(--hover-color);
+}
+.tex-setup-actions button:disabled {
+  opacity: 0.5;
+}
+.settings-tex {
+  margin-top: 14px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.settings-tex p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.tex-setup-ready,
+.tex-setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tex-setup-actions {
+  margin-top: 12px;
+  gap: 10px;
+}
+.tex-setup-actions button {
+  font-size: 13px;
+}
+.settings-tex svg {
+  width: 14px;
+  height: 14px;
+}
+.tex-setup-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.settings-tex progress {
+  display: block;
+  margin-block: 8px;
+  width: 100%;
+  height: 5px;
+  accent-color: var(--action);
+}
+.tex-setup-failed {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tex-popover {
+    transition: opacity var(--dur-2) var(--ease-default);
+  }
+  .tex-input-side {
+    transform-origin: top left;
+    transition: transform var(--dur-2) var(--ease-default);
+  }
+  @starting-style {
+    .tex-popover {
+      opacity: 0;
+    }
+    .tex-layer:not([data-large]) .tex-input-side {
+      transform: scale(0.97);
+    }
+  }
+}
+
+/* A document also appears inside the resizable chat panel. Keep page
+   navigation, zoom, download and fullscreen together at drawer widths. */
+[data-tex-output][data-article] > .latent-pdf-shell {
+  container: latex-document / inline-size;
+}
+@container latex-document (max-width: 470px) {
+  .latent-pdf-bar {
+    gap: 1px;
+    padding-inline: 5px;
+  }
+  .latent-pdf-bar > i {
+    margin-inline: 2px;
+  }
+  .latent-pdf-bar .latent-pdf-title {
+    flex-basis: 40px;
+  }
+  .latent-pdf-bar input {
+    width: 34px;
+  }
+  .latent-pdf-shell .latent-pdf-bar button {
+    min-width: 26px;
+    padding-inline: 3px;
+  }
+}
+@container latex-document (max-width: 410px) {
+  .latent-pdf-bar > svg,
+  .latent-pdf-bar .latent-pdf-title {
+    display: none;
+  }
+  .latent-pdf-bar {
+    justify-content: center;
+  }
+  .latent-pdf-bar > i {
+    margin-inline: auto;
+  }
+}
+@container latex-document (max-width: 347px) {
+  .latent-pdf-bar > i {
+    display: none;
+  }
+  .latent-pdf-bar {
+    gap: 0;
+    justify-content: space-evenly;
+  }
+  .latent-pdf-shell .latent-pdf-bar button {
+    min-width: 24px;
+  }
+}
+.answer-equation-block {
+  position: relative;
+  min-width: 0;
+}
+.answer-equation-block > .answer-insert-equation {
+  position: absolute;
+  inset-inline-end: 2px;
+  top: -8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: 5px;
+  box-shadow: var(--shadow-1);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-1),
+    color var(--dur-1);
+}
+.answer-equation-block:is(:hover, :focus-within) > .answer-insert-equation {
+  opacity: 1;
+  pointer-events: auto;
+}
+.answer-equation-block > .answer-insert-equation:hover {
+  color: var(--fg);
+}
+.answer-equation-block > .answer-insert-equation svg {
+  width: 15px;
+  height: 15px;
+}
+@media print {
+  .answer-insert-equation {
+    display: none !important;
+  }
+}
+
+/* A draft reserves its real line box without entering the document. */
+.latent-editor .ProseMirror .tex-preview-original { display:none !important; }
+.latent-editor .ProseMirror [data-equation-space] {
+  display:block; max-width:100%; padding:0; margin:0; overflow:hidden; pointer-events:none; user-select:none;
+}
+.latent-editor .ProseMirror [data-equation-space=inline] {
+  display:inline-block; vertical-align:middle; line-height:0;
+}
+.tex-layer:not([data-large]) [data-equation-kind=inline] .tex-input-side {
+  margin-top:8px; margin-inline-start:var(--tex-source-offset,0px);
+}
+.tex-layer:not([data-large]) .tex-compact-preview[data-kind=inline] {
+  max-width:var(--tex-column,100%); width:max-content; padding:1px 4px;
+  min-height:24px; gap:3px; border-radius:4px;
+}
+.tex-layer:not([data-large]) .tex-compact-preview[data-kind=inline]:not([data-empty])::before {
+  background:var(--selection-soft);
+}
+.tex-layer:not([data-large]) [data-equation-kind=block] .tex-input-side { min-height:77px; }
+.tex-layer:not([data-large]) [data-equation-kind=block] .tex-input-wrap textarea { min-height:60px; }
+.tex-layer:not([data-large]) .tex-input-wrap textarea::placeholder { color:color-mix(in srgb,var(--muted) 75%,var(--surface)); }
+.tex-layer:not([data-large]) .tex-input-side { box-shadow:0 0 0 1px var(--border),0 10px 26px -6px rgb(0 0 0 / 12%),0 3px 7px -3px rgb(0 0 0 / 7%); }

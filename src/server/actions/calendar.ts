@@ -1,0 +1,208 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { fileMeeting } from "@/server/file-meeting";
+import { prisma } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { getWorkspaceAccess, canEditContent } from "@/lib/permissions";
+import { isAllowedFeedUrl, normalizeFeedUrl, parseIcsEvents } from "@/lib/ics";
+// H4 SSRF: same guard pattern as the link-preview route
+// (src/app/api/link-preview/route.ts:44-46), extended with DNS + redirect
+// re-validation - see src/lib/feed-guard.ts.
+import { safeFetchFeed } from "@/lib/feed-guard";
+import type { MeetingCreation } from "@/lib/meeting-filing";
+import { meetingPageContent } from "@/lib/templates";
+
+export type CalendarResult<T = unknown> = ({ ok: true } & T) | { error: string };
+
+const MAX_FEED_BYTES = 2_000_000;
+
+/**
+ * One message for every read failure - blocked private target, network error
+ * or non-2xx - so the connector never leaks a status oracle (audit H4).
+ */
+const FEED_READ_ERROR = "Could not read that calendar feed.";
+
+/** Subscribe to an iCalendar feed and materialise its upcoming events. */
+export async function connectCalendarFeedAction(input: {
+  workspaceId: string;
+  name: string;
+  icsUrl: string;
+}): Promise<CalendarResult<{ id: string; imported: number }>> {
+  const user = await requireUser();
+  const access = await getWorkspaceAccess(user.id, input.workspaceId);
+  if (!access || !canEditContent(access.role)) {
+    return { error: "You do not have permission to connect a calendar." };
+  }
+
+  const url = normalizeFeedUrl(input.icsUrl);
+  if (!isAllowedFeedUrl(url)) {
+    return { error: "Enter a valid http(s) or webcal calendar URL." };
+  }
+
+  const response = await safeFetchFeed(url, {
+    headers: { accept: "text/calendar, text/plain;q=0.9, */*;q=0.5" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response?.ok) {
+    return { error: FEED_READ_ERROR };
+  }
+  const body = await response.text();
+  if (body.length > MAX_FEED_BYTES) {
+    return { error: "That calendar feed is too large." };
+  }
+
+  const events = parseIcsEvents(body).slice(0, 500);
+  if (events.length === 0) {
+    return { error: "No events were found in that calendar." };
+  }
+
+  const feed = await prisma.calendarFeed.create({
+    data: {
+      workspaceId: input.workspaceId,
+      name: input.name.trim().slice(0, 80) || "Calendar",
+      icsUrl: url,
+    },
+    select: { id: true },
+  });
+
+  let imported = 0;
+  for (const event of events) {
+    await prisma.calendarEvent.upsert({
+      where: { workspaceId_uid: { workspaceId: input.workspaceId, uid: event.uid } },
+      create: {
+        workspaceId: input.workspaceId,
+        feedId: feed.id,
+        uid: event.uid,
+        title: event.title,
+        start: event.start,
+        end: event.end,
+        allDay: event.allDay,
+        location: event.location,
+        url: event.url,
+      },
+      update: {
+        feedId: feed.id,
+        title: event.title,
+        start: event.start,
+        end: event.end,
+        allDay: event.allDay,
+        location: event.location,
+        url: event.url,
+      },
+    });
+    imported += 1;
+  }
+
+  revalidatePath("/w", "layout");
+  return { ok: true, id: feed.id, imported };
+}
+
+/** Re-read every subscribed feed and refresh its events. */
+export async function refreshCalendarFeedsAction(
+  workspaceId: string,
+): Promise<CalendarResult<{ refreshed: number }>> {
+  const user = await requireUser();
+  const access = await getWorkspaceAccess(user.id, workspaceId);
+  if (!access || !canEditContent(access.role)) {
+    return { error: "You do not have permission to refresh calendars." };
+  }
+  const feeds = await prisma.calendarFeed.findMany({
+    where: { workspaceId },
+    select: { id: true, icsUrl: true },
+  });
+
+  let refreshed = 0;
+  for (const feed of feeds) {
+    const response = await safeFetchFeed(feed.icsUrl, {
+      headers: { accept: "text/calendar, text/plain;q=0.9, */*;q=0.5" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response?.ok) continue;
+    const events = parseIcsEvents(await response.text()).slice(0, 500);
+    for (const event of events) {
+      await prisma.calendarEvent.upsert({
+        where: { workspaceId_uid: { workspaceId, uid: event.uid } },
+        create: {
+          workspaceId,
+          feedId: feed.id,
+          uid: event.uid,
+          title: event.title,
+          start: event.start,
+          end: event.end,
+          allDay: event.allDay,
+          location: event.location,
+          url: event.url,
+        },
+        update: {
+          title: event.title,
+          start: event.start,
+          end: event.end,
+          allDay: event.allDay,
+          location: event.location,
+          url: event.url,
+        },
+      });
+      refreshed += 1;
+    }
+  }
+
+  revalidatePath("/w", "layout");
+  return { ok: true, refreshed };
+}
+
+/** Remove a calendar subscription (cascades to its events). */
+export async function disconnectCalendarFeedAction(
+  feedId: string,
+): Promise<CalendarResult> {
+  const user = await requireUser();
+  const feed = await prisma.calendarFeed.findUnique({
+    where: { id: feedId },
+    select: { workspaceId: true },
+  });
+  if (!feed) return { error: "Calendar not found." };
+  const access = await getWorkspaceAccess(user.id, feed.workspaceId);
+  if (!access || !canEditContent(access.role)) {
+    return { error: "You do not have permission to remove this calendar." };
+  }
+  await prisma.calendarFeed.delete({ where: { id: feedId } });
+  revalidatePath("/w", "layout");
+  return { ok: true };
+}
+
+/** Create (or open) the meeting-notes page attached to a calendar event. */
+export async function createMeetingNoteAction(
+  eventId: string,
+  defaults?: MeetingCreation,
+): Promise<CalendarResult<{ id: string; slug: string; existing: boolean }>> {
+  const user = await requireUser();
+  const event = await prisma.calendarEvent.findUnique({
+    where: { id: eventId },
+    select: {
+      id: true,
+      workspaceId: true,
+      title: true,
+      notesPageId: true,
+      start: true,
+    },
+  });
+  if (!event) return { error: "Event not found." };
+  const access = await getWorkspaceAccess(user.id, event.workspaceId);
+  if (!access || !canEditContent(access.role)) {
+    return { error: "You do not have permission to create a page." };
+  }
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: event.workspaceId },
+    select: { slug: true },
+  });
+  if (!workspace) return { error: "Workspace not found." };
+
+  const date = event.start.toISOString().slice(0, 10);
+  const result = await fileMeeting({workspaceId:event.workspaceId,userId:user.id,role:access.role},{
+    title: (event.title + " — " + date).slice(0,500),
+    source:"event",eventId:event.id,icon:"📅",content:meetingPageContent(defaults),filing:defaults?.filing,
+  });
+  if ("error" in result) return result;
+  revalidatePath("/w", "layout");
+  return { ok: true, id: result.id, slug: workspace.slug, existing: result.existing };
+}

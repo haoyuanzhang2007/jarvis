@@ -1,0 +1,86 @@
+/* The macOS print operation prints the current webview, including live edits.
+   Release the desktop panes' fixed heights so the whole document paginates. */
+@page latent-document { margin: 18mm 19mm; }
+@media print {
+  html:has(.workspace-root), body:has(.workspace-root) {
+    page: latent-document;
+    color-scheme: light;
+    --bg: #fff;
+    --fg: #262625;
+    --muted: #64645f;
+    --border: #dededc;
+    --surface: #fff;
+    --surface-2: #f6f6f5;
+    --workspace-edge: #ececea;
+    --action: #145fa6;
+    background: white;
+    color: var(--fg);
+  }
+  body:has(.workspace-root) > :not(.workspace-root):not(:has(.workspace-root)),
+  .workspace-root > :not(:has(> .workspace-stage)),
+  .workspace-root :is(.workspace-bar,.workspace-mobile,.route-bar,.workspace-page-bar),
+  .workspace-stage > :not(.workspace-main,.document-peek),
+  .workspace-stage > .document-peek:not([data-current=true]),
+  .workspace-stage:has(> .document-peek[data-current=true]) > main,
+  .workspace-root :is(.document-bar,.document-history,.document-peek-tools,.cover-toolbar,
+    .discussion-margin,.disc-page,.doc-toolbar,.selection-anchor,.workspace-scrim,
+    .latent-code-chrome,.page-outline,.find-title-mirror,.document-heading .latent-page-title,
+    [data-drag-handle],[data-bubble-toolbar],.drag-handle,.document-heading > :not(h1,.document-decoration)) {
+    display: none !important;
+  }
+  html:has(.workspace-root),body:has(.workspace-root),.workspace-root,
+  .workspace-root > :has(> .workspace-stage),.workspace-stage,
+  .workspace-root :is(.document-peek[data-current=true],.workspace-main[data-document-active=true],
+    .document-root,.document-heading,.document-column,.latent-page-canvas,.ProseMirror) {
+    display: block;
+    position: static;
+    overflow: visible;
+    height: auto;
+    width: 100%;
+    min-height: 0;
+    max-height: none;
+    max-width: none;
+    padding: 0;
+    margin: 0;
+    container-type: normal;
+    contain: none;
+    box-shadow: none;
+  }
+  .workspace-root .document-header .document-heading {
+    padding: 0;
+    break-inside: avoid;
+  }
+  .document-cover-wrap { margin: 0 0 12pt; }
+  .document-cover { max-height: 42mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .workspace-root .document-header .document-decoration {
+    margin: 0; min-height: 0; height: auto;
+  }
+  .document-decoration > :not(:has(.document-icon)) { display: none; }
+  .workspace-root .document-header .document-icon { position: static; width: 44pt; height: 44pt; font-size: 36pt; }
+  .document-header .document-icon svg.lucide { height: 35pt; width: 35pt; }
+  .document-heading h1[data-print-title]::before {
+    display: block;
+    content: attr(data-print-title);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 26pt;
+    line-height: 1.18;
+    font-weight: 700;
+    letter-spacing: -.025em;
+  }
+  .workspace-root .document-header { margin: 0 0 14pt; break-after: avoid; }
+  .workspace-root .document-root .latent-page-canvas .ProseMirror {
+    min-height: 0; font-size: 11pt; line-height: 1.52; orphans: 3; widows: 3;
+  }
+  .workspace-root .document-root .latent-page-canvas { padding-bottom: 0; }
+  .document-root .ProseMirror :is(h1,h2,h3,h4,h5,h6) { break-after: avoid; }
+  .document-root .ProseMirror :is(tr,figure,img,.katex-display,.visual-panel) { break-inside: avoid; max-width: 100%; }
+  .document-root .ProseMirror :is(pre,pre code) { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .document-root .ProseMirror :is(.tableWrapper,.table-scroll) { overflow: visible; }
+  .document-root .ProseMirror .latent-comment-highlight { background: none; border: none; box-shadow: none; }
+  .document-root .ProseMirror [data-placeholder]::before { content: none; }
+  .document-root .ProseMirror a { text-decoration: underline; }
+  .document-root .ProseMirror :is(mark,[data-color],img,svg) {
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+}

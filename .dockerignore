@@ -1,0 +1,58 @@
+# =============================================================================
+# Keeps the build context small and, above all, keeps secrets and local data
+# OUT of every image layer. Anything the builder stages is copied explicitly
+# from the build stages, never from the context.
+# =============================================================================
+
+# --- secrets: never enter an image ------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+auth-secret
+
+# --- dependencies & build output (rebuilt inside the image) ------------------
+node_modules
+.next
+.next-dev
+out
+build
+*.tsbuildinfo
+
+# --- vcs / editor / CI / container plumbing ---------------------------------
+.git
+.gitignore
+.gitattributes
+.vscode
+.editorconfig
+.github
+Dockerfile
+Dockerfile.*
+.dockerignore
+docker-compose*.yml
+
+# --- tests & test artifacts --------------------------------------------------
+e2e
+test-results*
+test-results
+playwright-report
+blob-report
+coverage
+playwright.config.ts
+playwright.sharing.config.ts
+
+# --- local-only data & logs --------------------------------------------------
+backups
+uploads
+.data
+scripts/_logs
+docs
+video
+assets
+src-tauri
+_tmp-login-probe.js
+AGENTS.md

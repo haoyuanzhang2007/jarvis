@@ -1,0 +1,2162 @@
+.discussion-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.discussion-button[aria-expanded="true"] {
+  background: var(--hover-color);
+}
+.discussion-button svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+}
+.discussion-recent {
+  display: flex;
+  flex-direction: column;
+  width: min(456px, var(--radix-popover-content-available-width, 90vw));
+  max-height: var(--radix-popover-content-available-height, 75vh);
+  padding: 0 0 16px;
+  font: 14px/1.5 var(--font-sans);
+}
+.discussion-recent > header,
+.disc-pane-inner > header,
+.discussion-pane > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px 0 16px;
+  height: 46px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.discussion-recent > header .shell-icon,
+.disc-controls .shell-icon,
+.disc-pane-top .shell-icon {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+}
+.discussion-recent > header svg,
+.disc-controls svg,
+.disc-pane-top svg {
+  width: 16px;
+  height: 16px;
+}
+.disc-recent-list {
+  padding: 2px 8px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.disc-recent-list > p {
+  padding: 20px 8px;
+  color: var(--muted);
+  text-align: center;
+}
+.disc-recent-item {
+  display: flex;
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  gap: 8px;
+  text-align: start;
+  padding: 0 8px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.disc-recent-item .agent-avatar {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.disc-recent-item > strong {
+  flex: 0 1 auto;
+  max-width: 35%;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.disc-recent-item > span[dir] {
+  flex: 1;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.disc-recent-item:hover,
+.disc-see-all:hover {
+  background: var(--hover-color);
+}
+.disc-see-all {
+  min-height: 32px;
+  margin: 8px 16px 0;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font-weight: 500;
+  transition: background-color var(--dur-1);
+}
+.discussion-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: 100%;
+  min-height: 0;
+  border-inline-start: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  transition: transform var(--dur-overlay) var(--ease-default);
+}
+/* Slide over the old layout. Reserve the final width only once, so a long
+   document or database does not reflow at every frame of the transition. */
+.discussion-pane[data-overlay="true"],
+.discussion-pane[data-slide]:not([data-peek-discussions]) {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: var(--z-sticky, 10);
+}
+.discussion-pane[data-overlay="true"] {
+  box-shadow: -8px 0 36px rgb(0 0 0 / 0.07);
+}
+.discussion-pane[data-leaving]:not([data-peek-discussions]) {
+  transform: translateX(100%);
+}
+@starting-style {
+  .discussion-pane:not([data-peek-discussions]) {
+    transform: translateX(100%);
+  }
+}
+
+/* Measure the difference between the current and docked page gutters. The
+   heading, editor, and footer share the same length. Only translate is
+   interpolated, including a reversal mid-slide. */
+/* Pane owners set these flags together with their geometry. Keep :has()
+   off the workspace ancestors so a content edit cannot invalidate the
+   entire editor, including offscreen turns and embedded visualizations. */
+.workspace-stage[data-chat-dock]:not([data-chat-dock="open"]) > main {
+  --discussion-width: var(--chat-slide-width);
+  --discussion-gutter: var(--chat-slide-gutter);
+}
+.workspace-stage:is([data-discussion-dock="docked"], [data-chat-dock])
+  > main .document-root :is(.document-heading, .document-column) {
+  --discussion-origin: calc((100cqw - 100%) / 2);
+  --discussion-target: max(
+    var(--discussion-gutter, var(--document-gutter)),
+    (100cqw - var(--discussion-width, 385px) - var(--document-width)) / 2
+  );
+  --discussion-shift: calc(var(--discussion-target) - var(--discussion-origin));
+  transition: none;
+}
+.workspace-stage:is([data-discussion-dock="docked"][data-discussion-slide], [data-chat-dock]:not([data-chat-dock="open"]))
+  > main .document-root :is(.document-heading, .document-column) {
+  transition: translate var(--dur-overlay) var(--ease-default);
+  clip-path: var(--discussion-paint, none);
+}
+.workspace-stage:is([data-discussion-dock="docked"][data-discussion-slide="enter"], [data-chat-dock="enter"])
+  > main .document-root :is(.document-heading, .document-column) {
+  translate: var(--discussion-shift) 0;
+}
+.workspace-stage:is([data-discussion-dock="docked"][data-discussion-slide="leave"], [data-chat-dock="leave"])
+  > main .document-root :is(.document-heading, .document-column) {
+  animation: discussion-content-out var(--dur-overlay) var(--ease-default) both;
+}
+@keyframes discussion-content-out {
+  from { translate: var(--discussion-shift) 0; }
+  to { translate: 0 0; }
+}
+.disc-pane-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 100%;
+  min-height: 0;
+}
+.disc-pane-handle {
+  z-index: 3;
+}
+.workspace-stage[data-discussion-dock="docked"]:not([data-chat-open])
+  > main .document-bar .document-actions {
+  position: fixed;
+  top: var(--discussion-top);
+  inset-inline-end: 10px;
+  height: var(--page-bar-height);
+  gap: 2px;
+}
+.workspace-stage[data-discussion-dock="docked"]:not([data-chat-open])
+  > main .document-bar .document-actions .document-edited {
+  display: none;
+}
+.workspace-stage[data-discussion-dock="docked"]:not([data-chat-open])
+  > main .document-bar .document-actions .document-tools-icon {
+  display: block;
+}
+.disc-pane-top {
+  display: flex;
+  height: 48px;
+  flex: none;
+  padding: 0 10px;
+  align-items: center;
+}
+.discussion-pane[data-peek-discussions] .disc-pane-top {
+  display: flex;
+  position: absolute;
+  top: 10px;
+  right: 0;
+  height: 24px;
+}
+.discussion-pane[data-peek-discussions] > header {
+  padding-inline-end: 42px;
+}
+.discussion-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.discussion-scroll .document-comments {
+  border: none;
+  margin: 0;
+  padding: 4px 14px 18px;
+}
+.discussion-scroll .document-comments > div:first-child h2 {
+  display: none;
+}
+.discussion-scroll .document-comments > div:first-child {
+  padding: 0 3px 8px;
+  gap: 6px;
+}
+.discussion-scroll .document-comments > div:first-child p {
+  display: none;
+}
+.discussion-scroll .document-comments ul {
+  margin: 0 -14px;
+}
+.discussion-scroll .document-comments > ul > li {
+  padding: 16px;
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+  font-size: 14px;
+}
+.discussion-scroll .document-comments li[data-focused="true"] {
+  box-shadow: none;
+  background: var(--selection-soft);
+}
+.discussion-scroll .document-comments [data-page-composer] {
+  margin-top: 12px;
+}
+.discussion-scroll .document-comments [data-comment-input] {
+  min-height: 42px;
+}
+.discussion-scroll .document-comments [data-testid="comment-empty"] {
+  display: flex;
+  min-height: 125px;
+}
+.discussion-scroll .document-comments [data-testid="comment-empty"] button {
+  display: none;
+}
+.inline-comment-setting {
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+  font-size: 13px;
+}
+.inline-comment-setting > [role="group"] {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--surface-2);
+}
+.inline-comment-setting button {
+  border-radius: 5px;
+  font-size: 12px;
+  padding: 4px 7px;
+  color: var(--muted);
+}
+.inline-comment-setting button[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+}
+.floating-comment {
+  position: fixed;
+  /* Size the first line before the child layout effect measures the input. */
+  width: min(470px, calc(100vw - 20px));
+  border-radius: 12px;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  animation: workspace-menu-in var(--dur-menu) var(--ease-open);
+  transform-origin: 24px top;
+}
+/* Text discussions appear at their final position in the same frame
+   as the anchor highlight. Property cells retain their menu transition. */
+.floating-comment:not([data-property]) {
+  animation: none;
+}
+.floating-comment[data-side="top"] {
+  transform-origin: 24px bottom;
+}
+.floating-comment [data-page-composer] {
+  margin: 0;
+  background: transparent;
+  border: none;
+  padding: 9px;
+  font-size: 14px;
+}
+.floating-comment [data-page-composer] [data-comment-input] {
+  padding: 4px 5px;
+  border: 0;
+  min-height: 40px;
+  font-size: 14px;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+.floating-comment [data-page-composer] > div:last-child {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.floating-comment [data-page-composer] button {
+  font-size: 13px;
+}
+
+.discussion-margin {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 100%;
+  width: 0;
+  pointer-events: none;
+  font: 14px/1.45 var(--font-sans);
+  color: var(--fg);
+}
+.discussion-margin .inline-add,
+.margin-comment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  gap: 4px;
+  min-height: 24px;
+  min-width: 0;
+  pointer-events: auto;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  user-select: none;
+  transition:
+    background-color var(--dur-1),
+    color var(--dur-1);
+}
+.discussion-margin .inline-add {
+  width: 26px;
+  position: absolute;
+  inset-inline-start: 3px;
+  animation: workspace-menu-in var(--dur-menu) var(--ease-open);
+}
+.discussion-margin .inline-add::before,
+.margin-comment::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -6px;
+  width: 7px;
+}
+.discussion-margin .inline-add > svg,
+.margin-comment > svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
+  flex: none;
+}
+.margin-slot {
+  position: absolute;
+  inset-inline-start: 6px;
+  width: 100%;
+  pointer-events: auto;
+  top: 0;
+  transition:
+    translate var(--dur-fade) var(--ease-panel),
+    transform var(--dur-panel) var(--ease-default);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.margin-slot[data-compact="true"] {
+  width: 42px;
+}
+.margin-comment[data-compact="true"] {
+  min-height: 24px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 570;
+  color: var(--workspace-hint);
+}
+.margin-comment[data-compact="true"] > span {
+  color: color-mix(in srgb, var(--workspace-hint) 85%, var(--bg));
+}
+.margin-comment[data-compact="true"] > svg {
+  width: 14px;
+  height: 14px;
+}
+.margin-slot[data-compact="false"] {
+  inset-inline-start: 38px;
+  max-width: 308px;
+}
+/* The current discussion slides towards the text immediately. Its
+   neighbours start to move a beat later. Keep the two axes independent
+   so a hover or a second click can reverse either transition in place. */
+.discussion-margin[data-reflow] .margin-slot[data-compact="false"]:not([data-current]) {
+  transition: translate var(--dur-note-stack) var(--ease-default) var(--dur-shift), transform var(--dur-panel) var(--ease-default);
+}
+.discussion-margin[data-reflow="closing"] .margin-slot[data-compact="false"] {
+  transition-delay: var(--dur-2), 0ms;
+}
+.margin-slot[data-current] {
+  transform: translateX(-20px);
+  z-index: 2;
+}
+.margin-comment {
+  width: 100%;
+  position: relative;
+  text-align: start;
+}
+.margin-comment[data-compact="false"] {
+  padding: 12px;
+  border: 1px solid var(--border);
+  gap: 8px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: 400;
+  border-radius: 10px;
+}
+.margin-text {
+  flex: 1;
+  min-width: 0;
+}
+.margin-byline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  line-height: 24px;
+  overflow: hidden;
+}
+.margin-byline b {
+  color: var(--fg);
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+.margin-byline time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.margin-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  margin-top: 0;
+  color: color-mix(in srgb, var(--fg) 84%, var(--muted));
+}
+.margin-excerpt:has(+ .margin-responses) {
+  -webkit-line-clamp: 2;
+}
+.margin-responses {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.margin-responses span {
+  min-width: 0;
+  max-width: 58%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Keep the preview and the expanded card on the same text baseline.
+   The real toolbar lives in each message, so it never nests a button. */
+.margin-slot[data-compact="false"]:not([data-current]):hover:not(:has(.margin-chips)) {
+  transform: translateX(-6px);
+}
+.margin-comment.margin-preview {
+  display: block;
+  color: var(--fg);
+  background: var(--bg);
+  padding: 0;
+  cursor: pointer;
+}
+.margin-preview:has(.margin-open:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.margin-preview .disc-thread[data-place="margin"] {
+  padding: 12px;
+}
+.margin-preview .disc-entry + .disc-entry {
+  margin-top: 16px;
+}
+.margin-preview .disc-body {
+  margin-block-start: 0;
+  line-height: 24px;
+  white-space: pre-wrap;
+}
+.margin-progress {
+  margin-inline-start: 32px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.margin-chips {
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.margin-chips .disc-thread[data-place="margin"] {
+  display: flex;
+}
+.margin-chips [data-testid^="reaction-chip-"] {
+  min-width: 44px;
+  height: 26px;
+  padding-inline: 6px;
+  gap: 4px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.margin-slot:has(.margin-chips) {
+  width: max-content;
+}
+.discussion-margin .inline-add:hover,
+.margin-slot:is(:hover, :focus-within) .margin-comment,
+.margin-comment[data-active] {
+  color: var(--fg);
+  background: var(--hover-color);
+}
+.margin-comment.margin-preview {
+  transition-duration: var(--dur-2);
+}
+.margin-slot .disc-actions {
+  transition: none;
+}
+.margin-slot:is(:hover, :focus-within) .margin-preview,
+.margin-comment.margin-preview[data-active] {
+  background: color-mix(in srgb, var(--fg) 2.5%, var(--bg));
+}
+.disc-open {
+  position: relative;
+  max-height: var(--note-limit, 75vh);
+  outline: none;
+  background: var(--bg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@container document (max-width:680px) {
+  .margin-slot[data-compact="true"],
+  .discussion-margin .inline-add {
+    inset-inline-start: 0;
+    width: 24px;
+  }
+  .margin-comment[data-compact="true"] {
+    gap: 1px;
+    font-size: 10px;
+  }
+  .margin-comment > svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .discussion-pane { transition: none !important; }
+  .discussion-margin .inline-add,
+  .floating-comment,
+  .disc-open {
+    animation: none;
+  }
+  .discussion-margin .margin-slot {
+    transition: none !important;
+  }
+}
+
+.discussion-pane[data-peek-discussions] {
+  transition: transform var(--dur-2) var(--ease-default), opacity var(--dur-2) var(--ease-default);
+  position: fixed;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow-2);
+  z-index: var(--z-popover);
+  max-width: none;
+  overflow: hidden;
+}
+.discussion-pane[data-peek-discussions][data-leaving] {
+  opacity: 0;
+  transform: translateX(14px);
+}
+@starting-style {
+  .discussion-pane[data-peek-discussions] {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.db-peek .document-comments {
+  font-size: 14px;
+}
+
+/* Rail width and note layout share a container query. Peek panels, split
+   view and Minimal always have an icon even when a wide screen is available. */
+@container document (min-width: 1152px) {
+  /* Reserve the initial note rail until its client-side portal takes over. */
+  .document-root[data-initial-margin]:not(:has(.discussion-margin))
+    :is(.document-column, .document-heading),
+  .document-root:not(.document-database):has(.discussion-margin[data-cards])
+    :is(.document-column, .document-heading) {
+    /* The body keeps the normal line length. Reserve space on its right
+       and let the title follow it only when notes are actually present. */
+    --note-width: 308px;
+    --rail: clamp(366px, 100cqw - 768px, 396px);
+    width: calc(100% - var(--rail) - min(var(--document-gutter), 56px));
+    margin-inline-end: max(var(--rail), (100% - var(--document-width))/2);
+    --discussion-origin: calc(100cqw - 100% - max(var(--rail), (100cqw - var(--document-width)) / 2));
+  }
+  .document-root:not(.document-database) .discussion-margin[data-cards] {
+    width: var(--note-width);
+  }
+}
+.discussion-button[data-unread]::after,
+.margin-comment[data-unread]::after,
+.disc-unread {
+  display: block;
+  content: "";
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: #e75c49;
+}
+.discussion-button[data-unread]::after,
+.margin-comment[data-unread]::after {
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 1px;
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.latent-editor :is(.ProseMirror, .document-lead) .latent-comment-highlight {
+  border-radius: 0;
+  border-bottom: 2px solid rgb(247 203 63 / 48%);
+  background: rgb(245 191 25 / 10%);
+  box-shadow: none;
+  transition:
+    background-color var(--dur-2),
+    border-color var(--dur-2);
+}
+.latent-editor
+  .ProseMirror
+  .latent-comment-highlight:is(:hover, .latent-comment-highlight-active) {
+  background: rgb(245 191 25 / 19%);
+  border-bottom-color: #f7cd46;
+}
+.latent-editor .ProseMirror .latent-comment-highlight[data-comment-draft] {
+  background: rgb(247 190 52 / 0.3);
+}
+.latent-editor
+  .ProseMirror
+  .latent-comment-highlight[data-comment-draft]::selection {
+  background: transparent;
+}
+
+.disc-page,
+.disc-card,
+.discussion-pane,
+.floating-comment,
+.disc-mentions {
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: normal;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.disc-page[hidden],
+.disc-page:not([data-has-comments]) {
+  display: none;
+}
+.disc-page[data-has-comments] {
+  margin-block: 2px 18px;
+  padding: 10px 2px 9px;
+  border-block: 1px solid var(--border);
+}
+.disc-page[data-record] {
+  margin-top: 12px;
+  padding-top: 3px;
+  border-top: 0;
+}
+.disc-page .disc-page-label {
+  margin: 0 0 6px;
+  font: 500 13px/20px var(--font-sans);
+  letter-spacing: normal;
+  color: var(--muted);
+}
+.disc-page .disc-thread {
+  padding-block: 6px 5px;
+}
+.disc-start {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 9px;
+  text-align: start;
+  cursor: text;
+  min-height: 38px;
+  padding: 8px 0;
+  color: var(--muted);
+  border-radius: 5px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.disc-start > span:last-child {
+  opacity: 0.83;
+}
+.disc-start:hover > span:last-child {
+  opacity: 1;
+}
+.disc-panel-new {
+  border-radius: 9px;
+  border: 1px solid var(--border-control);
+}
+.disc-panel-new:focus-within {
+  border-color: var(--border-strong);
+}
+.disc-panel-new {
+  margin: 5px 14px 12px;
+}
+.disc-page .disc-thread + .disc-thread {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.disc-page .disc-thread .disc-entry {
+  margin-top: 10px;
+}
+.disc-page .disc-thread .disc-entry:first-child {
+  margin-top: 0;
+}
+.disc-open,
+.floating-comment:has(.disc-compose, .disc-card) {
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 3px 7px rgb(15 15 15 / 0.06),
+    0 10px 25px rgb(15 15 15 / 0.11);
+}
+.disc-compose {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px 12px 8px;
+}
+.disc-compose > :first-child:not(.disc-field) {
+  flex-shrink: 0;
+}
+.disc-compose[data-edit="true"] {
+  padding: 6px;
+  margin: 4px 0 0 32px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+}
+.disc-field {
+  flex: 1;
+  min-width: 0;
+}
+.disc-field textarea {
+  display: block;
+  color: inherit;
+  width: 100%;
+  min-height: 22px;
+  max-height: 176px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  resize: none;
+  overflow-wrap: anywhere;
+  background: transparent;
+  line-height: 21px;
+  font-size: 14px;
+  font-family: var(--font-sans);
+}
+.disc-field textarea::placeholder {
+  color: var(--muted);
+}
+.disc-tools,
+.disc-tools > span {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+.disc-tools {
+  padding-top: 8px;
+  margin-inline-start: -4px;
+}
+.disc-tools .shell-icon,
+.disc-tools > span button,
+.disc-tools .shell-icon:hover {
+  display: inline-flex;
+  min-width: 26px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+  justify-content: center;
+  color: var(--muted);
+  align-items: center;
+}
+.disc-tools :is(.shell-icon, span button):hover {
+  background: var(--hover-color);
+  color: var(--fg);
+}
+.disc-tools button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
+}
+.disc-tools .disc-send {
+  margin-inline-start: auto;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: #2383e2;
+  color: white;
+  flex: none;
+  transition:
+    background-color var(--dur-1),
+    opacity var(--dur-1),
+    transform var(--dur-1);
+}
+.disc-tools .disc-send svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.3;
+}
+.disc-tools .disc-send:hover:enabled {
+  background: #1973c6;
+}
+.disc-tools .disc-send:active:enabled {
+  transform: scale(0.94);
+}
+.disc-tools .disc-send:disabled {
+  opacity: 0.38;
+}
+.disc-tools .disc-recipient,
+.disc-tools .disc-cancel {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 23px;
+  gap: 4px;
+  font-size: 12px;
+  padding: 0 5px;
+  margin: 0 4px;
+  color: var(--muted);
+  border-radius: 5px;
+}
+.disc-tools .disc-recipient[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--surface-2);
+}
+.disc-offline {
+  margin-inline-start: 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.disc-recipient > span:last-of-type {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.disc-tools .disc-recipient > svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--muted);
+}
+.disc-tools .disc-recipient:hover,
+.disc-cancel:hover {
+  background: var(--hover-color);
+}
+.disc-mentions {
+  padding: 5px;
+  width: min(332px, var(--radix-popover-content-available-width));
+  max-height: min(300px, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+}
+.disc-mentions button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  width: 100%;
+  text-align: start;
+}
+.disc-mentions button[aria-selected="true"] {
+  background: var(--hover-color);
+}
+.disc-mentions button > span:last-child {
+  min-width: 0;
+}
+.disc-mentions b,
+.disc-mentions small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.disc-mentions b {
+  font-weight: 500;
+}
+.disc-mentions small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.disc-mentions button > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+.disc-name {
+  color: var(--accent);
+  font-weight: 500;
+  background: var(--selection-soft);
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+:is(.disc-mentions, .disc-author, .disc-recipient) .agent-avatar {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  color: var(--fg);
+}
+.disc-author .agent-avatar {
+  font-size: 17px;
+}
+.disc-tools .disc-recipient .agent-avatar {
+  font-size: 12px;
+  width: 14px;
+  height: 14px;
+}
+:is(.disc-mentions, .disc-author, .disc-recipient)
+  .agent-avatar
+  > svg:first-child {
+  width: 100%;
+  height: 100%;
+}
+
+.disc-thread {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.disc-thread[data-place="panel"] {
+  padding: 12px;
+  cursor: pointer;
+  transition: background-color var(--dur-2);
+}
+.discussion-scroll {
+  border-top: 1px solid var(--border);
+}
+.disc-thread[data-place="panel"]:hover {
+  background: var(--hover-color);
+}
+.disc-thread[data-place="panel"] .disc-body {
+  cursor: text;
+}
+.disc-thread[data-place="panel"][data-active] {
+  background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+}
+.disc-entry {
+  min-width: 0;
+  position: relative;
+}
+.disc-entry + .disc-entry,
+.disc-entry + .disc-earlier,
+.disc-earlier + .disc-entry {
+  margin-top: 14px;
+}
+.disc-author {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  gap: 8px;
+  position: relative;
+}
+.disc-author strong {
+  font-weight: 550;
+  max-width: 55%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.disc-author time {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.disc-time-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border-radius: 3px;
+}
+.disc-time-link:is(:hover, :focus-visible) time {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* The menu is portalled outside the discussion. Match the trailing edge of
+   the action strip and keep this compact spacing local to comments. */
+.disc-comment-menu[role="menu"] {
+  width: min(180px, var(--radix-dropdown-menu-content-available-width, 100vw));
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--border), 0 3px 9px rgb(15 15 15 / 3%), 0 18px 34px -6px rgb(15 15 15 / 8%);
+}
+.disc-comment-menu[role="menu"] [role="menuitem"] {
+  min-height: 29px;
+  padding: 0 9px;
+  gap: 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--fg);
+}
+.disc-comment-menu[role="menu"] [role="menuitem"] > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.disc-comment-menu[role="menu"] [role="menuitem"] > svg.lucide {
+  stroke-width: 1.75;
+}
+.disc-comment-menu [role="separator"] {
+  margin: 3.5px 8px;
+  height: 1px;
+  background: var(--border);
+}
+.disc-comment-menu[role="menu"] [role="menuitem"][data-highlighted] {
+  background-color: var(--hover-color);
+}
+/* Radix moves focus on pointer hover. WebKit can retain :focus-visible
+   after an Escape or shortcut, which would outline the hovered row too. */
+.disc-comment-menu[role="menu"] [role="menuitem"]:focus-visible {
+  outline-offset: -2px;
+}
+@media (forced-colors: none) {
+  .disc-comment-menu[role="menu"] [role="menuitem"][data-highlighted]:hover {
+    outline: none;
+  }
+}
+.disc-comment-menu[role="menu"] [data-command="delete"][data-highlighted] {
+  color: var(--danger);
+}
+.disc-comment-menu[role="menu"][data-state="closed"] {
+  pointer-events: none;
+}
+.disc-author > .disc-work-log {
+  margin: 0 0 0 auto;
+}
+.disc-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  position: absolute;
+  top: -3px;
+  inset-inline-end: 0;
+  opacity: 0;
+  transition: opacity var(--dur-1);
+}
+.disc-actions .shell-icon,
+.disc-actions [role="group"] button {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+  color: var(--muted);
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.disc-actions .shell-icon:hover,
+.disc-actions [role="group"] button:hover {
+  color: var(--fg);
+  background: var(--hover-color);
+}
+.disc-actions button svg {
+  width: 16px;
+  height: 16px;
+}
+.disc-entry:is(:hover, :focus-within) .disc-actions,
+.disc-actions:has([data-state="open"]) {
+  opacity: 1;
+}
+.disc-actions {
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 2px;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 2px 5px rgb(15 15 15 / 0.06);
+}
+.disc-thread[data-place="panel"][data-active] .disc-actions {
+  background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+}
+.disc-done {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.disc-done svg {
+  width: 13px;
+  height: 13px;
+}
+.disc-body,
+.disc-assistant {
+  margin: 2px 0 0 32px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.disc-assistant .ai-timeline {
+  font-size: 12px;
+  margin-block: 3px;
+}
+.disc-assistant .ai-timeline-heading {
+  gap: 3px;
+}
+.disc-assistant .ai-timeline li {
+  padding-block: 2px;
+}
+.disc-assistant .agent-changes {
+  font-size: 13px;
+  margin-block: 7px;
+}
+.disc-assistant .agent-change-line {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.disc-assistant .agent-change-line .agent-item {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.disc-assistant .agent-change-line .agent-change-verb {
+  flex-shrink: 0;
+}
+.disc-assistant .agent-undo {
+  flex-shrink: 0;
+}
+.disc-assistant p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.disc-agent-status {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.disc-agent-status[data-failed="true"] > span {
+  color: var(--danger);
+}
+.disc-work-log,
+.disc-reply-link,
+.disc-earlier,
+.disc-filter,
+.disc-remove button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.disc-work-log {
+  font-size: 12px;
+  margin: 4px 0 0 -5px;
+  flex: none;
+}
+.disc-work-log svg,
+.disc-earlier svg,
+.disc-filter svg {
+  width: 14px;
+  height: 14px;
+}
+.disc-work-log:hover,
+.disc-reply-link:hover,
+.disc-earlier:hover,
+.disc-filter:hover,
+.disc-remove button:hover {
+  background: var(--hover-color);
+  color: var(--fg);
+}
+.disc-remove {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0 32px;
+  font-size: 13px;
+  flex-wrap: wrap;
+  padding: 5px;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.disc-remove span {
+  margin-inline-end: auto;
+}
+.disc-remove button:last-child {
+  color: var(--danger);
+}
+.disc-live {
+  animation: disc-reply-in var(--dur-2) var(--ease-panel);
+}
+.disc-reactions {
+  margin: 6px 0 0 32px;
+}
+.disc-reply {
+  margin: 4px 0 0;
+}
+.disc-reply .disc-compose {
+  padding: 8px 0 0;
+}
+.disc-reply-link {
+  padding-inline: 5px;
+  margin-inline-start: 24px;
+}
+.disc-earlier {
+  gap: 7px;
+  margin-inline-start: -5px;
+}
+.disc-thread > .disc-earlier {
+  margin-inline-start: 24px;
+}
+.disc-quote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-inline-start: 2px solid var(--border-control);
+  font-size: 12.5px;
+  line-height: 18px;
+  padding-inline-start: 7px;
+  max-width: 100%;
+  margin: 0 0 12px 1px;
+  text-align: start;
+  color: var(--muted);
+}
+.disc-quote span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.disc-quote small {
+  flex: none;
+  font-size: 12px;
+}
+.disc-quote:hover {
+  color: var(--fg);
+  border-color: currentColor;
+}
+.disc-card {
+  position: relative;
+}
+.disc-card-nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  padding: 4px 6px 0 11px;
+  gap: 1px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.disc-card-nav button:nth-last-child(2) {
+  margin-inline-start: auto;
+}
+.disc-card-nav button svg {
+  width: 15px;
+  height: 15px;
+}
+.disc-card .disc-thread {
+  padding: 14px 16px 12px;
+}
+.floating-comment:not([data-property]) .disc-card .disc-thread {
+  padding-inline: 14px;
+}
+.floating-comment:not([data-property]) .disc-card .disc-reply {
+  margin-inline: -14px;
+}
+.floating-comment:not([data-property]) .disc-card .disc-reply .disc-compose:not([data-edit="true"]) {
+  padding-inline: 14px;
+}
+.floating-comment:not([data-property]) .disc-card[data-stack] {
+  padding-top: 12px;
+}
+.floating-comment:not([data-property]) .disc-card[data-stack] .disc-thread:first-child,
+.disc-card[data-stack] .disc-thread + .disc-thread {
+  border-top: 1px solid var(--border);
+}
+.disc-open .disc-card .disc-thread {
+  padding: 13px;
+}
+.margin-slot .disc-actions {
+  top: -2px;
+  padding: 2px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--border), 0 4px 12px rgb(15 15 15 / 6%);
+}
+.margin-slot .disc-actions button:not([data-testid^="reaction-chip"]) {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.margin-slot .disc-entry:not(:hover, :focus-within) .disc-actions:not(:has([data-state="open"])) {
+  pointer-events: none;
+}
+.margin-slot .disc-compose[data-edit="true"] {
+  cursor: auto;
+}
+.disc-open .disc-passage {
+  display: none;
+}
+.disc-open .disc-entry + .disc-entry,
+.floating-comment .disc-entry + .disc-entry {
+  margin-top: 16px;
+}
+.disc-card-nav + .disc-thread {
+  padding-top: 6px;
+}
+.disc-passage {
+  color: var(--muted);
+  font-size: 14px;
+  border-inline-start: 3px solid #f5d560;
+  margin: 6px 0 6px 32px;
+  padding: 0 0 0 8px;
+  text-align: start;
+  width: calc(100% - 32px);
+  line-height: 18px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.disc-thread[data-place="card"] .disc-actions {
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 2px 5px rgb(15 15 15 / 0.06);
+}
+.disc-open .disc-entry,
+.floating-comment .disc-entry {
+  font: 14px/1.5 var(--font-sans);
+}
+/* Keep the reply target visible even as the answer grows. Each sticky
+   field stays inside its own thread in a multi-discussion cell. */
+.disc-card .disc-reply {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-inline: -14px;
+  padding-inline: 14px;
+  padding-bottom: 10px;
+  margin-bottom: -10px;
+  background: var(--bg);
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.disc-card .disc-reply .disc-compose {
+  animation: none;
+}
+.disc-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+}
+.disc-controls .shell-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.disc-controls .shell-icon[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--selection-soft);
+}
+.disc-filter[data-filtered] {
+  color: var(--accent);
+  background: var(--selection-soft);
+}
+.disc-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 10px 10px 16px;
+}
+.disc-search {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  outline: 0;
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  padding: 6px 9px;
+}
+.disc-empty {
+  padding: 50px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.disc-empty > svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 4px;
+  stroke-width: 1.5;
+}
+.disc-empty strong {
+  color: var(--fg);
+  font-weight: 500;
+}
+.disc-empty span {
+  max-width: 240px;
+  font-size: 13px;
+}
+@keyframes disc-reply-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .disc-live {
+    animation: none;
+  }
+  .disc-tools .disc-send,
+  .disc-actions,
+  .latent-editor .ProseMirror .latent-comment-highlight {
+    transition: none;
+  }
+}
+
+/* The discussion dock and the agent work log share the right edge. */
+.workspace-stage[data-discussion-dock] .workspace-assistant,
+.workspace-stage[data-discussion-dock]
+  .fixed.end-5:is(.bottom-20, .bottom-35, .bottom-50) {
+  inset-inline-end: calc(1.25rem + var(--discussion-width, 0px));
+}
+.workspace-stage[data-chat-open]
+  > .discussion-pane {
+  display: none;
+}
+.disc-actions .shell-icon:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.db-grid td[data-disc-row]:not(.sticky),
+.db-row-grid [data-disc-row] {
+  position: relative;
+}
+.db-cell-disc {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 5px;
+  top: 6px;
+  height: 21px;
+  width: 23px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--muted);
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 1px 4px rgb(15 15 15 / 0.07);
+  transition:
+    opacity var(--dur-1),
+    background-color var(--dur-1);
+}
+/* Keep the labelled, keyboard-reachable button in every cell. The inactive
+   plus icon is a shared mask instead of five SVG nodes per mounted cell. */
+.db-cell-disc:not([data-discussed])::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 20.7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8L3 20.7ZM12 6.8v6.4M8.8 10h6.4' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.db-cell-disc svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.65;
+}
+[data-disc-row]:hover:not(:has(:is(input, textarea):focus)) > .db-cell-disc,
+.db-cell-disc:focus-visible,
+.db-cell-disc[data-discussed="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.db-cell-disc[data-discussed="true"] {
+  color: var(--accent);
+  box-shadow: none;
+}
+[data-disc-row] > .db-cell-disc:hover {
+  color: var(--fg);
+  background: var(--surface-2);
+}
+.db-grid td[data-disc-row]:has(> .db-cell-disc):hover .db-open-row,
+.db-grid td[data-disc-row]:has(> .db-cell-disc[data-discussed]) .db-open-row {
+  inset-inline-end: 23px;
+}
+.db-row-grid .db-cell-disc {
+  top: 50%;
+  translate: 0 -50%;
+}
+.disc-property .disc-card-nav {
+  padding: 8px 9px 5px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.disc-property .disc-card-nav > span:first-child {
+  margin-inline-end: auto;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.disc-property .disc-thread {
+  padding-top: 11px;
+}
+.disc-property .disc-thread + .disc-thread {
+  border-top: 1px solid var(--border);
+}
+.disc-property > p,
+.disc-loading {
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.disc-loading svg {
+  width: 16px;
+  height: 16px;
+}
+.disc-property > .disc-earlier {
+  margin: 0 8px 8px;
+}
+
+/* Inline input and trailing actions share the compact row until a recipient
+   or an edit adds an extra control. */
+:is(.disc-open, .floating-comment, .disc-page)
+  .disc-compose:not([data-edit="true"]) {
+  padding: 8px 8px 10px 12px;
+  gap: 6px;
+  align-items: flex-start;
+}
+:is(.disc-open, .floating-comment, .disc-page, .disc-answers)
+  .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files])
+  .disc-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+:is(.disc-open, .floating-comment, .disc-page, .disc-answers)
+  .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files])
+  textarea {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  line-height: 22px;
+}
+:is(.disc-open, .floating-comment, .disc-page, .disc-answers)
+  .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files])
+  .disc-tools {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+  align-self: flex-end;
+}
+:is(.disc-open, .floating-comment, .disc-page)
+  .disc-compose:not([data-edit="true"])
+  > :first-child {
+  margin-top: 2px;
+}
+:is(.disc-open, .floating-comment, .disc-page, .disc-answers) .disc-tools > span {
+  order: -1;
+}
+:is(.disc-open, .floating-comment, .disc-page, .disc-answers) .disc-tools .disc-send {
+  margin-inline-start: 0;
+}
+:is(.disc-open, .floating-comment, .disc-page)
+  .disc-compose[data-targeted]
+  .disc-send {
+  margin-inline-start: auto;
+}
+:is(.disc-open, .floating-comment, .disc-page) .disc-send:disabled {
+  background: var(--muted);
+  opacity: 0.3;
+}
+.disc-page
+  :is(.disc-page-new, .disc-reply)
+  .disc-compose:not([data-edit="true"]) {
+  padding: 6px 0;
+  gap: 8px;
+}
+.disc-page .disc-reply {
+  padding-inline-start: 32px;
+}
+.disc-page .disc-thread + .disc-thread {
+  margin-top: 6px;
+}
+:where(.disc-open, .floating-comment) .disc-card .disc-reply {
+  margin: 8px -16px -12px;
+  padding: 0;
+  border: 0;
+}
+.disc-open .disc-card .disc-reply {
+  margin: 8px -13px -13px;
+}
+.disc-open .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files]) .disc-field:focus-within {
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px var(--accent);
+  padding: 2px 5px;
+  margin: -2px;
+}
+:is(.disc-open, .floating-comment)
+  .disc-reply
+  .disc-compose:not([data-edit="true"]) {
+  padding: 8px 16px 14px;
+}
+.disc-open .disc-reply .disc-compose:not([data-edit="true"]) {
+  padding: 8px 13px 13px;
+}
+:is(.disc-open, .floating-comment) .disc-author {
+  gap: 8px;
+  line-height: 24px;
+}
+:is(.disc-open, .floating-comment, .discussion-pane)
+  :is(.disc-body, .disc-assistant) {
+  margin-top: 0;
+  line-height: 24px;
+}
+:is(.disc-open, .floating-comment, .disc-page, .disc-answers)
+  .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files])
+  .disc-tools
+  :is(.shell-icon, span button, .disc-send) {
+  min-width: 24px;
+  width: 24px;
+  height: 24px;
+}
+:is(.disc-open, .floating-comment, .disc-page, .disc-answers)
+  .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files])
+  textarea {
+  line-height: 24px;
+  min-height: 24px;
+  font-size: 15px;
+}
+:is(.disc-open, .floating-comment)
+  .disc-compose:not([data-edit="true"])
+  > :first-child {
+  margin-top: 0;
+}
+.disc-card[data-stack] .disc-reply {
+  position: relative;
+}
+.disc-card .disc-entry:has(+ .disc-entry)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 11.5px;
+  top: 30px;
+  bottom: -10px;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+.disc-card .disc-passage {
+  border-inline-start-width: 2px;
+  font-size: 13px;
+  line-height: 17px;
+  margin-block: 6px 9px;
+}
+.floating-comment:not([data-property]) .disc-reply textarea::placeholder {
+  color: color-mix(in srgb, var(--muted) 52%, var(--bg));
+}
+.floating-comment:not([data-property]) .disc-card .disc-reply .disc-tools {
+  transition: opacity var(--dur-1);
+}
+:is(.floating-comment:not([data-property]) .disc-card, .disc-answers) .disc-reply
+  .disc-compose:not(:focus-within, [data-targeted], [data-files], [data-edit="true"]):has(textarea:placeholder-shown)
+  .disc-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+:is(.disc-open, .floating-comment)[data-scrollable] .disc-card:not([data-stack]) .disc-reply {
+  box-shadow:
+    0 -1px 0 var(--border),
+    0 -6px 10px -6px rgb(0 0 0 / 0.04);
+}
+
+/* Row discussions belong to the page. A separate control on each property
+   continues to address that particular value. */
+.db-disc-count {
+  display: inline-flex;
+  position: relative;
+  z-index: 2;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font: 400 12px/16px var(--font-sans);
+  color: var(--muted);
+  transition:
+    background var(--dur-1),
+    color var(--dur-1);
+}
+.db-disc-count:hover {
+  color: var(--fg);
+  background: var(--hover-color);
+}
+.db-disc-count svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.7;
+}
+.db-primary-cell .db-disc-count {
+  margin-inline-end: 88px;
+}
+.db-grid .db-primary-cell[data-commented] [data-db-name]:not(:focus) {
+  field-sizing: content;
+  flex: 0 1 auto;
+}
+.db-grid
+  .db-primary-cell[data-commented]
+  [data-db-name]:focus
+  + .db-disc-count {
+  margin-inline-end: 24px;
+}
+.db-grid .db-primary-cell .db-open-row {
+  z-index: 3;
+}
+.db-row-menu-trigger.db-tool {
+  flex: none;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-1),
+    background var(--dur-1);
+}
+[data-row-card]:is(:hover, :focus-within, [data-row-menu])
+  .db-row-menu-trigger {
+  opacity: 1;
+  pointer-events: auto;
+}
+:is(.db-board-card, .db-gallery-card) .db-row-menu-trigger {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 6px;
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 2px 5px rgb(0 0 0 / 7%);
+}
+:is(.db-board-card, .db-gallery-card) .db-row-menu-trigger:hover {
+  background: var(--surface-2);
+}
+.db-row-menu-trigger.db-tool svg {
+  width: 15px;
+  height: 15px;
+}
+.db-board-card .db-board-edit.db-tool {
+  inset-inline-end: 34px;
+  z-index: 3;
+}
+.db-board-card .db-disc-count {
+  margin: 5px 0 0 -4px;
+}
+.db-gallery-card .db-disc-count {
+  margin: 0 9px 8px;
+  align-self: flex-start;
+}
+
+.disc-ref {
+  font-weight: 500;
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.disc-ref .page-glyph {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+  margin-inline-end: 3px;
+  font-size: 14px;
+  vertical-align: -2px;
+}
+.disc-body a:hover .disc-ref {
+  text-decoration-color: currentColor;
+}
+.disc-property:focus,
+.floating-comment:focus {
+  outline: none;
+}
+
+.disc-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  margin-block: 6px 2px;
+  white-space: normal;
+}
+.disc-attachment {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: 7px;
+}
+.disc-attachment-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 9px;
+  line-height: 18px;
+  color: inherit;
+  border-radius: inherit;
+  font-size: 13px;
+  text-decoration: none;
+}
+.disc-attachment-link bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.disc-attachment-link svg {
+  color: var(--muted);
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.disc-remove-file {
+  color: var(--muted);
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-inline-end: 5px;
+  border-radius: 5px;
+}
+.disc-remove-file svg {
+  width: 14px;
+  height: 14px;
+}
+.disc-remove-file:hover,
+.disc-attachment-link:hover {
+  background-color: var(--hover-color);
+  color: var(--fg);
+}
+.disc-attachment[data-picture] .disc-attachment-link {
+  cursor: zoom-in;
+  padding: 0;
+}
+.disc-attachment[data-picture] img {
+  display: block;
+  border-radius: inherit;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 280px);
+  max-height: 170px;
+}
+.disc-attachments[data-draft] .disc-attachment img {
+  width: 76px;
+  height: 60px;
+  object-fit: cover;
+}
+.disc-attachment[data-picture] .disc-remove-file {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  color: white;
+  background: rgb(0 0 0 / 0.56);
+  border-radius: 50%;
+  margin: 0;
+}
+.disc-compose[data-files] .disc-send {
+  margin-inline-start: auto;
+}
+.disc-file-pending {
+  font-size: 12px;
+  color: var(--muted);
+}
+.disc-file-excerpt {
+  display: inline;
+  margin-inline-start: 3px;
+}
+.disc-file-excerpt svg {
+  display: inline;
+  width: 13px;
+  height: 13px;
+  margin-inline-end: 3px;
+  vertical-align: -2px;
+}
+
+.disc-layout-hint {
+  padding: 10px 12px 2px;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.disc-display .inline-comment-setting:first-of-type {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.disc-display .inline-comment-setting [role="group"] {
+  flex-shrink: 0;
+}
+.disc-display .inline-comment-setting button {
+  transition:
+    background-color var(--dur-1) var(--ease-open),
+    box-shadow var(--dur-1) var(--ease-open);
+}
+.disc-display .inline-comment-setting button:hover {
+  color: var(--fg);
+}
+
+.disc-reaction-grid {
+  display: flex;
+  flex-direction: column;
+  height: min(356px, calc(100vh - 132px));
+  font-size: 14px;
+  line-height: 1.45;
+}
+.disc-reaction-grid .decoration-library { height: 100%; padding-bottom: 6px; }
+.disc-reaction-grid .decoration-filter { padding: 8px; gap: 6px; }
+.disc-reaction-grid .decoration-filter label { height: 29px; }
+.disc-reaction-grid .decoration-categories {
+  order: 1;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
+}
+.disc-reaction-grid .decoration-list { flex: 1; max-height: none; }
+.disc-reaction-grid .decoration-cells button { font-size: 23px; }
+.disc-reaction-grid[aria-busy=true] { opacity: .65; pointer-events: none; }
+.disc-reaction-loading { margin: 12px; height: 29px; border-radius: 6px; background: var(--surface-2); }
+.disc-thread[data-reaction] .disc-reactions { margin-top: 7px; }
+.disc-thread[data-reaction] .disc-reactions button { min-height: 26px; }
+
+/* The review pane shares its filters with the active document. */
+.disc-controls .disc-other {
+  order: -1;
+  opacity: 0;
+}
+.disc-controls:not(:hover, :focus-within) .disc-other:not([data-state="open"]) {
+  pointer-events: none;
+}
+.disc-controls:is(:hover, :focus-within) .disc-other,
+.disc-controls .disc-other[data-state="open"] { opacity: 1; }
+.disc-controls button[data-state="open"],
+.disc-bell[data-state="open"] { background: var(--hover-color); }
+.disc-filter-menu[role="menu"] { width: min(272px, 90vw); }
+.disc-notification-menu[role="menu"] { width: min(290px, 90vw); }
+.disc-filter-menu[role="menu"] [data-kind] { min-height: 29px; gap: 7px; font-weight: 400; color: var(--fg); }
+.disc-filter-menu :is([data-kind="read"], [data-kind="unread"]) { margin-inline-start: 8px; }
+.disc-filter-menu [data-kind] > span:first-child {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.disc-filter-menu [data-kind]:not([aria-checked="false"]) > span:first-child {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent, white);
+}
+.disc-filter-menu [data-kind] > span:first-child svg {
+  color: inherit;
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.disc-filter-menu [aria-checked="mixed"] > span:first-child svg { display: none; }
+.disc-filter-menu [aria-checked="mixed"] > span:first-child::after {
+  content: "";
+  width: 9px;
+  height: 2px;
+  background: currentColor;
+}
+.disc-filter-menu .agent-avatar { width: 20px; height: 20px; }
+.disc-fold {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 9px;
+  margin-inline-start: 32px;
+  gap: 8px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.disc-fold:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--fg); }
+.disc-fold span {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.disc-fold svg { width: 13px; height: 13px; color: var(--muted); }
+.disc-answers:not(:empty) { padding-top: 12px; padding-inline-start: 32px; }
+.disc-answers .disc-reply .disc-compose:not([data-edit="true"]) {
+  gap: 8px;
+  padding: 6px 0 0;
+}
+.disc-answers .disc-reply textarea::placeholder {
+  color: color-mix(in srgb, var(--muted) 52%, var(--bg));
+}
+.disc-thread[data-place="panel"]:has(> .disc-fold)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 23.5px;
+  top: 42px;
+  bottom: 24px;
+  width: 13px;
+  border: solid var(--border);
+  border-width: 0;
+  border-inline-start-width: 1px;
+  border-block-end-width: 1px;
+  border-end-start-radius: 12px;
+  pointer-events: none;
+}
+.disc-review { padding: 12px; }
+.disc-review-actions { display: flex; margin-inline-start: auto; }
+.disc-review-actions .shell-icon { height: 26px; width: 26px; }
+.disc-review-actions svg { height: 16px; width: 16px; }
+.disc-review > button {
+  display: block;
+  margin-inline-start: 32px;
+  margin-top: 6px;
+  text-align: start;
+  line-height: 1.6;
+}
+.disc-review-diff {
+  color: color-mix(in srgb, var(--accent) 70%, var(--bg));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.disc-review-diff :is(ins, del) { color: var(--accent); }
+.disc-review-diff ins { text-decoration: none; }
+.disc-entry[data-review-id] .disc-author::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 15px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  background: var(--selection-soft);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.disc-entry[data-review-id] .disc-author::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 17px;
+  bottom: 4px;
+  width: 9px;
+  height: 1px;
+  background: var(--accent);
+  transform: rotate(-45deg);
+}
+.disc-date {
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--muted);
+  padding-inline: 3px;
+}
+.disc-mention-group {
+  padding: 6px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.disc-mention-group:not(:first-child) {
+  padding-top: 10px;
+  margin-top: 5px;
+  border-top: 1px solid var(--border);
+}
+.disc-mentions button { min-height: 29px; padding-block: 4px; }
+.disc-mentions button[data-category="date"] span { display: flex; align-items: baseline; gap: 6px; }
+.disc-mentions button[data-category="date"] small::before { content: "— "; }
+.disc-mentions button[data-category="date"] svg { color: var(--fg); width: 16px; height: 16px; }
