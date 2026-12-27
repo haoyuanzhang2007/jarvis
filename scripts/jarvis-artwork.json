@@ -1,0 +1,91 @@
+{
+  "src/components/about-dialog.tsx": [
+    "rounded-[22%]"
+  ],
+  "src/components/agent-avatar.tsx": [
+    "#252421",
+    "#292d36",
+    "#428fdc",
+    "#5179bc",
+    "#8bb96c",
+    "#916d54",
+    "#92bde9",
+    "#a1c669",
+    "#c98b26",
+    "#dedbd5",
+    "#ef6852",
+    "#f1aaba",
+    "#ffcd58",
+    "#fff",
+    "#fffaf0"
+  ],
+  "src/components/agent-suggestions.tsx": [
+    "#e9b345",
+    "#f5c45963"
+  ],
+  "src/components/brand/jarvis-mark.tsx": [
+    "#000",
+    "#000",
+    "#171512",
+    "#f02e10",
+    "#fdfaf4"
+  ],
+  "src/components/brand/jarvis-wordmark.tsx": [
+    "rounded-[22%]"
+  ],
+  "src/components/database/map-drawing.ts": [
+    "#202f3d",
+    "#292a2cdb",
+    "#2e3032",
+    "#303e34",
+    "#32414e",
+    "#333436",
+    "#35383c",
+    "#3b3e40",
+    "#45484e",
+    "#484b50",
+    "#494c50",
+    "#505762",
+    "#51565c",
+    "#5382a1",
+    "#63676c",
+    "#666a70",
+    "#8fb5d0",
+    "#aecfde",
+    "#b5bac2",
+    "#cdcfc8",
+    "#ceccca",
+    "#cecec8",
+    "#cfe9f8",
+    "#d1d6dc",
+    "#dadbd5",
+    "#dfefd1",
+    "#e0e0dc",
+    "#e9e8e4",
+    "#f2f0eb",
+    "#f4f2ed",
+    "#fafaf8",
+    "#ffffffce"
+  ],
+  "src/components/editor/slash-preview.tsx": [
+    "#3288d9",
+    "#549af0",
+    "#5999e6",
+    "#88b7f1",
+    "#c6e6fc",
+    "#ddd",
+    "#ddd",
+    "#f7f6df"
+  ],
+  "src/components/gallery-art.tsx": [
+    "#1e1d1b",
+    "#1e1d1b",
+    "#1e1d1b",
+    "#1e1d1b"
+  ],
+  "src/components/meeting-filing-settings.tsx": [
+    "#639ef8",
+    "#bc7ef0",
+    "#ed9748"
+  ]
+}

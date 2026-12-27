@@ -41,9 +41,6 @@ const BASE = argValue("--base", "http://127.0.0.1:3210");
  */
 const BROWSER = argValue("--browser", process.env.CSP_BROWSER ?? "msedge");
 const PRINT_ONLY = argv.includes("--fix-print");
-const DEMO_EMAIL = "demo@latent.local";
-const DEMO_PASSWORD = "password123";
-
 const failures = [];
 const record = (ok, label, detail = "") => {
   console.log(`  ${ok ? "ok  " : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`);
@@ -85,7 +82,7 @@ async function main() {
 
   let target;
   try {
-    target = await probe(page, "/login");
+    target = await probe(page, "/");
   } catch (error) {
     console.error(`No production server at ${BASE} (${String(error.message).split("\n")[0]}).`);
     await browser.close();
@@ -99,7 +96,7 @@ async function main() {
   console.log(`  pinned hashes: ${hashes.size}\n`);
 
   const scripts = inlineScripts(target.html);
-  console.log(`  inline scripts on /login: ${scripts.length}`);
+  console.log(`  inline scripts on /: ${scripts.length}`);
   const uncovered = [];
   for (const script of scripts) {
     const nonced = script.nonce && responseNonce && script.nonce === responseNonce;
@@ -120,16 +117,19 @@ async function main() {
     console.log("\n  (--fix-print) paste the hashes above into THEME_SCRIPT_SHA256 / buildCsp sources");
   }
 
-  // Sign in and re-check a real document: the authenticated pages are the ones
-  // users actually load.
-  await page.locator('input[name="email"]').fill(DEMO_EMAIL);
-  await page.locator('input[name="password"]').fill(DEMO_PASSWORD);
-  await page.locator('form button[type="submit"]').first().click();
-  await page.waitForURL(/\/w\//, { timeout: 40000 });
-  await page.waitForTimeout(1500);
-
-  const authed = await probe(page, "/w/demo-workspace");
+  // A fresh local workspace has a real Getting started document. Probe
+  // that page independently so a redirect or an empty shell cannot pass.
+  record(Boolean(responseNonce && scripts.length), "home has a nonce and inline scripts");
+  await page.locator("#sidebar-help").waitFor({ state: "attached" });
+  const documentPath = await page.locator('.sidebar-view a[href^="/w/"]').evaluateAll(
+    (links) => links.find((link) => /Getting started|开始使用 Jarvis/i.test(link.textContent))?.pathname,
+  );
+  if (!documentPath) throw new Error("No first-run document in the local workspace");
+  const authed = await probe(page, documentPath);
+  await page.locator(".ProseMirror").first().waitFor({ state: "attached" });
   const authedNonce = authed.csp.match(/'nonce-([^']+)'/)?.[1] ?? null;
+  record(Boolean(authedNonce && authedNonce !== responseNonce && inlineScripts(authed.html).length),
+    "document has a fresh nonce and inline scripts");
   const authedHashes = allowedHashes(authed.csp);
   const authedUncovered = inlineScripts(authed.html).filter((script) => {
     const nonced = script.nonce && authedNonce && script.nonce === authedNonce;

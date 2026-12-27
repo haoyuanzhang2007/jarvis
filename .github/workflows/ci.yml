@@ -220,8 +220,8 @@ jobs:
   # ran in no workflow at all, so a CSP regression was only ever noticed by
   # hand.
   #
-  # This job gives the check what it needs: a database (it signs in with the
-  # seeded demo user), a production build, a running server and a browser.
+  # This job gives the check what it needs: a database (it creates a fresh
+  # local workspace), a production build, a running server and a browser.
   #
   # It is a separate job on purpose — the `check` job above stays the fast
   # required status check, and a build plus a browser do not belong in it.
@@ -246,6 +246,8 @@ jobs:
           --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://latent:latent@127.0.0.1:5432/latent?schema=public
+      LATENT_LOCAL: "1"
+      NODE_OPTIONS: --max-old-space-size=5120
       AUTH_SECRET: ci-only-secret-not-used-in-production-000000
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -259,11 +261,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The schema and the demo user the check signs in with: `db:seed` creates
-      # `demo@latent.local` / `password123` and the `demo-workspace` the check
-      # loads after the login.
-      - run: npx prisma db push --skip-generate
-      - run: npm run db:seed
+      # Build the exact schema used on first launch. No seeded users or credentials.
+      - run: npx prisma migrate deploy
       # The browser the check drives: the bundled Playwright Chromium, not the
       # Edge the local run uses — a CI runner has no Edge.
       - run: npx playwright install --with-deps chromium
@@ -272,7 +271,7 @@ jobs:
       - run: npm run build
       - name: Start the production server
         run: |
-          nohup npm run start -- --port 3210 > /tmp/latent-csp-server.log 2>&1 &
+          nohup npm run start -- --hostname 127.0.0.1 --port 3210 > /tmp/latent-csp-server.log 2>&1 &
       - name: Wait for the server
         run: |
           for attempt in $(seq 1 60); do

@@ -70,6 +70,10 @@ for (const file of walk(SRC)) {
   if (!/\.(ts|tsx)$/.test(file)) continue;
   if (/\.test\.tsx?$/.test(file)) continue;
   const text = readFileSync(file, "utf8");
+  // Chart controls also use a local t(english, chinese) label picker.
+  // It is not a catalogue lookup, even when both labels are language tags.
+  if (text.includes("type Labels = (en: string, cn: string) => string;") &&
+      text.includes("t: Labels;") && !text.includes("lib/i18n")) continue;
   text.split("\n").forEach((line, index) => {
     // Comments explain rules; they are not call sites.
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;

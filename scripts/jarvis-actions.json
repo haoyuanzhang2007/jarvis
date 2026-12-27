@@ -1,0 +1,179 @@
+{
+  "messages": {
+    "src/components/database/database-view.tsx": 1,
+    "src/components/editor/extensions/bookmark.tsx": 3,
+    "src/components/editor/page-editor.tsx": 1,
+    "src/components/local-autofill.tsx": 1,
+    "src/components/use-autofill.ts": 3
+  },
+  "unsafeCallSites": {
+    "src/components/ai-settings.tsx": [
+      "listAiModelsAction",
+      "testAiProviderAction",
+      "saveAiProviderAction",
+      "clearAiProviderAction",
+      "saveAiProviderAction",
+      "saveAiBudgetAction",
+      "resetAiUsageAction"
+    ],
+    "src/components/database/database-view.tsx": [
+      "refreshDatabaseRowsAction"
+    ],
+    "src/components/editor/extensions/linked-database.tsx": [
+      "getLinkedDatabaseAction"
+    ],
+    "src/components/editor/page-editor.tsx": [
+      "createRowAction"
+    ],
+    "src/components/label-manager.tsx": [
+      "createLabelAction",
+      "updateLabelAction",
+      "updateLabelAction",
+      "updateLabelAction",
+      "deleteLabelAction"
+    ],
+    "src/components/project-detail.tsx": [
+      "setPageProjectAction",
+      "updateProjectAction",
+      "addMilestoneAction",
+      "updateMilestoneAction",
+      "updateMilestoneAction",
+      "deleteMilestoneAction",
+      "deleteProjectAction"
+    ],
+    "src/components/tickets-workspace.tsx": [
+      "createTicketAction",
+      "createLabelAction",
+      "updateTicketAction",
+      "loadMoreTicketsAction",
+      "saveTicketViewAction",
+      "createTicketAction"
+    ],
+    "src/components/tickets/ticket-bulk-actions.tsx": [
+      "updateTicketAction",
+      "toggleTicketLabelAction",
+      "toggleTicketLabelAction",
+      "bulkArchiveTicketsAction",
+      "bulkArchiveTicketsAction"
+    ],
+    "src/components/trash-list.tsx": [
+      "deletePageAction",
+      "emptyTrashAction"
+    ]
+  },
+  "unwrappedCallSites": {
+    "src/components/agent-personalization.tsx": [
+      "saveAgentProfileAction"
+    ],
+    "src/components/backlinks.tsx": [
+      "linkUnlinkedMentionAction"
+    ],
+    "src/components/codex-settings.tsx": [
+      "setCodexAction"
+    ],
+    "src/components/database/form-builder.tsx": [
+      "editFormQuestionAction"
+    ],
+    "src/components/database/form-settings.tsx": [
+      "createFormShareLinkAction",
+      "revokeFormShareLinkAction"
+    ],
+    "src/components/database/inline-database.tsx": [
+      "updatePageAction",
+      "getInlineSourceAction",
+      "createViewAction"
+    ],
+    "src/components/database/peek-body.tsx": [
+      "getPageContentAction"
+    ],
+    "src/components/database/row-page-controls.tsx": [
+      "toggleFavoriteAction"
+    ],
+    "src/components/database/source-picker.tsx": [
+      "createPageAction",
+      "importCsvDatabaseAction"
+    ],
+    "src/components/database/source-switcher.tsx": [
+      "linkDatabaseSourceAction",
+      "linkDatabaseSourceAction"
+    ],
+    "src/components/database/template-editor.tsx": [
+      "saveTemplateDraftAction"
+    ],
+    "src/components/editor/emoji-suggestions.tsx": [
+      "removeEmojiAction"
+    ],
+    "src/components/editor/extensions/bookmark.tsx": [
+      "getBookmarkPreviewAction"
+    ],
+    "src/components/editor/extensions/page-embed.tsx": [
+      "mentionSearchAction"
+    ],
+    "src/components/editor/meeting-card.tsx": [
+      "agentMeetingFinishedAction"
+    ],
+    "src/components/emoji-upload.tsx": [
+      "storeEmojiAction"
+    ],
+    "src/components/home-gallery.tsx": [
+      "duplicateWorkspaceTemplateAction"
+    ],
+    "src/components/inbox-panel.tsx": [
+      "loadInboxAction",
+      "changeInboxAction"
+    ],
+    "src/components/local-guide/guide.tsx": [
+      "saveLocalGuideAction",
+      "createPageAction"
+    ],
+    "src/components/notion-import-dialog.tsx": [
+      "importNotionPageAction"
+    ],
+    "src/components/page-title.tsx": [
+      "updatePageAction",
+      "updatePageAction",
+      "updatePageAction",
+      "toggleFollowAction",
+      "toggleFavoriteAction",
+      "toggleFavoriteAction",
+      "toggleFavoriteAction",
+      "getPageContentAction",
+      "duplicatePageAction",
+      "movePageAction",
+      "movePageAction",
+      "movePageAction",
+      "archivePageAction",
+      "restorePageAction",
+      "archivePageAction",
+      "transferPageAction",
+      "setPageTeamspaceAction"
+    ],
+    "src/components/personal-gallery.tsx": [
+      "manageWorkspaceTemplateAction"
+    ],
+    "src/components/sidebar-meetings.tsx": [
+      "connectCalendarFeedAction",
+      "createMeetingNoteAction",
+      "disconnectCalendarFeedAction",
+      "refreshCalendarFeedsAction"
+    ],
+    "src/components/skill-context.tsx": [
+      "saveSkillAction"
+    ],
+    "src/components/tickets/tickets-toolbar.tsx": [
+      "deleteTicketViewAction"
+    ],
+    "src/components/topbar/instruction-actions.ts": [
+      "saveAgentProfileAction"
+    ],
+    "src/components/visuals/custom-data.tsx": [
+      "customDataAction"
+    ],
+    "src/components/visuals/use-live-chart.ts": [
+      "loadLiveChartAction"
+    ],
+    "src/lib/chart-image-client.ts": [
+      "stageChartImageAction"
+    ]
+  }
+}

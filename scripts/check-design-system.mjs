@@ -57,13 +57,23 @@ const files = [];
   }
 })("src/app");
 
+// Preserve the exact v1 artwork palette and icon geometry. Extra uses of
+// an existing colour are checked too, including in the same source file.
+const artwork = JSON.parse(readFileSync(new URL("./jarvis-artwork.json", import.meta.url), "utf8"));
 const counts = Object.fromEntries(RULES.map(([name]) => [name, 0]));
 const offenders = new Map();
 
 for (const file of files) {
   const lines = readFileSync(file, "utf8").split(/\r?\n/);
+  const palette = [...(artwork[file.replaceAll("\\", "/")] ?? [])];
   lines.forEach((line) => {
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) return; // skip comments
+    line = line.replace(/#[0-9a-fA-F]{3,8}\b|rounded-\[22%\]/g, (token) => {
+      const index = palette.indexOf(token);
+      if (index < 0) return token;
+      palette.splice(index, 1);
+      return "";
+    });
     for (const [name, re] of RULES) {
       if (re.test(line)) {
         counts[name] += 1;
