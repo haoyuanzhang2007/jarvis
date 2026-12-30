@@ -1,6 +1,6 @@
 [package]
 name = "jarvis-desktop"
-version = "1.5.0"
+version = "1.5.1"
 description = "Jarvis — local-first workspace, as an installable desktop app"
 authors = ["Bilel Guembri", "Wissal Ben Othmen"]
 edition = "2021"

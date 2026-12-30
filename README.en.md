@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/tag/macos-v1.5.0-J173"><img alt="Jarvis 1.5.0" src="https://img.shields.io/badge/release-v1.5.0-227655"></a>
+  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/tag/v1.5.1"><img alt="Jarvis 1.5.1" src="https://img.shields.io/badge/release-v1.5.1-227655"></a>
   <img alt="macOS 13.5 or later on Apple Silicon" src="https://img.shields.io/badge/macOS_13.5%2B-Apple_Silicon-30343b">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3866a3"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/download/macos-v1.5.0-J173/Jarvis-1.5.0-J173-macOS-arm64.zip"><strong>Download for macOS ↓</strong></a> ·
+  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/Jarvis-1.5.1-macOS-arm64.zip"><strong>Download for macOS ↓</strong></a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="README.md">简体中文</a>
@@ -52,9 +52,9 @@ Jot that down in the night shift log, then add **Rename Moon View** to the openi
 
 ## Install on Mac
 
-**Jarvis 1.5.0** runs on Apple Silicon Macs with macOS 13.5 or later. Notes and databases work offline without a Jarvis account or a separate server.
+**Jarvis 1.5.1** runs on Apple Silicon Macs with macOS 13.5 or later. Notes and databases work offline without a Jarvis account or a separate server.
 
-1. Save the [Jarvis ZIP](https://github.com/haoyuanzhang2007/jarvis/releases/download/macos-v1.5.0-J173/Jarvis-1.5.0-J173-macOS-arm64.zip) and [SHA256SUMS](https://github.com/haoyuanzhang2007/jarvis/releases/download/macos-v1.5.0-J173/SHA256SUMS) in the same folder. Run `shasum -a 256 -c SHA256SUMS` there and check for `OK`.
+1. Save the [Jarvis ZIP](https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/Jarvis-1.5.1-macOS-arm64.zip) and [SHA256SUMS](https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/SHA256SUMS) in the same folder. Run `shasum -a 256 -c SHA256SUMS` there and check for `OK`.
 2. Unzip the archive, drag **Jarvis.app** into Applications and open it.
 3. Choose your language and appearance in the [setup wizard](assets/welcome-en.png), then try the Getting Started page. The Moon Hotel is a sample project created for these screenshots.
 

@@ -1,5 +1,11 @@
 # Jarvis release notes
 
+## [1.5.1](https://github.com/haoyuanzhang2007/jarvis/releases/tag/v1.5.1) · 2026-12-30
+
+- Validate OneDrive parent links and shelf destinations inside the write transaction. Reject links across workspaces and self-references.
+- Report failed saves and database requests without automatically retrying writes.
+- Render progress equations through the assistant math component and update the locked zbus dependency to 5.19.2.
+
 ## [1.5.0 · J173](https://github.com/haoyuanzhang2007/jarvis/releases/tag/macos-v1.5.0-J173) · 2026-12-30
 
 - Drag one or more blocks with a live preview, an insertion line and persistent selection.

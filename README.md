@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/tag/macos-v1.5.0-J173"><img alt="Jarvis 1.5.0" src="https://img.shields.io/badge/release-v1.5.0-227655"></a>
+  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/tag/v1.5.1"><img alt="Jarvis 1.5.1" src="https://img.shields.io/badge/release-v1.5.1-227655"></a>
   <img alt="macOS 13.5 及以上，Apple Silicon" src="https://img.shields.io/badge/macOS_13.5%2B-Apple_Silicon-30343b">
   <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/license-MIT-3866a3"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/download/macos-v1.5.0-J173/Jarvis-1.5.0-J173-macOS-arm64.zip"><strong>下载 macOS 版 ↓</strong></a> ·
+  <a href="https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/Jarvis-1.5.1-macOS-arm64.zip"><strong>下载 macOS 版 ↓</strong></a> ·
   <a href="docs/README.md">文档</a> ·
   <a href="CHANGELOG.md">更新记录</a> ·
   <a href="README.en.md">English</a>
@@ -52,9 +52,9 @@
 
 ## 在 Mac 上安装
 
-**Jarvis 1.5.0** 适用于运行 macOS 13.5 或更高版本的 Apple Silicon Mac。写笔记、管理数据库都可以离线完成，无需注册 Jarvis 账号或安装服务器。
+**Jarvis 1.5.1** 适用于运行 macOS 13.5 或更高版本的 Apple Silicon Mac。写笔记、管理数据库都可以离线完成，无需注册 Jarvis 账号或安装服务器。
 
-1. 将 [Jarvis 安装包](https://github.com/haoyuanzhang2007/jarvis/releases/download/macos-v1.5.0-J173/Jarvis-1.5.0-J173-macOS-arm64.zip) 和 [SHA256SUMS](https://github.com/haoyuanzhang2007/jarvis/releases/download/macos-v1.5.0-J173/SHA256SUMS) 存到同一目录。在该目录运行 `shasum -a 256 -c SHA256SUMS`，确认结果为 `OK`。
+1. 将 [Jarvis 安装包](https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/Jarvis-1.5.1-macOS-arm64.zip) 和 [SHA256SUMS](https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/SHA256SUMS) 存到同一目录。在该目录运行 `shasum -a 256 -c SHA256SUMS`，确认结果为 `OK`。
 2. 解压 ZIP，将 **Jarvis.app** 拖入「应用程序」并打开。
 3. 在[首次启动向导](assets/welcome-zh.png)里选好语言和外观，打开「开始使用 Jarvis」试写。上图的月球旅馆是演示项目。
 
