@@ -920,6 +920,18 @@ export function PageTitle({
       onRedo,
     });
 
+  // Save once: a transport failure can arrive after a write was committed.
+  const persistPage = async (patch: Record<string, unknown>) => {
+    try {
+      const result = await updatePageAction(pageId, patch);
+      if (!("error" in result)) return true;
+      toast.error(result.error);
+    } catch {
+      toast.error(t(locale, "saveFailed"));
+    }
+    return false;
+  };
+
   const recordPageUndo = (
     label: string,
     undoPatch: Record<string, unknown>,
@@ -928,12 +940,10 @@ export function PageTitle({
     recordEffectUndo(
       label,
       async () => {
-        await updatePageAction(pageId, undoPatch);
-        router.refresh();
+        if (await persistPage(undoPatch)) router.refresh();
       },
       async () => {
-        await updatePageAction(pageId, redoPatch);
-        router.refresh();
+        if (await persistPage(redoPatch)) router.refresh();
       },
     );
 
@@ -944,12 +954,8 @@ export function PageTitle({
     rollback?: () => void,
   ) =>
     startTransition(async () => {
-      try {
-        const result = await updatePageAction(pageId, patch);
-        if ("error" in result) { rollback?.(); toast.error(result.error); return; }
-      } catch {
+      if (!(await persistPage(patch))) {
         rollback?.();
-        toast.error("Could not save page changes");
         return;
       }
       after?.();
@@ -964,16 +970,18 @@ export function PageTitle({
       setTitle(name === t(locale, "untitled") ? "" : name);
     }
     const rename = async (previous: string, next: string) => {
-      try {
-        const result = localInfo
-          ? await saveDesktopTitle(workspaceId, pageId, next, previous, locale)
-          : await updatePageAction(pageId, { title: next, ifTitleMatches: previous });
-        if ("error" in result) {
-          toast.error(result.error);
+      if (localInfo) {
+        try {
+          const result = await saveDesktopTitle(workspaceId, pageId, next, previous, locale);
+          if ("error" in result) {
+            toast.error(result.error);
+            return false;
+          }
+        } catch {
+          toast.error(t(locale, "saveFailed"));
           return false;
         }
-      } catch {
-        toast.error(t(locale, "saveFailed"));
+      } else if (!(await persistPage({ title: next, ifTitleMatches: previous }))) {
         return false;
       }
       savedRow({ rowId: pageId });

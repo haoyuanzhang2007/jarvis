@@ -47,18 +47,20 @@ export async function saveMissingVideo(
   const { workspaceId } = actor;
   const s = await shelf(prisma, workspaceId);
   if (!s || s.root.locked) throw new ShelfError("locked");
-  const where = {
-    id,
-    workspaceId,
-    parentId: s.root.id,
-    type: "PAGE" as const,
-    deletedAt: null,
-    isArchived: false,
-    locked: false,
-    updatedAt: new Date(version),
+  const target = {
+    where: {
+      id,
+      workspaceId,
+      parentId: s.root.id,
+      type: "PAGE" as const,
+      deletedAt: null,
+      isArchived: false,
+      locked: false,
+      updatedAt: new Date(version),
+    },
   };
   const row = await prisma.page.findFirst({
-    where,
+    ...target,
     select: { title: true, content: true },
   });
   if (!row?.content) throw new ShelfError("stale");
@@ -98,7 +100,7 @@ export async function saveMissingVideo(
           { summary: string }[]
         >`SELECT summary FROM "ShelfSearchIndex" WHERE "pageId"=${id}`;
         const saved = await tx.page.updateMany({
-          where,
+          ...target,
           data: {
             content: parsed.doc as Prisma.InputJsonValue,
             searchText: pageSearchText(row.title, parsed.doc),

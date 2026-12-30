@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { fileKeyFromUrl } from "@/lib/asset-key";
 import { videoLabels } from "@/lib/x-post/parse";
+import { assertScopedParent } from "@/lib/page-parent";
 import { pageSearchText } from "@/lib/search";
 import {
   batchSize,
@@ -33,18 +34,20 @@ const fields = {
 type Key = keyof typeof fields;
 const keys = Object.keys(fields) as Key[];
 const tree = {
-  id: true,
-  title: true,
-  parentId: true,
-  position: true,
-  type: true,
-  teamspaceId: true,
-  icon: true,
-  isFavorite: true,
+  select: {
+    id: true,
+    title: true,
+    parentId: true,
+    position: true,
+    type: true,
+    teamspaceId: true,
+    icon: true,
+    isFavorite: true,
+  },
 } as const;
 const active = { deletedAt: null, isArchived: false };
 const schema = {
-  ...tree,
+  ...tree.select,
   locked: true,
   properties: { select: { id: true, config: true, type: true } },
   views: { select: { id: true, name: true } },
@@ -140,7 +143,13 @@ export async function saveCapture(
         const { root, columns: c } =
           existing || (await initialize(tx, actor, zh));
         if (root.locked) throw new ShelfError("locked");
-        const parentId = root.id;
+        const parent = await assertScopedParent(
+          { workspaceId, parentId: root.id },
+          tx,
+        );
+        if ("error" in parent || !parent.parentId)
+          throw new ShelfError("schema");
+        const parentId = parent.parentId;
         const scope = { workspaceId, parentId, ...active };
         if (url) {
           const duplicate = await tx.page.findFirst({
@@ -153,7 +162,7 @@ export async function saveCapture(
                 },
               },
             },
-            select: tree,
+            ...tree,
           });
           if (duplicate) return { entry: duplicate, duplicate: true };
         }
@@ -170,7 +179,7 @@ export async function saveCapture(
             title,
             position: (last._max.position || 0) + 1000,
           },
-          select: tree,
+          ...tree,
         });
         for (const file of draft.files) {
           signal.throwIfAborted();

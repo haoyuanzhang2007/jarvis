@@ -12,7 +12,8 @@ import { Popover,PopoverTrigger,PopoverContent,PopoverAnchor } from "../ui/popov
 import { SourcePicker } from "./source-picker";
 import { DatabaseSurface,preloadDatabase } from "./database-surface";
 import { ViewIcon,viewName,VIEW_TYPES, type ViewTypeName } from "./view-kinds";
-import { getInlineSourceAction } from "@/server/actions/linked-database";
+import { guarded, safeAction } from "@/lib/actions-client";
+import { getInlineSourceAction as loadSource } from "@/server/actions/linked-database";
 import { updatePageAction } from "@/server/actions/pages";
 import { createViewAction } from "@/server/actions/database";
 import { chartKind, chartKinds } from "@/lib/chart-options";
@@ -25,6 +26,7 @@ type Props={
   initialChart?:string; sourceViewId?:string;
   bind:(id:string,name:string,viewId?:string)=>void;
 };
+const getInlineSourceAction = guarded(loadSource);
 type Loaded=Awaited<ReturnType<typeof getInlineSourceAction>>;
 
 function SourcePreview({layout,zh}: {layout:ViewTypeName;zh:boolean}){
@@ -100,7 +102,11 @@ export function InlineDatabase({databaseId,parentId,initialView,initialChart,sou
     const next=input.value.trim() || title;
     if(next===name || !editable || !databaseId || !data?.editable)return;
     try{
-      const result=await updatePageAction(databaseId,{title:next,ifTitleMatches:name});
+      const outcome = await safeAction(
+        () => updatePageAction(databaseId, { title: next, ifTitleMatches: name }),
+        { retries: 0, locale },
+      );
+      const result = outcome.ok ? outcome.value : outcome;
       if("error" in result){input.value=name===title?"":name;toast.error(result.error);return;}
       if(input.isConnected)bind(databaseId,next);
       retry(n=>n+1);
@@ -137,7 +143,12 @@ export function InlineDatabase({databaseId,parentId,initialView,initialChart,sou
               });
               viewId=match?.id;
               if(!viewId && source.data.editable && !source.data.schemaLocked) {
-                const created=await createViewAction(item.id,layout,viewName(layout,locale),undefined,chart);
+                const outcome = await safeAction(
+                  () => createViewAction(item.id, layout, viewName(layout, locale), undefined, chart),
+                  { retries: 0, locale },
+                );
+                if (!outcome.ok) return { error: outcome.error };
+                const created = outcome.value;
                 if("error" in created)return created;
                 viewId=created.id;
               }

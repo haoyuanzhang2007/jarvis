@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { assertScopedParent } from "@/lib/page-parent";
 import { pageSearchText } from "@/lib/search";
 import { parsePageContent } from "@/lib/validation";
 import { normalized, tables, recordKey, type Kind } from "@/lib/drive/records";
@@ -287,11 +288,22 @@ export async function applyRows(
         before.get(k)?.parentId ||
         before.get(k)?.subOfId ||
         restored.has(id)
-      )
+      ) {
+        const parent = await assertScopedParent(
+          { workspaceId, pageId: id, parentId },
+          db,
+        );
+        ensure("ok" in parent, "relation");
+        const subOf = await assertScopedParent(
+          { workspaceId, pageId: id, parentId: subOfId },
+          db,
+        );
+        ensure("ok" in subOf, "relation");
         await db.page.update({
           where: { id, workspaceId },
-          data: { parentId, subOfId },
+          data: { parentId: parent.parentId, subOfId: subOf.parentId },
         });
+      }
     }
     for (const kind of [
       "property",

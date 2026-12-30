@@ -19,7 +19,7 @@ import { folderStore, windowsMounts } from "./folder";
 import paths from "node:path";
 import { Archive } from "./archive";
 import { chunkSize, Vault, recovery } from "./vault";
-import { capture } from "./workspace";
+import { applyRows, capture, fingerprint } from "./workspace";
 
 type Db = Awaited<ReturnType<typeof embeddedDatabase>>;
 let root: string, a: SyncOptions, b: SyncOptions;
@@ -145,6 +145,39 @@ afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 }, 45000);
 describe("two separate owner databases over an encrypted OneDrive folder", () => {
+  it("rolls back incoming links to another workspace and to the page itself", async () => {
+    const { client, scope } = a;
+    const other = await client.workspace.create({
+      data: { name: "Other", slug: "other", ownerId: scope.userId },
+    });
+    const foreign = await client.page.create({
+      data: {
+        workspaceId: other.id,
+        createdById: scope.userId,
+        title: "Foreign",
+      },
+    });
+    const before = await capture(client, scope);
+    const stamp = await fingerprint(client, scope);
+    const key = "page:" + pageId;
+    for (const link of [
+      { parentId: foreign.id },
+      { subOfId: foreign.id },
+      { parentId: pageId },
+    ]) {
+      const after = new Map(before);
+      after.set(key, { ...before.get(key)!, ...link, title: "Forbidden" });
+      await expect(
+        applyRows(client, scope, before, after, stamp),
+      ).rejects.toThrow("relation");
+      expect(await page(a)).toMatchObject({
+        title: "Private journal",
+        parentId: null,
+        subOfId: null,
+      });
+    }
+  });
+
   it("publishes one copy of duplicate media, does not disclose names or unused workspace data", async () => {
     await synchronize({ ...a, creating: true });
     expect(a.cursor.pages).toBe(3);

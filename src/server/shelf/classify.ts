@@ -61,18 +61,20 @@ export async function classify(
   const collection = await shelf(prisma, workspaceId);
   if (!collection || collection.root.locked) throw new ShelfError("locked");
   const { root, columns } = collection;
-  const where = {
-    id,
-    parentId: root.id,
-    workspaceId,
-    type: "PAGE" as const,
-    locked: false,
-    deletedAt: null,
-    isArchived: false,
-    updatedAt: new Date(version),
+  const target = {
+    where: {
+      id,
+      parentId: root.id,
+      workspaceId,
+      type: "PAGE" as const,
+      locked: false,
+      deletedAt: null,
+      isArchived: false,
+      updatedAt: new Date(version),
+    },
   };
   const row = await prisma.page.findFirst({
-    where,
+    ...target,
     select: {
       title: true,
       searchText: true,
@@ -133,13 +135,13 @@ export async function classify(
     )
       throw new ShelfError("stale");
     const current = await tx.page.findFirst({
-      where,
+      ...target,
       select: { content: true },
     });
     if (!current) throw new ShelfError("stale");
     const title = keepTitle ? row.title : proposed.title;
     const saved = await tx.page.updateMany({
-      where,
+      ...target,
       data: { title, searchText: pageSearchText(title, current.content) },
     });
     if (!saved.count) throw new ShelfError("stale");

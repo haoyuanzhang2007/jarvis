@@ -1190,7 +1190,7 @@ function PageEditorBody({
         if(editorRef.current!==editor || editor.isDestroyed || !editor.isEditable)return;
         const range=tracker?.resolve() ?? null;
         if (!placeMedia(editor,contents,range,slot)) {
-          toast.info(locale.startsWith("zh")?"插入位置已更改，文件未插入。":"The insertion point changed. Files were not inserted.");
+          toast.message(locale.startsWith("zh")?"插入位置已更改，文件未插入。":"The insertion point changed. Files were not inserted.");
         }
       } finally {tracker?.stop();}
     },
@@ -1682,7 +1682,7 @@ function PageEditorBody({
           pendingSelection,
           (view, event) => copySelectedBlocks(view, event, workspaceId, pageId, parts),
           (view, event) => pasteClipboardText(view, event, () => {
-            toast.info(locale.startsWith("zh")
+            toast.error(locale.startsWith("zh")
               ? "未能读取文字，请重新复制后粘贴。"
               : "Couldn’t read the text. Copy it again and paste.", { id: "clipboard-text" });
           }),

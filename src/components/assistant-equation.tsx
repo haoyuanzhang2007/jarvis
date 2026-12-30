@@ -3,9 +3,19 @@
 import { memo, useMemo, useState } from "react";
 import { FileInput } from "lucide-react";
 import { toast } from "sonner";
+import { renderEquation } from "@/lib/math-tex";
 import { equationLayout } from "@/lib/equation-layout";
 import { fullDocument } from "@/lib/full-latex";
 import { LatexOutput } from "./latex-output";
+
+// Streamed text may be incomplete. Keep the original delimiters on failure
+// and never launch native document rendering for progress messages.
+export function ProgressEquation({ latex, fallback }: { latex: string; fallback: string }) {
+  const { html } = renderEquation(latex, { displayMode: false });
+  return html ? (
+    <span className="ai-step-math" dangerouslySetInnerHTML={{ __html: html }} />
+  ) : fallback;
+}
 
 function InsertEquation({
   pageId,

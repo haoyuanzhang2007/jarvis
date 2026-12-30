@@ -1,4 +1,4 @@
-import { renderEquation } from "@/lib/math-tex";
+import { ProgressEquation } from "./assistant-equation";
 import Link from "next/link";
 import { memo } from "react";
 import {
@@ -65,8 +65,7 @@ function mathText(text: string) {
     const edge = part.startsWith("$") && !part.startsWith("$$") ? 1 : 2;
     const source = part.slice(edge, -edge).trim();
     if (/^[+-]?\d+(?:[.,]\d+)?$/.test(source)) return source;
-    const { html } = renderEquation(source, { displayMode: false });
-    return html ? <span key={i} className="ai-step-math" dangerouslySetInnerHTML={{ __html: html }} /> : part;
+    return <ProgressEquation key={i} latex={source} fallback={part} />;
   });
 }
 

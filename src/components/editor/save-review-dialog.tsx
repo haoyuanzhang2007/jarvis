@@ -9,7 +9,8 @@ import { docToMarkdown } from "@/lib/blocks";
 import { readDesktopDocument } from "@/lib/desktop-document";
 import { localVersions, type RecoverableDraft } from "@/lib/draft-store";
 import { waitForPageSave } from "@/lib/page-save";
-import { getPageContentAction } from "@/server/actions/pages";
+import { guarded } from "@/lib/actions-client";
+import { getPageContentAction as loadPage } from "@/server/actions/pages";
 import { committedDocument } from "./block-composition";
 import type { DocumentParts } from "./document-parts";
 import { documentSnapshot } from "./document-snapshot";
@@ -26,6 +27,8 @@ type Props = {
   close: () => void;
   apply: (current: string, target: string) => "changed" | "storage" | "invalid" | "ok";
 };
+
+const getPageContentAction = guarded(loadPage);
 
 async function latestPage(workspaceId: string, pageId: string, desktop: boolean, signal: AbortSignal) {
   const page = desktop
