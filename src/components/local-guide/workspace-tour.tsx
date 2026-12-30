@@ -1,3 +1,4 @@
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Description, Title } from "@radix-ui/react-dialog";
 import { ChevronLeft, X } from "lucide-react";
@@ -175,6 +176,7 @@ export function WorkspaceTour({
   onExit: () => void;
   error?: string;
 }) {
+  const appleKeys = useIsMac();
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState<Stop[]>([]);
   const [anchor, setAnchor] = useState<Box>();
@@ -248,7 +250,7 @@ export function WorkspaceTour({
         </Title>
         <Description>
           {stop
-            ? stop[zh ? 3 : 4]
+            ? shortcutText(stop[zh ? 3 : 4], appleKeys)
             : zh
               ? "展开侧边栏，点击左下角的「？」可再次打开引导。"
               : "Open the sidebar and use the question mark to replay this guide."}

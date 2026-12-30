@@ -291,6 +291,25 @@ describe("PageTitleRow render", () => {
     expect(html).not.toContain('data-testid="breadcrumb-overflow"');
   });
 
+  it("uses the database placeholder for the field and breadcrumb, not a page title", () => {
+    const empty = render({ title: "", database: true, locale: "zh" });
+    expect(empty).toContain('placeholder="新建数据库"');
+    expect(empty).toMatch(/aria-current="page"[^>]*>[\s\S]*?新建数据库/);
+    expect(empty).not.toContain('placeholder="新建页面"');
+    const named = render({ title: "New database", database: true, locale: "zh" });
+    expect(named).toMatch(/<textarea[^>]*>New database<\/textarea>/);
+    expect(render({ title: "", database: true, locale: "fr" })).toContain('placeholder="Nouvelle base"');
+  });
+
+  it("localizes only the fallback in the current breadcrumb", () => {
+    const current = (title: string) => render({ title, locale: "zh" })
+      .match(/<button[^>]*aria-current="page"[^>]*>[\s\S]*?<\/button>/)?.[0];
+    expect(current("")).toContain("无标题");
+    expect(current("  ")).toContain("无标题");
+    expect(current("Untitled")).toContain("Untitled");
+    expect(current("笔记")).toContain("笔记");
+  });
+
   it("folds a long breadcrumb trail into the shared popover overflow menu", () => {
     const crumbs = ["a", "b", "c", "d", "e"].map((id) => crumb(id));
     const html = render({ crumbs, pageId: "e", breadcrumbWidth: 70 });

@@ -13,6 +13,7 @@ type Details = {
   teamspaceId?: string;
   views?: { id: string; name: string }[];
   database?: true;
+  shelf?: true;
   favorite?: true;
   edited?: number;
 };
@@ -70,6 +71,7 @@ export function packWorkspaceIndex(pages: PageTreeNode[]): WorkspaceIndex {
           views: views.map(({ id, name }) => ({ id, name })),
         }),
         ...(type === "DATABASE" && { database: true }),
+        ...(page.isShelf && { shelf: true }),
         ...(isFavorite && { favorite: true }),
         ...(page.updatedAt && parentId === null && { edited: new Date(page.updatedAt).getTime() }),
       });
@@ -92,6 +94,7 @@ export function unpackWorkspaceIndex(index: WorkspaceIndex): PageTreeNode[] {
     coverUrl: details?.coverUrl ?? null,
     teamspaceId: details?.teamspaceId ?? null,
     isFavorite: !!details?.favorite,
+    ...(details?.shelf && { isShelf: true as const }),
     ...(typeof details?.edited === "number" && {updatedAt:new Date(details.edited)}),
     type: details?.database ? "DATABASE" : "PAGE",
     views: details?.views ?? [],

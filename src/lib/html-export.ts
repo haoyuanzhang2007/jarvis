@@ -1,3 +1,4 @@
+import { chatAttribution } from "./chat-import/share-link";
 import { calloutIconHtml } from "./callout-decoration";
 import { formatCaption } from "./code-block";
 import { customEmojiHtml } from "./custom-emoji";
@@ -94,6 +95,7 @@ const BLOCK_TYPES = new Set([
   "columns",
   "column",
   "xPost",
+  "chatShare",
   "bookmark",
   "embed",
   "pageEmbed",
@@ -328,12 +330,13 @@ function blockToHtml(node: RichBlock, ctx: Ctx): string {
       return `<div class="columns" data-columns="">${childrenToHtml(node, ctx)}</div>`;
     case "column":
       return `<div ${columnHtmlAttrs(node.attrs?.width)}>${childrenToHtml(node, ctx)}</div>`;
+    case "chatShare":
     case "xPost": {
-      const source = xPostAttribution(node.attrs);
+      const source = node.type === "chatShare" ? chatAttribution(node.attrs) : xPostAttribution(node.attrs);
       const body = containerToHtml(node, ctx);
       if (!source) return body;
       const heading = '<p><a href="' + escapeHtml(source.url) + '">' +
-        escapeHtml(source.label) + '</a>' + source.date + '</p>';
+        escapeHtml(source.label) + '</a>' + ('date' in source ? source.date : '') + '</p>';
       const tag = node.attrs?.quoted ? "blockquote" : "article";
       return "<" + tag + ">" + heading + body + "</" + tag + ">";
     }

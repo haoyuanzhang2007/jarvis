@@ -5,6 +5,7 @@ import { BUTTON_NOTIFY_REASON, type ButtonClickPlan } from "@/lib/template-block
 import {
   builtinButtonContext,
   builtinTemplateSources,
+  buttonActionDraft,
   buttonBlockFromAttrs,
   buttonPlanExecutability,
   planButtonNodeClick,
@@ -116,6 +117,26 @@ describe("template-button wiring (parseTemplateButton + validateButtonBlock + re
 });
 
 describe("button wiring (shared ButtonAction + planButtonClick + executability)", () => {
+  it("accepts the node schema's null icon without accepting invalid actions", () => {
+    const base = { id: "b", label: "填入", confirm: true, icon: null,
+      action: { kind: "insert_template", templateId: "meeting" } };
+    expect(planButtonNodeClick(base, builtinButtonContext({ now }))).toMatchObject({
+      kind: "insertTemplate", confirm: true,
+    });
+    expect(buttonBlockFromAttrs({ ...base, icon: 3 })).toBeNull();
+    expect(buttonBlockFromAttrs({ ...base, action: null })).toBeNull();
+  });
+
+  it.each([
+    { kind: "set_property", propertyId: "", value: "保留" },
+    { kind: "notify", message: "", level: "warning" },
+    { kind: "open_url", url: "", openInNewTab: false },
+    { kind: "insert_template", templateId: "" },
+  ])("keeps the incomplete $kind form editable but inactive", (action) => {
+    expect(buttonActionDraft(action)).toEqual(action);
+    expect(planButtonNodeClick({ id: "b", label: "草稿", action }, builtinButtonContext())).toBeNull();
+  });
+
   it("plans each shared ButtonAction kind", () => {
     const open = planButtonNodeClick(
       { id: "b1", label: "Open", action: { kind: "open_url", url: "https://example.com/x" } },

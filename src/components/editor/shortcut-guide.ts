@@ -184,6 +184,8 @@ export function shortcutGuide(
       .join(" ")
       .toLowerCase(),
   });
+  const editorTip = (en: string, zh: string, keys: string[]) =>
+    row(locale.startsWith("zh") ? zh : en, keys, [en, zh, keys.join("")]);
   const entries = (...ids: string[]) =>
     ids.flatMap((id) => {
       covered.add(id);
@@ -305,6 +307,22 @@ export function shortcutGuide(
           "redo",
           "replace-in-page",
         ),
+      ],
+      [
+        "Table",
+        [
+          editorTip("Fill selected cells down", "选中多格后向下填充", [isMac ? "Cmd" : "Ctrl", "D"]),
+          editorTip("Fill selected cells right", "选中多格后向右填充", [isMac ? "Cmd" : "Ctrl", "R"]),
+          editorTip("Duplicate a whole row or column", "复制选中的整行或整列", [isMac ? "Cmd" : "Ctrl", "D"]),
+        ],
+      ],
+      [
+        locale.startsWith("zh") ? "选中内容块后" : "With blocks selected",
+        [
+          editorTip("Preview or close a selected image", "预览选中的图片或关闭预览", ["Space"]),
+          editorTip("Drag the block handle to copy", "拖动六点手柄复制内容块", [isMac ? "Option" : "Alt", locale.startsWith("zh") ? "拖动" : "Drag"]),
+          editorTip("Write below the selection", "在选区下方继续输入", ["Shift", "Enter"]),
+        ],
       ],
     ]);
     section("markdown", [

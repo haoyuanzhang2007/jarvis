@@ -1,6 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { calendarMonthLabel, moveFocusIndex, weekdayOrder } from "@/components/ui/calendar-grid";
+import { useWeekStart } from "@/components/ui/week-start";
+import { dayKey, localDay } from "@/lib/calendar-schedule";
+import { t } from "@/lib/i18n";
 import {
   NodeViewWrapper,
   type NodeViewProps,
@@ -13,10 +17,11 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  CALENDAR_WEEKDAYS,
+  CALENDAR_EVENT_LIMIT,
+  CALENDAR_TITLE_LIMIT,
   addCalendarEvent,
-  currentMonth,
   eventsForDay,
+  isMonthKey,
   monthGrid,
   moveMonth,
   newCalendarEvent,
@@ -25,6 +30,7 @@ import {
   type CalendarEvent,
 } from "@/lib/calendar-block";
 import { cn } from "@/lib/utils";
+import { isCompositionKey } from "../use-composed-input";
 
 /**
  * Lazy-loaded node view for the inline calendar. Keeping the grid, icons and
@@ -39,31 +45,59 @@ export function CalendarBlockView({
   selected,
   locale = "en",
 }: NodeViewProps & { locale?: string }) {
-  const month = String(node.attrs.month ?? currentMonth());
+  const today = dayKey(localDay());
+  const zh = locale.startsWith("zh");
+  const weekStartsOn = useWeekStart(1) === 0 ? 0 : 1;
+  // Browsing, including in read-only pages, must not edit the document.
+  const [month, setMonth] = useState<string>(() =>
+    isMonthKey(node.attrs.month) ? node.attrs.month : today.slice(0, 7));
   const events = useMemo(
     () => parseCalendarEvents(node.attrs.events),
     [node.attrs.events],
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draft = selectedDate ? drafts[selectedDate] ?? "" : "";
+  function setDraft(text: string) {
+    if (!selectedDate) return;
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (text) next[selectedDate] = text;
+      else delete next[selectedDate];
+      return next;
+    });
+  }
   const editable = editor.isEditable;
-  const cells = useMemo(() => monthGrid(month), [month]);
+  const full = events.length >= CALENDAR_EVENT_LIMIT;
+  const cells = useMemo(() => monthGrid(month, {
+    weekStartsOn, today: new Date(today + "T00:00:00Z"),
+  }), [month, today, weekStartsOn]);
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const { date } of events) map.set(date, (map.get(date) ?? 0) + 1);
+    return map;
+  }, [events]);
+  const [focused, setFocused] = useState<string | null>(null);
+  const stop = cells.find((cell) => cell.date === focused)?.date ??
+    cells.find((cell) => cell.isToday && cell.inMonth)?.date ?? month + "-01";
   const dayEvents = selectedDate ? eventsForDay(events, selectedDate) : [];
   const monthLabel = useMemo(() => {
     const [year, monthNumber] = month.split("-").map(Number);
-    return new Intl.DateTimeFormat(locale, {
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(Date.UTC(year, monthNumber - 1, 1)));
+    return calendarMonthLabel(year, monthNumber - 1, locale);
   }, [locale, month]);
 
+  const navigate = (next: string, date: string | null = null) => {
+    setMonth(next);
+    setSelectedDate(date);
+    setFocused(date);
+  };
+
   const commitEvents = (next: readonly CalendarEvent[]) => {
-    updateAttributes({ events: JSON.stringify(next) });
+    if (editor.isEditable) updateAttributes({ month, events: JSON.stringify(next) });
   };
 
   const addEvent = () => {
-    if (!selectedDate || draft.trim() === "") return;
+    if (!editor.isEditable || !selectedDate || full || draft.trim() === "") return;
     commitEvents(addCalendarEvent(events, newCalendarEvent(selectedDate, draft)));
     setDraft("");
   };
@@ -83,37 +117,41 @@ export function CalendarBlockView({
         <div className="ms-auto flex items-center gap-1">
           <button
             type="button"
-            aria-label="Previous month"
-            title="Previous month"
-            onClick={() => updateAttributes({ month: moveMonth(month, -1) })}
+            aria-label={t(locale, "previousMonth")}
+            title={t(locale, "previousMonth")}
+            disabled={month === "1970-01"}
+            onClick={() => navigate(moveMonth(month, -1))}
             className="focus-ring u-interactive rounded-control p-1 text-muted hover:bg-surface-2"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
             type="button"
-            aria-label="Next month"
-            title="Next month"
-            onClick={() => updateAttributes({ month: moveMonth(month, 1) })}
+            aria-label={t(locale, "nextMonth")}
+            title={t(locale, "nextMonth")}
+            disabled={month === "9999-12"}
+            onClick={() => navigate(moveMonth(month, 1))}
             className="focus-ring u-interactive rounded-control p-1 text-muted hover:bg-surface-2"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
           <button
             type="button"
-            aria-label="This month"
-            title="This month"
-            onClick={() => updateAttributes({ month: currentMonth() })}
+            title={t(locale, "today")}
+            onClick={() => {
+              const date = dayKey(localDay());
+              navigate(date.slice(0, 7), date);
+            }}
             className="focus-ring u-interactive rounded-control px-2 py-0.5 text-xs text-muted hover:bg-surface-2"
           >
-            Today
+            {t(locale, "today")}
           </button>
           {editable && (
             <button
               type="button"
-              aria-label="Remove calendar"
-              title="Remove calendar"
-              onClick={() => deleteNode()}
+              aria-label={zh ? "移除日历" : "Remove calendar"}
+              title={zh ? "移除日历" : "Remove calendar"}
+              onClick={() => { if (editor.isEditable) deleteNode(); }}
               className="focus-ring u-interactive rounded-control p-1 text-muted hover:bg-surface-2 hover:text-danger"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -127,9 +165,9 @@ export function CalendarBlockView({
         contentEditable={false}
         aria-hidden
       >
-        {CALENDAR_WEEKDAYS.map((day) => (
+        {weekdayOrder(weekStartsOn).map((day) => (
           <span key={day} className="py-1 font-medium">
-            {day}
+            {t(locale, day)}
           </span>
         ))}
       </div>
@@ -137,21 +175,36 @@ export function CalendarBlockView({
         className="grid grid-cols-7 gap-1"
         contentEditable={false}
         role="grid"
-        aria-label={`${monthLabel} calendar`}
+        aria-label={zh ? monthLabel + "日历" : monthLabel + " calendar"}
       >
-        {cells.map((cell) => {
-          const count = eventsForDay(events, cell.date).length;
+        {cells.map((cell, index) => {
+          const count = counts.get(cell.date) ?? 0;
+          const description = zh ? `，${count} 项日程` : `, ${count} event${count === 1 ? "" : "s"}`;
           return (
             <button
               key={cell.date}
               type="button"
               role="gridcell"
               aria-selected={selectedDate === cell.date}
-              aria-label={`${cell.date}${count > 0 ? `, ${count} event${count === 1 ? "" : "s"}` : ""}`}
-              onClick={() => {
-                setSelectedDate(cell.date);
-                setDraft("");
+              aria-current={cell.isToday ? "date" : undefined}
+              aria-label={cell.date + (count ? description : "")}
+              tabIndex={cell.date === stop ? 0 : -1}
+              disabled={!isMonthKey(cell.date.slice(0, 7))}
+              onFocus={() => setFocused(cell.date)}
+              onKeyDown={(event) => {
+                const { key } = event;
+                if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+                    isCompositionKey(event.nativeEvent)) return;
+                if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" ||
+                    key === "ArrowDown" || key === "Home" || key === "End") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const next = moveFocusIndex(cells.length, index, key);
+                  const grid = event.currentTarget.parentElement;
+                  grid?.querySelectorAll<HTMLButtonElement>('[role="gridcell"]')[next]?.focus();
+                }
               }}
+              onClick={() => setSelectedDate(cell.date)}
               className={cn(
                 "focus-ring relative flex min-h-10 flex-col rounded-control border border-transparent p-1 text-left text-xs u-colors hover:bg-surface-2",
                 !cell.inMonth && "text-muted/50",
@@ -188,7 +241,7 @@ export function CalendarBlockView({
                   {editable && (
                     <button
                       type="button"
-                      aria-label={`Remove ${event.title}`}
+                      aria-label={t(locale, "remove") + " " + event.title}
                       onClick={() =>
                         commitEvents(removeCalendarEvent(events, event.id))
                       }
@@ -201,30 +254,37 @@ export function CalendarBlockView({
               ))}
             </ul>
           ) : (
-            <p className="mb-2 text-xs text-muted">No events on this day.</p>
+            <p className="mb-2 text-xs text-muted">{zh ? "当天暂无日程" : "No events on this day."}</p>
+          )}
+          {editable && full && (
+            <p className="mb-2 text-xs text-muted" role="status">
+              {zh ? `此日历已达到 ${CALENDAR_EVENT_LIMIT} 项上限` : `Calendar limit of ${CALENDAR_EVENT_LIMIT} events reached.`}
+            </p>
           )}
           {editable && (
             <div className="flex items-center gap-1">
               <input
+                key={selectedDate}
+                maxLength={CALENDAR_TITLE_LIMIT}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
+                  if (event.key === "Enter" && !isCompositionKey(event.nativeEvent)) {
                     event.preventDefault();
-                    addEvent();
+                    if (!event.repeat) addEvent();
                   }
                 }}
-                placeholder="Add an event"
-                aria-label="Event title"
+                placeholder={zh ? "添加日程" : "Add an event"}
+                aria-label={zh ? "日程标题" : "Event title"}
                 className="focus-ring h-8 min-w-0 flex-1 rounded-control border border-border bg-bg px-2 text-xs"
               />
               <button
                 type="button"
                 onClick={addEvent}
-                disabled={draft.trim() === ""}
+                disabled={full || draft.trim() === ""}
                 className="focus-ring u-interactive flex h-8 items-center gap-1 rounded-control border border-border px-2 text-xs hover:bg-surface-2 disabled:opacity-40"
               >
-                <Plus className="h-3.5 w-3.5" /> Add
+                <Plus className="h-3.5 w-3.5" /> {t(locale, "add")}
               </button>
             </div>
           )}

@@ -1,5 +1,6 @@
 import type {ImportRequest,ImportReply} from "@/lib/chat-import/archive";
 import {isTauri} from "@tauri-apps/api/core";
+import {privateChatLink} from "@/lib/chat-import/share-link";
 import {invokeShell} from "@/lib/runtime-mode";
 import {conversationFromText,ImportProblem,MAX_CHAT_TRANSFER_BYTES,shareURL,validConversation,type Conversation,type ImportIssue} from "@/lib/chat-import/transcript";
 
@@ -72,7 +73,34 @@ function readPublicPage(html: string, source: string, signal?: AbortSignal) {
   });
 }
 
+export const hasPrivateReader=()=>typeof window!=="undefined" && isTauri() && /^(Mac|Win)/i.test(navigator.platform);
+
+export async function readPrivate(workspaceId:string,raw:string,withMedia:boolean,signal?:AbortSignal){
+  const url=privateChatLink(raw);
+  if(!url||!workspaceId||!hasPrivateReader())throw new ImportProblem("private");
+  const access=await requestChat<{authorized:boolean}>({workspaceId,action:"private"},signal);
+  if(access.authorized!==true)throw new ImportProblem("denied");
+  signal?.throwIfAborted();
+  const request=crypto.randomUUID();
+  const cancel=()=>{void invokeShell("read_chat_conversation",{url,request,cancel:true})};
+  signal?.addEventListener("abort",cancel,{once:true});
+  try{
+    const result=await invokeShell("read_chat_conversation",{url,request,cancel:false});
+    signal?.throwIfAborted();
+    if(result==null)throw new ImportProblem("private");
+    if(typeof result!=="string"){
+      const issue=typeof result==="object"&&"issue" in result?result.issue:"unavailable";
+      if(issue==="cancelled")throw new DOMException("Cancelled","AbortError");
+      throw new ImportProblem(issue==="large"||issue==="incomplete"?issue:"unavailable");
+    }
+    const {capturedChat}=await import("@/lib/chat-import/captured");
+    signal?.throwIfAborted();
+    return capturedChat(JSON.parse(result),url,withMedia);
+  }finally{signal?.removeEventListener("abort",cancel)}
+}
+
 export async function readPasted(workspaceId:string,value:string,html:string,signal?:AbortSignal){
+  if(privateChatLink(value))return (await readPrivate(workspaceId,value,false,signal)).chat;
   const url=shareURL(value);
   if(url){
     if(typeof window!=="undefined" && isTauri() && /Mac/.test(navigator.platform)){
@@ -122,7 +150,7 @@ export const issues:Record<ImportIssue,[string,string]>={
   format:["Couldn’t read this conversation. Check the file format or paste the text.","无法读取对话，请检查文件格式或粘贴正文。"],
   archive:["Choose the original ChatGPT ZIP or a single conversations JSON file.","请选择原始 ChatGPT ZIP 或单个 conversations JSON 文件。"],
   unsupported:["Use a ZIP, JSON, HTML, Markdown or plain text file.","请选择 ZIP、JSON、HTML、Markdown 或纯文本文件。"],
-  private:["Private chat URLs need a login. Copy the conversation instead, or use a public /share/ link.","私人对话链接需要登录。请直接粘贴正文，或使用公开的 /share/ 链接。"],
+  private:["Private chat links need Jarvis for Mac or Windows. Paste the conversation or use a public /share/ link here.","私人对话链接需使用 Mac 或 Windows 版 Jarvis。在这里可以粘贴正文或公开分享链接。"],
   unavailable:["Couldn’t read the full conversation. Paste the text or open an export file instead.","未能取得完整对话，请直接粘贴正文或打开导出文件。"],
   incomplete:["This page contains only part of the conversation. Try the public link or import the original ChatGPT export.","网页只包含部分对话。请使用公开分享链接或导入 ChatGPT 导出的原始文件。"],
   denied:["You need edit access to this workspace.","当前工作区需要编辑权限。"],

@@ -24,16 +24,41 @@ export async function GET(request: Request) {
   return localJson({ content: result.content, editable: result.editable });
 }
 
-export async function POST(request: Request) {
+async function writeTarget(request: Request) {
   // Require an explicit origin for writes. localAccess checks it against
   // the exact loopback host and port, as well as the active local identity.
   if (!request.headers.get("origin")) return new Response(null, { status: 403 });
   const page = await target(request);
   if (page instanceof Response) return page;
-  const base = request.headers.get("x-latent-base");
-  if (!base || !/^[0-9a-f]{8}$/.test(base)) return new Response(null, { status: 400 });
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json")
     return new Response(null, { status: 415 });
+  return page;
+}
+
+// A guarded rename needs the same short acknowledgement as a body edit.
+// A full server action can still be streaming the layout when ⌘R navigates.
+export async function PATCH(request: Request) {
+  const page = await writeTarget(request);
+  if (page instanceof Response) return page;
+  let patch;
+  try {
+    const bytes = await readBodyBytes(request, 8192);
+    patch = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch (error) {
+    return bodyReadError(error);
+  }
+  if (!patch || typeof patch.title !== "string" || !patch.title.trim() || patch.title.length > 500 ||
+      typeof patch.ifTitleMatches !== "string" || Object.keys(patch).length !== 2)
+    return new Response(null, { status: 400 });
+  const { title, ifTitleMatches } = patch;
+  return localJson(await updatePageAction(page.id, { title, ifTitleMatches }, page.workspace));
+}
+
+export async function POST(request: Request) {
+  const page = await writeTarget(request);
+  if (page instanceof Response) return page;
+  const base = request.headers.get("x-latent-base");
+  if (!base || !/^[0-9a-f]{8}$/.test(base)) return new Response(null, { status: 400 });
   let content: string;
   try {
     content = new TextDecoder("utf-8", { fatal: true }).decode(await readBodyBytes(request, MAX_CONTENT_BODY_BYTES));

@@ -25,6 +25,31 @@ async function office(files: Record<string, string>) {
 }
 
 describe("isolated attachment reader", () => {
+  it("reads an iOS-style Identity-H PDF offline, with no embedded ToUnicode map", async () => {
+    // This minimal page exercises the same Adobe-Japan1 CIDs as the first
+    // two characters of the Chinese heading in the native iOS export test.
+    const stream = "BT /C1 18 Tf 20 100 Td <0744067f> Tj ET";
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 200] /Resources << /Font << /C1 4 0 R >> >> /Contents 6 0 R >>",
+      "<< /Type /Font /Subtype /Type0 /BaseFont /HiraginoSans /Encoding /Identity-H /DescendantFonts [5 0 R] >>",
+      "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HiraginoSans /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> >>",
+      "<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream",
+    ];
+    let data = "%PDF-1.4\n";
+    const offsets = objects.map((object, i) => {
+      const start = data.length;
+      data += (i + 1) + " 0 obj\n" + object + "\nendobj\n";
+      return start;
+    });
+    const start = data.length;
+    data += "xref\n0 7\n0000000000 65535 f \n";
+    for (const pos of offsets) data += String(pos).padStart(10, "0") + " 00000 n \n";
+    data += "trailer\n<< /Root 1 0 R /Size 7 >>\nstartxref\n" + start + "\n%%EOF\n";
+    const result = await extractAttachment("note.pdf", Buffer.from(data));
+    expect(result.text).toBe("[Page 1]\n月球");
+  });
   it("keeps PDF pages distinct and rejects password protected or scanned files without leaking the error", async () => {
     const data = await pdf();
     const result = await extractAttachment("demo.pdf", data);

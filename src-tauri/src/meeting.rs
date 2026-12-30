@@ -1,7 +1,8 @@
 //! Only the initiating local workspace view receives speech. No command takes a
-//! path, microphone id or arbitrary option. AppKit owns the final consent sheet.
+//! path, microphone id or arbitrary option. The native desktop owns the final consent sheet.
 use serde::Serialize;
 use serde_json::{json, Value};
+#[cfg(meeting_speech)]
 use std::ffi::{c_char, CStr, CString};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -136,7 +137,102 @@ fn dispatch(request: &Command) {
     }
 }
 
-#[cfg(not(meeting_speech))]
+#[cfg(windows)]
+fn dispatch(request: &Command) {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::windows::process::CommandExt;
+    use std::process::{ChildStdin, Command as Process, Stdio};
+    static INPUT: Mutex<Option<(String, ChildStdin)>> = Mutex::new(None);
+    if matches!(request.command.as_str(), "stop" | "pause" | "resume") {
+        if let Ok(mut writer) = INPUT.lock() {
+            if let Some((id, stdin)) = writer.as_mut() {
+                if *id == request.id {
+                    let _ = writeln!(stdin, "{}", request.command);
+                }
+            }
+        }
+        return;
+    }
+
+    let id = request.id.clone();
+    let start = || -> Option<_> {
+        let exe = std::env::current_exe()
+            .ok()?
+            .parent()?
+            .join("native")
+            .join("Jarvis.Native.exe");
+        let mut slot = INPUT.lock().ok()?;
+        let mut worker = Process::new(&exe)
+            .current_dir(exe.parent()?)
+            .creation_flags(0x08000000)
+            .args([
+                "speech",
+                &request.command,
+                &request.language,
+                if request.zh { "zh" } else { "en" },
+                if request.auto { "auto" } else { "manual" },
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let stdout = worker.stdout.take()?;
+        *slot = Some((id.clone(), worker.stdin.take()?));
+        Some((worker, stdout))
+    };
+    let Some((mut worker, stdout)) = start() else {
+        deliver(json!({"id":id,"kind":"error","text":"unavailable"}));
+        return;
+    };
+    std::thread::spawn(move || {
+        let mut ended = false;
+        for input in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if input.len() > 64 * 1024 {
+                break;
+            }
+            let Ok(mut event) = serde_json::from_str::<Value>(&input) else {
+                break;
+            };
+            let Some(kind) = event["kind"].as_str() else {
+                break;
+            };
+            if !matches!(
+                kind,
+                "confirm"
+                    | "preparing"
+                    | "recording"
+                    | "paused"
+                    | "partial"
+                    | "final"
+                    | "time"
+                    | "finishing"
+                    | "complete"
+                    | "error"
+                    | "cancelled"
+            ) {
+                break;
+            }
+            ended = matches!(kind, "complete" | "error" | "cancelled");
+            event["id"] = json!(id);
+            if !deliver(event) || ended {
+                break;
+            }
+        }
+        if let Ok(mut slot) = INPUT.lock() {
+            if slot.as_ref().is_some_and(|(tag, _)| tag == &id) {
+                *slot = None;
+            }
+        }
+        let _ = worker.kill();
+        let _ = worker.wait();
+        if !ended {
+            deliver(json!({"id":id,"kind":"error","text":"interrupted"}));
+        }
+    });
+}
+
+#[cfg(not(any(meeting_speech, windows)))]
 fn dispatch(request: &Command) {
     deliver(json!({"id":request.id, "kind":"error","text":"unsupported"}));
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  ChartNoAxesCombined, FileAudio, CalendarRange, CircleDashed, Folder, History, Home, Inbox, LayoutTemplate, Library,
+  Bookmark, ChartNoAxesCombined, FileAudio, CalendarRange, CircleDashed, Folder, History, Home, Inbox, LayoutTemplate, Library,
   Search, Settings, SquareCheck, Trash2, type LucideIcon,
 } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -9,6 +9,7 @@ export function workspaceRoute(segment: string, locale: string) {
   const routes: Record<string, [LucideIcon, string]> = {
     inbox: [Inbox, t(locale, "inbox")],
     trash: [Trash2, t(locale, "trash")],
+    shelf: [Bookmark, locale.startsWith("zh") ? "收藏库" : "Saved"],
     library: [Library, t(locale, "library")],
     insights:[ChartNoAxesCombined,locale.startsWith("zh")?"洞察":"Insights"],
     meetings: [FileAudio, locale.startsWith("zh") ? "会议" : "Meetings"],
@@ -23,7 +24,7 @@ export function workspaceRoute(segment: string, locale: string) {
     roadmap: [CalendarRange, "Roadmap"],
   };
   const [icon, title] = routes[segment] ?? [Home, t(locale, "home")];
-  return { icon, title, utility: !!routes[segment] && !["settings","meetings","library","insights","tasks"].includes(segment) };
+  return { icon, title, utility: !!routes[segment] && !["shelf","settings","meetings","library","insights","tasks"].includes(segment) };
 }
 
 export function WorkspaceRouteBar({ segment, slug, name, locale, onSearch }: {

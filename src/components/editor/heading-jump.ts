@@ -20,8 +20,11 @@ export function jumpToHeading(node: HTMLElement) {
     const view = scroller.getBoundingClientRect();
     const offset = scroller.querySelector<HTMLElement>(".document-bar")?.offsetHeight ?? 44;
     const top = rect.top - view.top - offset - 16;
-    node.dispatchEvent(new CustomEvent(headingJumpEvent, { bubbles: true }));
-    if (top < 0 || rect.bottom > view.bottom - 16)
+    const scroll = top < 0 || rect.bottom > view.bottom - 16;
+    node.dispatchEvent(new CustomEvent(headingJumpEvent, {
+      bubbles: true, detail: scroll ? offset + 16 : null,
+    }));
+    if (scroll)
       scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + top), behavior });
   } else {
     node.scrollIntoView({ block: "nearest", behavior });
@@ -43,4 +46,52 @@ export function jumpToHeading(node: HTMLElement) {
   };
   flash.onfinish = clear;
   flash.oncancel = clear;
+}
+
+
+// A smooth scroll targets the old geometry. Let the browser finish the
+// animation, then align once against the actual heading after typesetting.
+// Any new user input cancels the correction, including an interrupted jump.
+export function trackHeadingJump(body: HTMLElement, root: Element) {
+  let pending: AbortController | undefined;
+  function start(event: Event) {
+    pending?.abort();
+    const node = event.target as HTMLElement;
+    const offset = (event as CustomEvent).detail;
+    if (typeof offset !== "number") return;
+    const abort = new AbortController();
+    pending = abort;
+    const { signal } = abort;
+    let timer: ReturnType<typeof setTimeout>;
+    function cancel() { abort.abort(); }
+    function settle() {
+      if (signal.aborted) return;
+      cancel();
+      if (!body.contains(node)) return;
+      const change = node.getBoundingClientRect().top - root.getBoundingClientRect().top - offset;
+      if (Math.abs(change) >= 1) root.scrollTop += change;
+    }
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(settle, 180);
+    }
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      pending = undefined;
+    }, { once: true });
+    for (const name of ["pointerdown", "wheel", "touchstart", "keydown"])
+      root.addEventListener(name, cancel, { passive: true, signal });
+    root.addEventListener("scrollend", settle, { signal });
+    // Fallback for WebKit versions without scrollend and clamped targets.
+    root.addEventListener("scroll", schedule, { passive: true, signal });
+    schedule();
+  }
+  body.addEventListener(headingJumpEvent, start);
+  return {
+    get active() { return !!pending; },
+    stop() {
+      body.removeEventListener(headingJumpEvent, start);
+      pending?.abort();
+    },
+  };
 }

@@ -7,6 +7,7 @@
  * ./view-renderers-helpers.
  */
 "use client";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 
 import { tableSlots, slotsByGroup } from "./table-slots";
 import { windowThreshold } from "./table-window";
@@ -278,6 +279,7 @@ export function TableView({
     orderedRows.map((row) => ({ id: row.id, height: tableRowHeight(rowMode) })),
   );
   // The sticky header drops a shadow only once the body has scrolled under it.
+  const appleKeys = useIsMac();
   const [scrolled, setScrolled] = useState(false);
   const [fillEditor,setFillEditor]=useState<DBProperty|null>(null);
   const pendingInsert = useRef<{ anchor: HTMLButtonElement; placement: PropertyPlacement } | null>(null);
@@ -550,7 +552,7 @@ export function TableView({
                   </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => recordComment(origin())}>
                     <MessageSquare /> {locale.startsWith("zh") ? "评论" : "Comment"}
-                    <span className="ms-auto text-xs text-muted">⇧⌘M</span>
+                    <span className="ms-auto text-xs text-muted">{shortcutText("⇧⌘M", appleKeys)}</span>
                   </DropdownMenuItem>
                   {editable && onReorderRows && (
                     <>

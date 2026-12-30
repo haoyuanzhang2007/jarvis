@@ -3,6 +3,10 @@ import { localEditTime, subscribeLocalEdits } from "@/lib/page-commits";
 import { previousPlacement } from "@/lib/page-placement";
 import { useWorkspacePages } from "./workspace-pages";
 import { savedRow } from "@/lib/autofill-rules";
+import { pageTitleSave, registerTitle } from "@/lib/page-title-save";
+import { saveDesktopTitle } from "@/lib/desktop-document";
+import { saveInOrder } from "@/lib/page-save";
+import { refreshIfStaying } from "@/lib/editor-reload";
 
 import { desktopLabel } from "@/lib/desktop-locale";
 import {
@@ -18,6 +22,7 @@ import {
 import dynamic from "next/dynamic";
 import { usePublishFindTitle } from "./find-title";
 import { PageActivity } from "./page-activity";
+import { OneDriveBadge } from "./onedrive/badge";
 import { usePageVisit, type LocalPageInfo } from "./page-visits";
 import { FOCUS_DISCUSSIONS } from "@/lib/discussions";
 import Link from "next/link";
@@ -76,7 +81,6 @@ import {
 } from "@/components/topbar/avatar-stack";
 import { useUndoRedo } from "@/components/providers/undo-redo-provider";
 import {
-  AUTOCORRECT_EVENT,
   COMMENT_EVENT,
   focusPageBody,
   readAutocorrectPreference,
@@ -150,10 +154,12 @@ const WhoHasAccess = dynamic(
  * identically on the server — which is what the SSR tests exercise.
  */
 export type PageTitleRowProps = {
+  syncStatus?: ReactNode;
   workspaceSlug: string;
   workspaceName: string;
   pageId: string;
   title: string;
+  database?: boolean;
   icon: PageIcon;
   crumbs: readonly HeaderCrumb[];
   locked: boolean;
@@ -181,6 +187,7 @@ export type PageTitleRowProps = {
   h1Ref?: React.Ref<HTMLHeadingElement>;
   titleRef?: React.Ref<HTMLTextAreaElement>;
   onTitleChange: (value: string) => void;
+  onTitleComposition?: (active: boolean) => void;
   onTitleBlur: () => void;
   onTitleKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onToggleIcon: React.MouseEventHandler<HTMLButtonElement>;
@@ -212,10 +219,12 @@ export type PageTitleRowProps = {
  * covered across the controls.
  */
 export function PageTitleRow({
+  syncStatus,
   workspaceSlug,
   workspaceName,
   pageId,
   title,
+  database = false,
   icon,
   crumbs,
   locked,
@@ -241,6 +250,7 @@ export function PageTitleRow({
   h1Ref,
   titleRef,
   onTitleChange,
+  onTitleComposition,
   onTitleBlur,
   onTitleKeyDown,
   onToggleIcon,
@@ -285,7 +295,7 @@ export function PageTitleRow({
   // before the nearest visible parent, or just after a retained root.
   const ancestors: (HeaderCrumb | null)[] = visible.slice(0, -1);
   if (overflow.length) ancestors.splice(at, 0, null);
-  const displayTitle = title.trim() || "Untitled";
+  const displayTitle = title.trim() || t(locale, database ? "newDatabase" : "untitled");
   // The title is user-authored: lay it out on its own base direction so a
   // Hebrew/Arabic name in an English page (or a Latin name in `ar`) keeps its
   // punctuation on the correct side. An empty title stays `auto` and follows
@@ -407,6 +417,7 @@ export function PageTitleRow({
 
         <div className="document-actions flex shrink-0 items-center gap-1">
           <div id={"review-mode-" + pageId} className="empty:hidden" />
+          {syncStatus}
           {localInfo && editedInfo && onActivity && (
             <PageActivity key={pageId} pageId={pageId} locale={locale} info={localInfo} edited={editedInfo}
               expanded={Boolean(activityOpen)} openUpdates={onActivity} />
@@ -575,15 +586,23 @@ export function PageTitleRow({
           <h1 ref={h1Ref} data-print-title={title} dir={titleDirection.dir} className="scroll-mt-16">
             <textarea
               ref={titleRef}
+              data-title-page={pageId}
+              maxLength={500}
               aria-label={t(locale, "pageTitle")}
               aria-roledescription={t(locale, "pageTitleRoleDescription")}
               value={title}
               dir={titleDirection.dir}
               readOnly={!canEdit}
-              placeholder={t(locale, "newPage")}
+              placeholder={t(locale, database ? "newDatabase" : "newPage")}
               rows={1}
               spellCheck
               onChange={(event) => onTitleChange(event.target.value)}
+              onCompositionStart={() => onTitleComposition?.(true)}
+              onCompositionEnd={(event) => {
+                onTitleComposition?.(false);
+                onTitleChange(event.currentTarget.value);
+                if (document.activeElement !== event.currentTarget) onTitleBlur();
+              }}
               onBlur={onTitleBlur}
               onKeyDown={onTitleKeyDown}
               className="latent-page-title w-full resize-none overflow-hidden bg-transparent text-page-title font-semibold tracking-title text-fg outline-none placeholder:text-muted/40"
@@ -598,6 +617,7 @@ export function PageTitleRow({
 
 export function PageTitle({
   locale = "en",
+  database = false,
   localInfo,
   pageId,
   workspaceId,
@@ -632,6 +652,7 @@ export function PageTitle({
   workspaceName: string;
   localInfo?: LocalPageInfo;
   initialTitle: string;
+  database?: boolean;
   edited: PageEditedInfo;
   initialIcon: string | null;
   initialCover: string | null;
@@ -672,12 +693,13 @@ export function PageTitle({
   const edited = localInfo && savedAt && savedAt > serverEdit.updatedAt
     ? { updatedAt: savedAt, lastEditedBy: localInfo.name }
     : serverEdit;
-  // A new page is stamped with the literal placeholder title (`createPageAction`).
-  // Showing that string as a value makes the writer select-and-delete it before
-  // naming the page, so an untouched placeholder starts empty instead and lets the
-  // placeholder do its job; `saveTitle` never writes an empty title back, so the
-  // page keeps the name it was created with until something real is typed.
-  const [title, setTitle] = useState(initialTitle === t(locale, "untitled") ? "" : initialTitle);
+  // Keep the stored name for search and conflict checks, but let the field
+  // show an actual placeholder. Don't treat other languages as placeholders.
+  const defaultTitle = t(locale, database ? "newDatabase" : "untitled");
+  const serverTitle = initialTitle === defaultTitle || initialTitle === t(locale, "untitled") ? "" : initialTitle;
+  const [title, setTitle] = useState(serverTitle);
+  const [titleWriter] = useState(() => pageTitleSave(initialTitle));
+  const titleComposing = useRef(false);
   const [autocorrect, setAutocorrect] = useState(false);
   const [icon, setIcon] = useState(initialIcon);
   const [cover, setCover] = useState(initialCover);
@@ -698,13 +720,13 @@ export function PageTitle({
   const storedCover = useMemo(() => decodeCover(cover), [cover]);
   // A server-side edit updates the document without remounting the title.
   // Preserve a draft being typed while the assistant works.
-  const serverTitle = initialTitle === t(locale, "untitled") ? "" : initialTitle;
   const previousServerTitle = useRef(serverTitle);
   useEffect(() => {
     const previous = previousServerTitle.current;
     previousServerTitle.current = serverTitle;
-    setTitle(current => current === previous ? serverTitle : current);
-  }, [serverTitle]);
+    if (titleWriter.receive(initialTitle))
+      setTitle(current => current === previous ? serverTitle : current);
+  }, [serverTitle, initialTitle, titleWriter]);
   useEffect(() => setIcon(initialIcon), [initialIcon]);
   useEffect(() => setCover(initialCover), [initialCover]);
   useEffect(() => setFavorite(initialFavorite), [initialFavorite]);
@@ -730,11 +752,6 @@ export function PageTitle({
     const next = !autocorrect;
     setAutocorrect(next);
     writeAutocorrectPreference(pageId, next);
-    // The editor restores the preference on mount; the live toggle must also
-    // reach the already-mounted extension or it only takes effect on reload.
-    window.dispatchEvent(
-      new CustomEvent(AUTOCORRECT_EVENT, { detail: { enabled: next } }),
-    );
   };
   const [scrolled, setScrolled] = useState(false);
   const [starPopped, setStarPopped] = useState(false);
@@ -935,24 +952,40 @@ export function PageTitle({
         toast.error("Could not save page changes");
         return;
       }
-      if("title" in patch)savedRow({rowId:pageId});
       after?.();
       if (revalidate) router.refresh();
     });
 
   const saveTitle = () => {
-    const previous = initialTitle === t(locale, "untitled") ? "" : initialTitle;
-    if (!canEdit || title === previous) return;
-    // A page is never nameless: abandoning the field leaves the placeholder (and
-    // the stored name) alone rather than writing an empty title, which would also
-    // mark the page as edited for a keystroke that never happened.
-    if (!title.trim()) return;
-    const next = title;
-    save({ title: next, ifTitleMatches: initialTitle }, true, () =>
-      recordPageUndo("Rename page", { title: previous }, { title: next }),
-      () => setTitle(current => current === next ? previous : current),
-    );
+    if (titleComposing.current) return Promise.resolve(false);
+    if (!canEdit) return Promise.resolve(!titleWriter.dirty());
+    if (!database && !title.trim()) {
+      const name = titleWriter.current();
+      setTitle(name === t(locale, "untitled") ? "" : name);
+    }
+    const rename = async (previous: string, next: string) => {
+      try {
+        const result = localInfo
+          ? await saveDesktopTitle(workspaceId, pageId, next, previous, locale)
+          : await updatePageAction(pageId, { title: next, ifTitleMatches: previous });
+        if ("error" in result) {
+          toast.error(result.error);
+          return false;
+        }
+      } catch {
+        toast.error(t(locale, "saveFailed"));
+        return false;
+      }
+      savedRow({ rowId: pageId });
+      recordPageUndo("Rename page", { title: previous }, { title: next });
+      refreshIfStaying(() => router.refresh());
+      return true;
+    };
+    return titleWriter.save((previous, next) => localInfo
+      ? saveInOrder(pageId, () => rename(previous, next))
+      : rename(previous, next));
   };
+  useLayoutEffect(() => registerTitle(titleWriter, saveTitle));
   usePublishFindTitle(titleRef,title);
 
   const pickIcon = (next: string | null) => {
@@ -1244,6 +1277,8 @@ export function PageTitle({
   return (
     <>
       <PageTitleRow
+        database={database}
+        syncStatus={localInfo && <OneDriveBadge workspaceId={workspaceId} slug={workspaceSlug} locale={locale} />}
         headerClassName={cn(...appearanceClasses(appearance), fullWidth && "document-expanded")}
         canComment={canComment && showPageDiscussions}
         backlinks={backlinks}
@@ -1272,14 +1307,34 @@ export function PageTitle({
         editedLabel={lastEditedLabel(edited, members, new Date(), locale)}
         h1Ref={h1Ref}
         titleRef={titleRef}
-        onTitleChange={setTitle}
+        onTitleChange={value => {
+          titleWriter.edit(database && !value.trim() ? defaultTitle : value);
+          setTitle(value);
+        }}
+        onTitleComposition={active => { titleComposing.current = active; }}
         onTitleBlur={saveTitle}
         onTitleKeyDown={(event) => {
+          if (event.defaultPrevented || titleComposing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === "ArrowDown" && canEdit && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+            const field = event.currentTarget;
+            // Keep normal cursor movement in a wrapped or multiline title.
+            if (field.selectionStart === field.selectionEnd &&
+                (field.selectionEnd === field.value.length || field.clientHeight <= parseFloat(getComputedStyle(field).lineHeight) + 1) &&
+                focusPageBody(pageId)) event.preventDefault();
+            return;
+          }
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
+            // A database has no document body. Commit without dropping the
+            // caret or forwarding this Enter to the table's keyboard handler.
+            if (database) {
+              event.stopPropagation();
+              void saveTitle();
+              return;
+            }
             titleRef.current?.blur();
             // Let the blur/save commit, then hand the caret to the body.
-            window.setTimeout(focusPageBody, 0);
+            window.setTimeout(() => focusPageBody(pageId), 0);
           }
         }}
         onToggleIcon={event => {
@@ -1320,7 +1375,7 @@ export function PageTitle({
         actions={
           <ActionsMenu
             pageId={pageId}
-            title={title || t(locale, "untitled")}
+            title={title || defaultTitle}
             editable={editable}
             locale={locale}
             font={font}

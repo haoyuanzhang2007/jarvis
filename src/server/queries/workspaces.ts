@@ -7,9 +7,12 @@ import {discussionQuery} from "@/server/page-discussions";
  * @/server/queries through the re-export barrel.
  */
 import { prisma } from "@/lib/db";
+import type { Workspace, WorkspaceRole } from "@prisma/client";
+import { localMode } from "@/lib/local-mode";
 import { paginateSlice, type PaginateResult } from "@/lib/cursor-pagination";
 
 export type PageTreeNode = {
+  isShelf?: true;
   assistant?: import("@/lib/chat-location").AssistantPage;
   id: string;
   parentId: string | null;
@@ -77,7 +80,22 @@ export async function getWorkspacesPage(
   };
 }
 
-export async function getWorkspaceBySlug(slug: string) {
+/** A desktop render can resolve the workspace and the actor's role from
+ * the same statement. Match getWorkspaceAccess: an explicit membership
+ * wins even for a workspace owner who was assigned a lower role. */
+export async function getWorkspaceBySlug(
+  slug: string,
+  viewerId?: string,
+): Promise<(Workspace & { viewerRole?: WorkspaceRole }) | null> {
+  if (viewerId !== undefined && localMode()) {
+    const [workspace] = await prisma.$queryRaw<(Workspace & { viewerRole: WorkspaceRole })[]>`
+      SELECT w.*, coalesce(m.role::text, 'OWNER') AS "viewerRole"
+      FROM "Workspace" w
+      LEFT JOIN "WorkspaceMember" m ON m."workspaceId" = w.id AND m."userId" = ${viewerId}
+      WHERE w.slug = ${slug} AND (m.role IS NOT NULL OR w."ownerId" = ${viewerId})
+    `;
+    return workspace ?? null;
+  }
   return prisma.workspace.findUnique({ where: { slug } });
 }
 

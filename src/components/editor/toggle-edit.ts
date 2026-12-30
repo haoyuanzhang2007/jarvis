@@ -57,7 +57,7 @@ export function wrapToggle(tr: Transaction): boolean {
     return false;
   const next = toggle.create(
     {
-      open: contents.childCount > 1 || !!title.content.size,
+      open: true,
       titleFirst: true,
       id: first.isTextblock ? first.attrs.id : null,
     },
@@ -126,7 +126,7 @@ export function toggleOpen(
     return false;
   const { from, to } = tr.selection;
   const end = pos + node.nodeSize;
-  tr.setNodeMarkup(pos, undefined, { ...node.attrs, open });
+  tr.setNodeAttribute(pos, "open", open);
   if (!open && from > pos && to < end) {
     if (node.attrs.titleFirst && node.firstChild?.isTextblock) {
       const titleEnd = pos + node.firstChild.nodeSize;
@@ -188,18 +188,26 @@ export function toggleKey(
   const empty = !$from.parent.content.size;
   if (i > 0) {
     const last = i === node.childCount - 1;
-    // Return on the final empty line exits one level. Shift+Tab lifts a
-    // populated trailing paragraph without duplicating its content.
+    if ($from.parent.type !== p) return false;
+    // An empty body paragraph is still a line inside this toggle. ProseMirror's
+    // liftEmptyBlock would otherwise silently leave it on a second Return.
+    if (key === "Enter" && empty) {
+      tr.split($from.pos, 1, [{ type: p }]);
+      tr.setSelection(TextSelection.create(tr.doc, $from.pos + 2)).scrollIntoView();
+      return true;
+    }
+    // A sole child joins the title, and interior rows join the preceding row.
+    // At the end of a multi-row body, Backspace outdents one level instead.
     if (
       !last ||
-      $from.parent.type !== p ||
-      (key !== "Shift-Tab" && !(key === "Enter" && empty))
+      (key !== "Shift-Tab" && !(key === "Backspace" && i > 1 && !$from.parentOffset))
     )
       return false;
     const start = $from.before();
     const end = $from.after();
     if (!afterToggle(tr, current, $from.parent)) return false;
     tr.delete(start, end);
+    tr.setSelection(TextSelection.create(tr.doc, tr.selection.from + $from.parentOffset));
     return true;
   }
   if (

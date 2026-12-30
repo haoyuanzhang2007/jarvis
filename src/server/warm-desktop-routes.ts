@@ -4,7 +4,7 @@ let scheduled = false;
 
 // Load only the document route code on the first packaged launch. The hot
 // window must also compile the settings dialog (Next ignores router.prefetch
-// in development). Neither request includes a real workspace or page ID.
+// in development). No warm-up includes a real workspace or page ID.
 export function warmDesktopRoutes() {
   const hot = process.env.NODE_ENV === "development" && process.env.LATENT_HOT === "1" &&
     process.env.LATENT_LOCAL === "1";
@@ -15,12 +15,12 @@ export function warmDesktopRoutes() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return;
   scheduled = true;
   after(async () => {
-    for (const segment of hot ? ["~", "settings"] : ["~"]) {
+    for (const segment of hot ? ["/w/~/~", "/w/~/settings", "/api/chat/stream"] : ["/w/~/~"]) {
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/w/~/${segment}`, {
+        const response = await fetch(`http://127.0.0.1:${port}${segment}`, {
           method: "HEAD",
           // Next-Url triggers the intercepted settings dialog, like a click.
-          headers: { RSC: "1", "Next-Url": "/w/~" },
+          headers: segment === "/api/chat/stream" ? {} : { RSC: "1", "Next-Url": "/w/~" },
           cache: "no-store",
           redirect: "manual",
           signal: AbortSignal.timeout(hot ? 45_000 : 2_000),

@@ -2,7 +2,35 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Editor } from "@tiptap/react";
+import { blankRange, lineBounds } from "./line-edit";
 import { placeFloating } from "@/lib/floating";
+
+/** Keep keyboard focus at the caret while exposing the active option in a
+ * portal. Pass no input while the IME owns the arrow keys. */
+export function useCaretListbox(
+  input: HTMLElement | undefined,
+  listId: string,
+  optionId: string | undefined,
+) {
+  useLayoutEffect(() => {
+    if (!input || !optionId) return;
+    const attributes = {
+      "aria-autocomplete": "list",
+      "aria-controls": listId,
+      "aria-activedescendant": optionId,
+    };
+    const revert = Object.entries(attributes).map(([name, value]) => {
+      const previous = input.getAttribute(name);
+      input.setAttribute(name, value);
+      return () => {
+        if (input.getAttribute(name) !== value) return;
+        if (previous == null) input.removeAttribute(name);
+        else input.setAttribute(name, previous);
+      };
+    });
+    return () => revert.forEach(restore => restore());
+  }, [input, listId, optionId]);
+}
 
 /** Anchor the command list at the slash while its input grows. The date completion follows the caret. */
 export function useCaretMenu(
@@ -14,7 +42,7 @@ export function useCaretMenu(
   followCaret: boolean | 'mention' | 'emoji' = false,
 ) {
   const panel = useRef<HTMLDivElement>(null);
-  const [placement, setPlacement] = useState<{ style: CSSProperties; above: boolean; input?: CSSProperties } | null>(null);
+  const [placement, setPlacement] = useState<{ style: CSSProperties; above: boolean; input?: CSSProperties; hideHint?: boolean } | null>(null);
   useLayoutEffect(() => {
     if (!range) { setPlacement(null); return; }
     let frame = 0;
@@ -49,6 +77,7 @@ export function useCaretMenu(
           preferred: "bottom", align:range.center?"center":"start", gap, padding: 8,
         });
         let input: CSSProperties | undefined;
+        let hideHint = false;
         if (followCaret && range.to && range.to > range.from) {
           // Keep the slash hint out of ProseMirror's DOM, history and IME
           // composition. It can never leak into pasted or serialized text.
@@ -63,11 +92,23 @@ export function useCaretMenu(
               maxWidth: Math.max(1, (scroller?.right ?? viewport.width) - start.left - 8),
               fontSize: font.fontSize,
             };
-            if (caret.parentOffset !== caret.parent.content.size) input.width = width + 10;
+            const { end } = lineBounds(caret.parent, caret.parentOffset);
+            const hasSuffix = !blankRange(caret.parent, caret.parentOffset, end);
+            if (followCaret === true) {
+              // Keep the caret clear. Never squeeze a hint into the slash's
+              // padding or paint it across the following word in a split pane.
+              const right = Math.min(scroller?.right ?? viewport.width, viewport.width);
+              hideHint = hasSuffix || right - coords.left < parseFloat(font.fontSize) * 7 + 16;
+              if (!hideHint) input.paddingInlineStart = width + 9;
+            } else if (followCaret === "mention") {
+              const right = Math.min(scroller?.right ?? viewport.width, viewport.width);
+              hideHint = hasSuffix || right - coords.left < parseFloat(font.fontSize) * 2 + 10;
+            } else if (hasSuffix) input.width = width + 10;
           }
         }
         setPlacement({
           input,
+          hideHint,
           above: placed.flipped,
           style: {
             width, maxHeight: height, left: placed.left,

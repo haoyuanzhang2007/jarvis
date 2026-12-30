@@ -1,5 +1,8 @@
 "use client";
 
+import { isCompositionKey } from "./use-composed-input";
+
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   CornerDownLeft,
@@ -170,6 +173,7 @@ export function EquationPopover(props: Props) {
     onSymbols,
     onReady,
   } = props;
+  const appleKeys = useIsMac();
   const zh = locale.startsWith("zh");
   const [expanded, expand] = useState(() => fullDocument(draft.original));
   const article = fullDocument(latex);
@@ -385,7 +389,7 @@ export function EquationPopover(props: Props) {
               onKeyDown={(event) => {
                 if (
                   event.key !== "Enter" ||
-                  event.nativeEvent.isComposing ||
+                  isCompositionKey(event.nativeEvent) ||
                   event.shiftKey
                 )
                   return;
@@ -456,7 +460,7 @@ export function EquationPopover(props: Props) {
                 </button>
               )}
               {large && (
-                <span>{zh ? "⌘ + 回车保存" : "⌘ + Enter to apply"}</span>
+                <span>{shortcutText(zh ? "⌘ + 回车保存" : "⌘ + Enter to apply",appleKeys)}</span>
               )}
             </div>
           </div>

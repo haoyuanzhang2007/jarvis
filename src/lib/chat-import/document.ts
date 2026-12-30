@@ -1,3 +1,6 @@
+import { privateChatLink } from "./share-link";
+import type { ResolvedMedia } from "./media";
+import { sharedMessage } from "./shared-message";
 import { markdownToTipTap, safeHref } from "../markdown";
 import { MAX_PAGE_CONTENT_BYTES, sanitizeDocHrefs } from "../validation";
 import type { BlockDoc, RichNode } from "../blocks";
@@ -26,12 +29,18 @@ function heading(text: string, level: number): RichNode {
 export type Options = {
   zh: boolean;
   includeTitle?: boolean;
+  embedded?: boolean;
+  media?: ResolvedMedia;
   renderExamples?: boolean;
   localWorkspace?: string;
   choices?: unknown;
 };
 
-function messageNodes(source: string, renderExamples: boolean) {
+function messageNodes(
+  source: string,
+  renderExamples: boolean,
+  shared: boolean,
+) {
   function convert(node: RichNode): RichNode[] {
     if (
       node.type === "image" ||
@@ -83,20 +92,30 @@ function messageNodes(source: string, renderExamples: boolean) {
       return [{ ...node, content: node.content.flatMap(convert) }];
     return [node];
   }
-  return markdownToTipTap(source).flatMap(convert);
+  return (shared ? sharedMessage(source) : markdownToTipTap(source)).flatMap(
+    convert,
+  );
 }
 
 /** Preserve speaker and turn boundaries so a large transcript can be saved
  * in several existing page documents without reparsing the Markdown. */
 export function* conversationGroups(
   input: Conversation,
-  { zh, includeTitle, renderExamples, localWorkspace, choices }: Options,
+  {
+    zh,
+    includeTitle,
+    renderExamples,
+    localWorkspace,
+    choices,
+    embedded,
+    media,
+  }: Options,
 ) {
   const c = validConversation(input);
   const introduction: RichNode[] = [];
   let count = 0;
   if (includeTitle) introduction.push(heading(c.title, 1));
-  if (c.source)
+  if (c.source && !embedded)
     introduction.push({
       type: "paragraph",
       content: [
@@ -124,7 +143,75 @@ export function* conversationGroups(
           2,
         ),
       );
-    const nodes = messageNodes(turn.body, !!renderExamples);
+    const nodes = turn.body
+      ? messageNodes(turn.body, !!renderExamples, !!c.source || !!embedded)
+      : [];
+    if (turn.unavailable?.length) {
+      const names = zh
+        ? {
+            image: "图片",
+            table: "交互表格",
+            file: "附件",
+            content: "消息内容",
+          }
+        : {
+            image: "Image",
+            table: "Interactive table",
+            file: "Attachment",
+            content: "Message",
+          };
+      const assets: RichNode[] = [];
+      const items = turn.unavailable;
+      for (let slot = 0; slot < items.length; slot++) {
+        const kind = items[slot];
+        if (kind === "table" && turn.tableTitle)
+          assets.push({
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: turn.tableTitle,
+                marks: [{ type: "bold" }],
+              },
+            ],
+          });
+        const resolved = media?.get(turnIndex)?.get(slot);
+        if (resolved) {
+          assets.push(resolved);
+          continue;
+        }
+        let count = 1;
+        while (
+          items[slot + 1] === kind &&
+          !media?.get(turnIndex)?.has(slot + 1)
+        ) {
+          count++;
+          slot++;
+        }
+        const label = names[kind] + (count > 1 ? " × " + count : "");
+        const attachment: RichNode = {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: label + (zh ? "暂无法预览" : " · Preview unavailable"),
+            },
+            ...(c.source
+              ? [
+                  {
+                    type: "text",
+                    text: zh ? "  查看原对话 ↗" : "  View original ↗",
+                    marks: [{ type: "link", attrs: { href: c.source } }],
+                  },
+                ]
+              : []),
+          ],
+        };
+        assets.push(attachment);
+      }
+      if (turn.role === "user") nodes.unshift(...assets);
+      else nodes.push(...assets);
+    }
     let visualIndex = 0;
     for (const node of nodes) {
       if (node.type === VISUAL && localWorkspace && turn.id) {
@@ -166,4 +253,51 @@ export function conversationDoc(
   )
     throw new ImportProblem("large");
   return doc;
+}
+
+/** The source and title belong to the card header. Everything below it
+ * remains ordinary editable blocks, including references and code. */
+export function conversationCard(
+  input: Conversation,
+  zh: boolean,
+  media?: ResolvedMedia,
+): RichNode {
+  const { source: published, title, turns, missing } = validConversation(input);
+  const source = published ?? privateChatLink(input.source);
+  if (!source) throw new ImportProblem("private");
+  const content: RichNode[] = [];
+  // The Markdown reader splits loose lists at blank lines. Keep consecutive
+  // ordered items together, but never number across a paragraph or a turn.
+  for (const node of conversationDoc(
+    { title, turns, missing, source },
+    { zh, embedded: true, media },
+  ).content) {
+    const prev = content.at(-1);
+    if (
+      node.type === "orderedList" &&
+      prev?.type === "orderedList" &&
+      node.content &&
+      prev.content &&
+      Number(node.attrs?.start ?? 1) ===
+        Number(prev.attrs?.start ?? 1) + prev.content.length
+    ) {
+      prev.content.push(...node.content);
+    } else content.push(node);
+  }
+  return {
+    type: "chatShare",
+    attrs: {
+      url: source,
+      title,
+      messages: turns.length,
+      missing: Math.max(
+        0,
+        missing -
+          (media
+            ? [...media.values()].reduce((n, slots) => n + slots.size, 0)
+            : 0),
+      ),
+    },
+    content,
+  };
 }

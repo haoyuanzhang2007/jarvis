@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { applyColumnSettings, type ColumnSettings } from "@/lib/column-layout";
 import { notifyRowChanges, waitForRowWrites } from "@/lib/row-sync";
 import type { DBRow, DBView } from "./database-types";
 import { movedRow, movedViews, type SavedMove } from "./move-projection";
@@ -61,8 +62,23 @@ export function useSavedMoves(rows: DBRow[], views: DBView[]) {
     [router],
   );
 
+  const confirmColumns = useCallback((viewId: string, columns: ColumnSettings) => {
+    const base = current.current;
+    if (!base) return;
+    setSnapshot(previous => {
+      const local = previous?.base === base ? previous : undefined;
+      const input = local?.value ?? base;
+      const views = input.views.map(view => view.id === viewId
+        ? { ...view, config: applyColumnSettings(view.config ?? {}, columns) }
+        : view);
+      // A width or visibility change has no computed fields to refresh.
+      // Keep any pending row refresh, including changes in another view.
+      return { base, value: { ...input, views }, revision: local?.revision ?? 0 };
+    });
+  }, []);
+
   useEffect(() => {
-    if (!snapshot) return;
+    if (!snapshot?.revision) return;
     let live = true;
     const timer = window.setTimeout(async () => {
       await waitForRowWrites();
@@ -82,5 +98,6 @@ export function useSavedMoves(rows: DBRow[], views: DBView[]) {
     initialRows: local ? snapshot.value.rows : rows,
     storedViews: local ? snapshot.value.views : views,
     confirmMove,
+    confirmColumns,
   };
 }

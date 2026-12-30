@@ -47,6 +47,30 @@ describe("toAvatarUsers", () => {
 });
 
 describe("AvatarStack render", () => {
+  it("gives all faces and the overflow a single keyboard-accessible trigger", () => {
+    const users = toAvatarUsers([
+      { id: "u1", name: "Jun", email: "private@example.org" },
+      { id: "u2", name: "Jun" },
+      { id: " u2 ", name: "Duplicate" },
+      { id: "u3", name: "An" },
+    ]);
+    const html = render({ users, max: 1, locale: "zh" });
+    expect(html.match(/<button\b/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="成员"');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("+2");
+    expect(html).not.toContain("private@example.org");
+    expect(html).not.toContain("Duplicate");
+  });
+
+  it("keeps an overflow-only stack usable", () => {
+    const users = toAvatarUsers([{ id: "u1", name: "Jun" }]);
+    const html = render({ users, max: 0 });
+    expect(html).toContain("+1");
+    expect(html).toContain('aria-haspopup="dialog"');
+  });
+
   it("announces the room with the engine's presence sentence", () => {
     const users = toAvatarUsers([
       { id: "u1", name: "Ada Lovelace" },

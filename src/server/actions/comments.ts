@@ -1,5 +1,7 @@
 "use server";
 
+import { reasonId } from "@/lib/shelf";
+import { mirrorReason } from "../shelf/reason";
 import { revalidatePath } from "next/cache";
 import type { SharePermission, WorkspaceRole } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -575,7 +577,14 @@ export async function editCommentAction(
 
   if (readAnswer(comment.agent))return {error:"Agent replies belong to the work log."};
   if (readAssignment(comment.agent))return {error:"Post a follow-up to change an agent request."};
-  await prisma.comment.update({ where: { id: commentId }, data: { body: text } });
+  if (commentId === reasonId(comment.pageId)) {
+    await prisma.$transaction(async tx => {
+      await tx.comment.update({ where: { id: commentId }, data: { body: text } });
+      await mirrorReason(tx, comment.pageId, text);
+    });
+  } else {
+    await prisma.comment.update({ where: { id: commentId }, data: { body: text } });
+  }
   await logActivity({
     workspaceId: comment.page.workspaceId,
     actorId: user.id,
@@ -682,7 +691,14 @@ export async function deleteCommentAction(
   if (comment.authorId !== user.id && !canModerate) {
     return { error: "You can only delete your own comments." };
   }
-  await prisma.comment.delete({ where: { id: commentId } });
+  if (commentId === reasonId(comment.pageId)) {
+    await prisma.$transaction(async tx => {
+      await tx.comment.delete({ where: { id: commentId } });
+      await mirrorReason(tx, comment.pageId, "");
+    });
+  } else {
+    await prisma.comment.delete({ where: { id: commentId } });
+  }
   await logActivity({
     workspaceId: comment.page.workspaceId,
     actorId: user.id,

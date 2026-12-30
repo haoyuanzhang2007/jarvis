@@ -12,6 +12,8 @@
  * page in `localStorage` instead of only in the live editor view.
  */
 
+import { documentFeatures } from "../document-features";
+import { ComposedInput, isCompositionKey } from "../use-composed-input";
 import { columnWidth } from "@/lib/article-columns";
 import { columnWeight, mergeLastColumn, moveInColumns, resizePair } from "../column-edit";
 import { jumpToHeading } from "../heading-jump";
@@ -107,13 +109,27 @@ export function checkboxTickMotion(checked: boolean): CheckboxTickMotion {
   };
 }
 
-/**
- * Play the to-do tick for a checkbox the user just toggled: a short scale/opacity
- * pop on the check, then the strikethrough colour fading in on the sibling text.
- * Pure presentation — reads the rendered DOM only, never the document, and
- * no-ops under reduced motion. `input.checked` already holds the new value when
- * the DOM `change` event reaches the editor.
- */
+const taskMotion = new WeakMap<HTMLElement, Animation>();
+
+function playTick(node: HTMLElement, from: Keyframe, to: Keyframe, duration: number, easing: string) {
+  if (typeof node.animate !== "function") return;
+  const previous = taskMotion.get(node);
+  if (previous?.playState === "running") {
+    // Immediately reversing a tick should start at the displayed frame,
+    // rather than flashing a fully drawn strike or stacking animations.
+    const style = getComputedStyle(node);
+    if (from.transform) from.transform = style.transform;
+    else from.textDecorationColor = style.textDecorationColor;
+    previous.cancel();
+  }
+  const animation = node.animate([from, to], { id: "latent-block-task", duration, easing });
+  taskMotion.set(node, animation);
+  animation.onfinish = animation.oncancel = () => {
+    if (taskMotion.get(node) === animation) taskMotion.delete(node);
+  };
+}
+
+/** The node view has already applied the new value for either pointer or keyboard. */
 export function animateTaskTick(input: HTMLInputElement): void {
   if (prefersReducedMotion()) return;
   const item = input.closest("li[data-checked]");
@@ -122,26 +138,13 @@ export function animateTaskTick(input: HTMLInputElement): void {
   // ProseMirror observes the li. Even a temporary class there causes it
   // to rebuild the task item and cancel the tick on its first frame.
   // The node view owns data-checked. Only animate the existing controls.
-  if (typeof input.animate === "function") {
-    const animation = input.animate(
-      [
-        { transform: "scale(" + motion.initialScale + ")" },
-        { transform: "scale(1)" },
-      ],
-      { duration: motion.draw, easing: motion.easing },
-    );
-    animation.addEventListener("finish", () => animation.cancel());
-  }
+  playTick(input, { transform: "scale(" + motion.initialScale + ")" }, { transform: "scale(1)" },
+    motion.draw, motion.easing);
   for (const text of item.querySelectorAll<HTMLElement>(":scope > div > p")) {
-    if (typeof text.animate !== "function") continue;
-    const fade = text.animate(
-      [
-        { textDecorationLine: "line-through", textDecorationColor: input.checked ? "transparent" : "currentColor" },
-        { textDecorationLine: "line-through", textDecorationColor: input.checked ? "currentColor" : "transparent" },
-      ],
-      { duration: motion.strike, easing: motion.easing },
-    );
-    fade.addEventListener("finish", () => fade.cancel());
+    playTick(text,
+      { textDecorationLine: "line-through", textDecorationColor: input.checked ? "transparent" : "currentColor" },
+      { textDecorationLine: "line-through", textDecorationColor: input.checked ? "currentColor" : "transparent" },
+      motion.strike, motion.easing);
   }
 }
 
@@ -331,7 +334,7 @@ export const Toggle = Node.create<{ locale: string; pageId?: string }>({
         ({ commands }) =>
           commands.insertContent({
             type: this.name,
-            attrs: { titleFirst: true, open: false },
+            attrs: { titleFirst: true, open: true },
             content: [{ type: "paragraph", ...(attrs?.summary ? {content:[{ type:"text",text:attrs.summary }]} : {}) }],
           }),
     };
@@ -427,12 +430,12 @@ function ToggleView({
             <path fill="currentColor" d="M3.5 2.9c0-.74.8-1.2 1.44-.83l8.68 5.1a.96.96 0 0 1 0 1.66l-8.68 5.1a.96.96 0 0 1-1.44-.83z"/>
           </svg>
         </button>
-        {!rich && <input value={String(node.attrs.summary ?? "")}
+        {!rich && <ComposedInput value={String(node.attrs.summary ?? "")}
           placeholder={t(locale, "blockToggle")}
           readOnly={!editor.isEditable}
-          onChange={e => updateAttributes({summary:e.target.value})}
+          onCommit={summary => updateAttributes({summary})}
           onKeyDown={e => {
-            if(e.nativeEvent.isComposing || e.key!=="Enter")return;
+            if(isCompositionKey(e.nativeEvent) || e.key!=="Enter")return;
             e.preventDefault();
             if (e.metaKey || e.ctrlKey) toggle();
             else focusBody();
@@ -582,17 +585,19 @@ function toggleHeadingWidget(
     event.stopPropagation();
     const heading = button.parentElement;
     const keyboard = event.detail === 0;
+    const glyph = button.querySelector("svg");
+    const from = glyph && !prefersReducedMotion() ? getComputedStyle(glyph).transform : null;
     const tr = view.state.tr.setMeta(toggleHeadingPluginKey, { toggle: headingId });
     if (!collapsed) keepCaretVisible(tr, outlineOf(tr.doc).filter(item => item.id === headingId));
     view.dispatch(tr);
     // The decoration is replaced with its new aria-expanded value.
     const next = heading?.querySelector<HTMLButtonElement>("[data-toggle-heading]");
     if (keyboard) next?.focus({ preventScroll: true });
-    if (!prefersReducedMotion()) {
+    if (from) {
       next?.querySelector("svg")?.animate?.([
-        { transform: collapsed ? "rotate(0deg)" : "rotate(90deg)" },
+        { transform: from },
         { transform: collapsed ? "rotate(90deg)" : "rotate(0deg)" },
-      ], { duration: DUR.fast, easing: EASE.smooth });
+      ], { id: "latent-block-chevron", duration: DUR.fast, easing: EASE.smooth });
     }
   });
   return button;
@@ -753,6 +758,8 @@ export const ToggleHeading = Extension.create<{ locale: string; pageId: string }
         ? this.options.pageId
         : currentToggleHeadingPageId();
     const storageKey = toggleHeadingStorageKey(pageId);
+    // Cursor movement and bubble-menu transactions do not change sections.
+    let last: { doc: PMNode; collapsed: Set<string>; decorations: DecorationSet } | undefined;
     return [
       new Plugin<ToggleHeadingState>({
         key: toggleHeadingPluginKey,
@@ -792,7 +799,12 @@ export const ToggleHeading = Extension.create<{ locale: string; pageId: string }
           decorations(state: EditorState) {
             const pluginState = toggleHeadingPluginKey.getState(state);
             if (!pluginState) return DecorationSet.empty;
-            return toggleHeadingDecorations(state.doc, pluginState.collapsed, locale);
+            const { doc } = state;
+            const { collapsed } = pluginState;
+            if (last?.doc === doc && last.collapsed === collapsed) return last.decorations;
+            const decorations = toggleHeadingDecorations(doc, collapsed, locale);
+            last = { doc, collapsed, decorations };
+            return decorations;
           },
         },
       }),
@@ -841,7 +853,7 @@ function pullQuoteBlock(node: PMNode): PullQuoteBlock {
 }
 
 /** Identifies the pull-quote plugin (its decoration provider). */
-export const pullQuotePluginKey = new PluginKey("pullQuote");
+export const pullQuotePluginKey = new PluginKey<DecorationSet>("pullQuote");
 
 /**
  * Decorations for every top-level pull quote in `doc`: the blockquote gets the
@@ -856,20 +868,11 @@ export const pullQuotePluginKey = new PluginKey("pullQuote");
  * the lib's strip unchanged — is left as a plain paragraph.
  */
 export function pullQuoteDecorations(doc: PMNode): DecorationSet {
-  const blocks: PMNode[] = [];
-  const offsets: number[] = [];
-  doc.forEach((node, offset) => {
-    blocks.push(node);
-    offsets.push(offset);
-  });
-
   const decorations: Decoration[] = [];
-  for (let index = 0; index < blocks.length; index += 1) {
-    const node = blocks[index];
-    if (node.type.name !== "blockquote" || node.attrs.size !== "large") continue;
+  for (const { node, index, pos: start } of documentFeatures(doc).quotes) {
     if (node.textContent.trim() === "") continue;
 
-    const next = blocks[index + 1];
+    const next = doc.maybeChild(index + 1);
     const pair: PullQuoteBlock[] = [pullQuoteBlock(node)];
     if (next && next.type.name === "paragraph") pair.push(pullQuoteBlock(next));
 
@@ -878,7 +881,6 @@ export function pullQuoteDecorations(doc: PMNode): DecorationSet {
     if (!parsed.ok) continue;
     if (!validatePullQuote(parsed.value).ok) continue;
 
-    const start = offsets[index];
     decorations.push(
       Decoration.node(start, start + node.nodeSize, {
         class: "latent-pull-quote",
@@ -897,7 +899,7 @@ export function pullQuoteDecorations(doc: PMNode): DecorationSet {
       quote.attribution !== undefined &&
       quote.attribution !== rawNext;
     if (isAttribution && next) {
-      const attrStart = offsets[index + 1];
+      const attrStart = start + node.nodeSize;
       decorations.push(
         Decoration.node(attrStart, attrStart + next.nodeSize, {
           class: "latent-pull-quote-attribution",
@@ -938,11 +940,11 @@ export const PullQuote = Extension.create({
     return [
       new Plugin({
         key: pullQuotePluginKey,
-        props: {
-          decorations(state: EditorState) {
-            return pullQuoteDecorations(state.doc);
-          },
+        state: {
+          init: (_, state) => pullQuoteDecorations(state.doc),
+          apply: (tr, previous) => tr.docChanged ? pullQuoteDecorations(tr.doc) : previous,
         },
+        props: { decorations: state => pullQuotePluginKey.getState(state) },
       }),
     ];
   },
@@ -1406,16 +1408,13 @@ const tocAnchors = new PluginKey<{ items: TocItem[]; decorations: DecorationSet 
 function tocAnchorDecorations(doc: PMNode) {
   const headings: TocHeading[] = [];
   const ranges: { from: number; to: number }[] = [];
-  doc.descendants((node, pos) => {
-    if (node.type.name === "heading") {
-      const text = node.textContent.trim();
-      if (text) {
-        headings.push({ level: Number(node.attrs.level) || 1, text, pos });
-        ranges.push({ from: pos, to: pos + node.nodeSize });
-      }
+  for (const { node, pos } of documentFeatures(doc).headings) {
+    const text = node.textContent.trim();
+    if (text) {
+      headings.push({ level: Number(node.attrs.level) || 1, text, pos });
+      ranges.push({ from: pos, to: pos + node.nodeSize });
     }
-    return true;
-  });
+  }
   const items = buildTocItems(headings);
   const decorations = DecorationSet.create(doc, items.map((item, index) =>
     Decoration.node(ranges[index].from, ranges[index].to, { id: tocAnchorId(item.slug) }),

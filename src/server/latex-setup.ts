@@ -1,3 +1,4 @@
+import { windowsHost } from "../lib/desktop-host";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -17,7 +18,13 @@ import type {
   TexSetupAction,
   SetupError,
 } from "../lib/latex-setup";
-import { texCache, texEngine, TexError } from "./latex-compiler";
+import {
+  texCache,
+  texEngine,
+  TexError,
+  texWindowsEnvironment,
+  windowsTypeset,
+} from "./latex-compiler";
 import { fullMarker, installBundle } from "./latex-bundle";
 import { samples } from "./latex-presets";
 
@@ -63,6 +70,7 @@ export async function prepareCommon(
     let n = 0;
     const options = {
       cwd: dir,
+      windowsHide: true,
       timeout: 360_000,
       killSignal: "SIGKILL" as const,
       signal,
@@ -75,6 +83,7 @@ export async function prepareCommon(
         TMPDIR: dir,
         XDG_CONFIG_HOME: dir,
         TECTONIC_CACHE_DIR: cache,
+        ...(windowsHost() ? texWindowsEnvironment(cache, dir) : {}),
       },
     };
     for (const [name, source] of inputs) {
@@ -86,7 +95,11 @@ export async function prepareCommon(
         n++;
         continue;
       }
-      await writeFile(join(dir, input), source, { mode: 0o600 });
+      await writeFile(
+        join(dir, input),
+        windowsHost() ? windowsTypeset(source) : source,
+        { mode: 0o600 },
+      );
       const offline = ["-X", "compile", "--untrusted", "--only-cached", input];
       // Always try offline first. Only these fixed, versioned inputs may
       // cause network requests. Never retry a user's source online.

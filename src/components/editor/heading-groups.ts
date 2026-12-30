@@ -1,3 +1,4 @@
+import { documentFeatures } from "./document-features";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
@@ -48,7 +49,7 @@ export function outlineOf(doc: PMNode) {
       }
     });
   }
-  visit(doc, 0, "");
+  if (documentFeatures(doc).headings.length) visit(doc, 0, "");
   outlines.set(doc, result);
   return result;
 }

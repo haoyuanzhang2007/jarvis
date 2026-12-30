@@ -596,7 +596,7 @@ function DatabaseViewBody({
   const [changing, startTransition] = useTransition();
   const { run: runAction } = useAction(locale);
   const { push: pushGlobal, pushPending } = useUndoRedo();
-  const { initialRows, storedViews, confirmMove } = useSavedMoves(serverRows, serverViews);
+  const { initialRows, storedViews, confirmMove, confirmColumns } = useSavedMoves(serverRows, serverViews);
   const [scheduleTools, setScheduleTools] = useState<HTMLDivElement | null>(null);
   const [formToolbar, setFormToolbar] = useState<HTMLDivElement | null>(null);
   const [extraRows, setExtraRows] = useState<DBRow[]>([]);
@@ -1162,12 +1162,20 @@ function DatabaseViewBody({
     setOptimisticViews(new Map(pendingConfig.current));
     startTransition(async () => {
       try {
+        const columns = activeView.type === "TABLE" && typeof patch.columnLayout === "string" &&
+          Object.keys(patch).every(key => key === "columnLayout" || key === "visiblePropertyIds")
+          ? { columnLayout: patch.columnLayout, visiblePropertyIds: next.visiblePropertyIds }
+          : undefined;
         const membership = ["filters", "filterMode", "filterTree", "filterBuilder", "breakdown"]
           .some(key => Object.hasOwn(patch, key));
-        const update = updateViewAction(id, { config: next });
-        const result = await (membership ? trackRowWrite(update) : update);
+        // A width or order change also has to survive an immediate reload.
+        // Only membership changes need to invalidate other projections.
+        const result = await trackRowWrite(updateViewAction(id, columns ? { columns } : { config: next }));
         if ("error" in result) {
           toast.error(result.error);
+          releaseConfig(id, next);
+        } else if (columns) {
+          confirmColumns(id, columns);
           releaseConfig(id, next);
         } else {
           // updateViewAction revalidates /w and delivers the new view with

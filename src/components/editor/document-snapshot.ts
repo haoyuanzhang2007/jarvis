@@ -43,10 +43,15 @@ export function documentSnapshot(doc: PMNode): DraftSnapshot {
   };
 }
 
-/** StarterKit appends a paragraph on the first transaction after a terminal
- * list, heading or atom. Seed that caret position before the first focus or
- * comment decoration, otherwise simply reading a document becomes a save.
- * The persisted baseline stays exactly as returned by the server. */
+/** These blocks already handle Return and leaving the block. Pre-adding
+ * a paragraph below them leaves a second empty row after that keystroke.
+ * Keep the same policy on first load and during editing. */
+export const writableEndBlocks = [
+  "paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "toggle",
+];
+
+/** Seed the caret below atoms, code and tables before the first transaction
+ * so focusing an existing document cannot itself trigger a save. */
 export function editingDocument(input: unknown) {
   const doc = (input as {
     type?: string;
@@ -59,7 +64,7 @@ export function editingDocument(input: unknown) {
     doc.type !== "doc" ||
     !Array.isArray(doc.content) ||
     !doc.content.length ||
-    doc.content.at(-1)?.type === "paragraph"
+    writableEndBlocks.includes(doc.content.at(-1)?.type ?? "")
   )
     return doc;
   return { ...doc, content: [...doc.content, { type: "paragraph" }] };

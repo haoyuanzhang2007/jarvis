@@ -302,3 +302,43 @@ describe("Account-wide quota shown in chat and settings", () => {
     expect(status.resetCredits).toBeUndefined();
   });
 });
+
+it("reports only this turn's retries and recovery without replaying or leaking diagnostics",async()=>{
+  const retry = method("error",{willRetry:true,error:{message:"PRIVATE"}});
+  const peer=fake({},[method("error",{willRetry:true,turnId:"other"}),retry,retry,
+    method("item/started",{item:{type:"reasoning",content:"PRIVATE"}}),delta,finish]);
+  const onStage=vi.fn();
+  expect(await peer.run({onStage})).toBe("answer");
+  expect(onStage.mock.calls.map(([s])=>s)).toEqual([
+    {phase:"checking"},{phase:"starting"},{phase:"accepted"},
+    {phase:"retrying",attempt:1},{phase:"retrying",attempt:2},{phase:"resumed"},{phase:"thinking"},
+  ]);
+  expect(peer.outgoing.filter(m=>m.method==="turn/start")).toHaveLength(1);
+});
+
+describe("local sidebar continuity", () => {
+  const chat = (key: string, previous: string | null, next: string): CodexRequest["continuity"] => ({
+    key, previous, next, frame:{open:"<new>",close:"</new>"}, scope:"owner", input:"fresh context only",
+  });
+  it("keeps one ephemeral thread and sends only fresh context on follow-up",async()=>{
+    const peer=fake();
+    await peer.run({continuity:chat("a",null,"1")});
+    await peer.run({continuity:chat("a","1","2")});
+    expect(peer.outgoing.filter(m=>m.method==="thread/start")).toHaveLength(1);
+    expect(peer.outgoing.filter(m=>m.method==="account/read")).toHaveLength(2);
+    expect(peer.outgoing.filter(m=>m.method==="turn/start").map(m=>m.params?.input)).toMatchObject([
+      [{text:args.input}], [{text:"fresh context only"}],
+    ]);
+  });
+  it.each(["scope","history","tools","system","other chat"])("isolates changed %s",async mode=>{
+    const key="boundary-"+mode;
+    const a=fake(),b=fake();
+    await a.run({continuity:chat(key,null,"1")});
+    const follow=chat(mode==="other chat"?"other":key,mode==="history"?"different":"1","2")!;
+    if(mode==="scope")follow.scope="restricted";
+    await b.run({continuity:follow,...(mode==="system"?{system:"other instructions"}:{}),
+      ...(mode==="tools"?{tools:{definitions:[],call:vi.fn()}}:{})});
+    expect(b.outgoing.filter(m=>m.method==="thread/start")).toHaveLength(1);
+    expect(b.outgoing.at(-1)?.params?.input).toMatchObject([{text:args.input}]);
+  });
+});

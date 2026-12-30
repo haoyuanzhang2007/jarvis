@@ -1,3 +1,4 @@
+import { localMode, localRequest } from "@/lib/local-mode";
 import { NextResponse } from "next/server";
 import { recordImport } from "@/server/import-history";
 import { revalidatePath } from "next/cache";
@@ -56,6 +57,42 @@ export async function POST(request: Request) {
   if (!access || !canEditContent(access.role)) return error("denied", 403);
 
   try {
+    if (payload.action === "private") {
+      // No private URL or chat data is needed to check local edit access.
+      if (!localMode() || !localRequest(request.headers))
+        return error("denied", 403);
+      return respond({ authorized: true });
+    }
+    if (payload.action === "illustrations") {
+      if (!localMode() || !localRequest(request.headers))
+        return error("denied", 403);
+      const pageId = line(payload.pageId);
+      if (!pageId || pageId.length > 120) return error("format");
+      const { importIllustrations } = await import("@/server/chat-media");
+      const copies = await importIllustrations(
+        { workspaceId, userId: user.id, role: access.role },
+        pageId,
+        payload.urls,
+        AbortSignal.any([request.signal, AbortSignal.timeout(60000)]),
+      );
+      return respond({ copies });
+    }
+    if (payload.action === "media") {
+      if (!localMode() || !localRequest(request.headers))
+        return error("denied", 403);
+      const url = shareURL(line(payload.url)),
+        pageId = line(payload.pageId);
+      if (!url || !pageId || pageId.length > 120) return error("format");
+      const { prepareShareMedia } = await import("@/server/chat-media");
+      const block = await prepareShareMedia(
+        { workspaceId, userId: user.id, role: access.role },
+        pageId,
+        url,
+        payload.zh === true,
+        AbortSignal.any([request.signal, AbortSignal.timeout(100000)]),
+      );
+      return respond({ block });
+    }
     if (payload.action === "share") {
       const url = line(payload.url);
       if (url.length > 2048) return error("private");
@@ -63,7 +100,9 @@ export async function POST(request: Request) {
       // and request limits as the server reader. It accepts only a UUID.
       if (payload.reader === "mac") {
         const canonical = shareURL(url);
-        return canonical ? respond({ id: canonical.slice(-36) }) : error("private");
+        return canonical
+          ? respond({ id: canonical.slice(-36) })
+          : error("private");
       }
       return respond({ conversation: await sharedConversation(url) });
     }

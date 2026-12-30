@@ -1,6 +1,7 @@
 "use client";
 
 import { PageGlyph } from "@/components/page-glyph";
+import { ComposedInput, isCompositionKey } from "../use-composed-input";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { LinkedDatabaseOptions } from "./linked-database-node";
@@ -352,7 +353,7 @@ export function LinkedDatabaseView({ node, updateAttributes, deleteNode, extensi
             onKeyDown={(event) => {
               // Escape abandons a repoint, leaving the node bound to its current
               // database (a fresh, unbound node has nothing to cancel back to).
-              if (event.key === "Escape" && picking) {
+              if (event.key === "Escape" && picking && !isCompositionKey(event.nativeEvent)) {
                 event.preventDefault();
                 setQuery("");
                 setPicking(false);
@@ -1178,10 +1179,10 @@ function LinkedViewSettingsPanel({
               ))}
             </select>
             {!noValue.has(leaf.op) && (
-              <input
+              <ComposedInput
                 aria-label={t(locale, "filterGroupValueAria")}
                 value={leaf.value ?? ""}
-                onChange={(event) => changeFilter(leaf, { value: event.target.value })}
+                onCommit={(value) => changeFilter(leaf, { value })}
                 className="h-7 min-w-20 flex-1 rounded-control border border-border bg-bg px-1"
               />
             )}

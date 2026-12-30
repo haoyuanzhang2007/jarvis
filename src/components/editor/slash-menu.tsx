@@ -8,9 +8,14 @@ import { XPostMark } from "@/components/x-post/mark";
 import {ChatImportDialog} from "@/components/chat-import";
 import { rememberPaint } from "./repeat-paint";
 import { blockShortcut } from "@/lib/block-type-keys";
-import { useIsMac } from "@/lib/use-is-mac";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { applyBlockType,digitForBlock } from "./turn-block";
 import { consumeSlash } from "./slash-history";
+import { insertedTable } from "./table-navigation";
+import { separateEdit } from "./edit-history";
+import { dismissTrigger, triggerDismissed } from "./dismissed-trigger";
+import { isHistoryTransaction } from "@tiptap/pm/history";
+import type { Transaction } from "@tiptap/pm/state";
 import { prepareTransform } from "./toggle-edit";
 import { VIEW_TYPES, ViewIcon, type ViewTypeName } from "../database/view-kinds";
 import {useEditorSkills,type EditorSkill} from "./skill-commands";
@@ -80,7 +85,7 @@ import { applyBlockAction } from "./block-command-keys";
 import { useFloatingHost } from "@/components/ui/floating-layer";
 import { Z } from "@/lib/design-tokens";
 import type { AttachmentKind } from "./media-insert";
-import { useCaretMenu } from "./use-caret-menu";
+import { useCaretListbox, useCaretMenu } from "./use-caret-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TOGGLE_LEVELS, convertibleLabels, formatHeading, colorTextBlock } from "./block-format";
@@ -271,7 +276,11 @@ const SLASH_ITEMS: SlashItem[] = [
   { label: "Page", icon: <File />, hint: "Create a subpage inside this page", keywords: "page child subpage new", group: "basic", create: "PAGE" },
   blockItem("callout"),
   blockItem("quote"),
-  { label: "Table", labelKey: "blockTable", hint: "3×3 table", hintKey: "tableHint", icon: <TableIcon className="h-4 w-4" />, keywords: "table grid rows", group: "basic", run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run() },
+  { label: "Table", labelKey: "blockTable", hint: "3×3 table", hintKey: "tableHint", icon: <TableIcon className="h-4 w-4" />, keywords: "table grid rows", group: "basic",
+    run: c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: false }).command(({ tr }) => {
+      separateEdit(tr).setMeta(insertedTable, true);
+      return true;
+    }).run() },
   { label: "Divider", labelKey: "blockDivider", hint: "Visual separator", hintKey: "dividerHint", icon: <Minus />, keywords: "divider hr separator line", shortcut: "---", group: "basic", run: (c) => c.setHorizontalRule().run() },
   { label: "Link to page", hint: "Choose an existing page or mention", icon: <Link2 />, keywords: "link to page mention reference", shortcut: "@", group: "basic", run: (c) => c.insertContent("@").run() },
   ...(["h5", "h6"] as const).map((type) => ({ ...blockItem(type), group: "advanced" as const })),
@@ -394,7 +403,7 @@ const SLASH_ITEMS: SlashItem[] = [
   { label: "Table of contents", labelKey: "blockTableOfContents", hint: "Outline of headings", hintKey: "tocHint", icon: <ListTree className="h-4 w-4" />, keywords: "toc outline contents", group: "basic", run: (c) => c.setTableOfContents().run() },
   {
     label: "LaTeX document",
-    hint: "Typeset a document with XeTeX on this Mac",
+    hint: "Typeset a document with XeTeX on this computer",
     icon: <FileText className="h-4 w-4" />,
     keywords: "tex latex document xelatex tikz pgfplots 论文 文档 排版 本地编译 数学",
     group: "advanced",
@@ -463,6 +472,12 @@ const GROUP_ORDER_SET = new Set<string>(SLASH_GROUP_ORDER);
 
 function normalizedQuery(query: string): string {
   return query.trim().replace(/^\//, "");
+}
+
+/** The macOS Pinyin IME inserts syllable boundaries (ca'l, shu'qian).
+ * Strip them for local matching only, never from the editable document. */
+export function previewSlashQuery(prefix: string, marked: string) {
+  return prefix + marked.replace(/([a-z])['’](?=[a-z])/gi, "$1");
 }
 
 /**
@@ -604,6 +619,12 @@ const inputHints: Record<string,string> = {
   "Toggle heading 1":"# >", "Toggle heading 2":"## >", "Toggle heading 3":"### >",
 };
 
+function slashItemTitle(item: SlashMenuItem, locale: string) {
+  if (item.itemKey) return item.label;
+  if (slashTitles[item.label] && /^(en|zh)/.test(locale)) return desktopLabel(locale, slashTitles[item.label]);
+  return item.labelKey ? t(locale, item.labelKey) : desktopLabel(locale, item.label);
+}
+
 export type SlashMenuSurfaceProps<T extends SlashMenuItem = SlashMenuItem> = {
   apple?: boolean;
   rows: readonly SlashRow[];
@@ -618,6 +639,7 @@ export type SlashMenuSurfaceProps<T extends SlashMenuItem = SlashMenuItem> = {
   onDismiss?: () => void;
   above?: boolean;
   panelRef?: React.Ref<HTMLDivElement>;
+  input?: HTMLElement;
 };
 
 /**
@@ -640,6 +662,7 @@ export function SlashMenuSurface<T extends SlashMenuItem>({
   onDismiss,
   above = false,
   panelRef,
+  input,
 }: SlashMenuSurfaceProps<T>) {
   const sections: { group: SlashGroupId; items: { item: T; index: number }[] }[] = [];
   for (const row of rows) {
@@ -665,6 +688,9 @@ export function SlashMenuSurface<T extends SlashMenuItem>({
   const [hover,setHover]=useState<number|null>(null);
   const [tip,setTip]=useState<{button:HTMLButtonElement;index:number;query:string}|null>(null);
   const target=sections.flatMap(section=>section.items).find(entry=>entry.index===active)?.item;
+  const listId = description + "-commands";
+  const optionId = target ? listId + "-" + active : undefined;
+  useCaretListbox(input, listId, optionId);
   const previews=keyboard || hover===active;
   useEffect(()=>{
     const button=activeRef.current;
@@ -724,7 +750,9 @@ export function SlashMenuSurface<T extends SlashMenuItem>({
         /></div>
       ) : (
         <div
+          id={listId}
           role="listbox"
+          aria-activedescendant={optionId}
           onScroll={event => {
             const list = event.currentTarget;
             fadeList(list);
@@ -755,16 +783,16 @@ export function SlashMenuSurface<T extends SlashMenuItem>({
               {commandRows(groups[groupIndex], viewport, active, windowed, SLASH_ROW).map(position => {
                 const { item, index } = section.items[position];
                 const isActive = index === active;
-                const action = item.shortcut ?? (!item.itemKey ? blockShortcut(item.label, apple) : undefined);
+                const action = item.shortcut ? shortcutText(item.shortcut, !!apple) : (!item.itemKey ? blockShortcut(item.label, apple) : undefined);
                 const hint = !item.itemKey ? inputHints[item.label] : undefined;
                 const context = section.group === "matches" || section.group === "suggested";
                 const category = !item.itemKey && context && item.group &&
                   ["database","embeds","media","colors"].includes(item.group) ? SLASH_GROUP_LABELS[item.group] : null;
-                const title = item.itemKey ? item.label : slashTitles[item.label] && /^(en|zh)/.test(locale) ?
-                  desktopLabel(locale, slashTitles[item.label]) : item.labelKey ? t(locale,item.labelKey) : desktopLabel(locale,item.label);
+                const title = slashItemTitle(item, locale);
                 return (
                   <button
                     key={item.itemKey??item.label}
+                    id={listId + "-" + index}
                     type="button"
                     role="option"
                     data-command={item.itemKey ?? item.label}
@@ -831,6 +859,13 @@ export function SlashMenuSurface<T extends SlashMenuItem>({
         </button>
       </div>
       <div className="slash-keyboard sr-only">
+        {/* Mac WebKit may expose only headings of a grouped listbox in
+            its accessibility tree while focus stays on the editable text. */}
+        {apple && input && target && (keyboard || hover === null) && (
+          <span role="status" aria-live="polite" aria-atomic="true">
+            {slashItemTitle(target, locale)} · {active + 1} / {count}
+          </span>
+        )}
         <span className="flex items-center gap-1">
           <Kbd size="xs">↑</Kbd>
           <Kbd size="xs">↓</Kbd>
@@ -859,14 +894,14 @@ export function SlashMenuSurface<T extends SlashMenuItem>({
 
 type SlashRange = { from: number; to: number; query: string; fromButton: boolean };
 
-function commandRange(editor: Editor, buttonAt: number | null): SlashRange | null {
+function commandRange(editor: Editor, buttonAt: number | null, composingSlash?: number): SlashRange | null {
   const { $from, empty, from } = editor.state.selection;
   if (!empty || !editor.isEditable || !$from.parent.isTextblock ||
     $from.parent.type.spec.code || editor.isActive("code") || editor.isActive("link")) return null;
   const start = Math.max(0, $from.parentOffset - 67);
   const before = $from.parent.textBetween(start, $from.parentOffset, "\n",
     (leaf) => leaf.type.name === "hardBreak" ? "\n" : "\ufffc");
-  const match = slashTrigger(before);
+  const match = slashTrigger(before, composingSlash === undefined ? undefined : composingSlash - (from - before.length));
   if (match) return { from: from - match.length, to: from, query: match.query, fromButton: false };
   if (buttonAt !== null && buttonAt === $from.start() && before.length <= 64 &&
     !/[/／\n\uFFFC]/.test(before)) {
@@ -915,8 +950,14 @@ export function matchingCommands(query: string, recentIds: string[]) {
   if (!group && ["custom","自定义"].includes(term)) {
     return ["Custom view","Custom page","Custom block"].flatMap(id=>pool.filter(item=>item.id===id));
   }
-  if (!group && term === "c") {
-    const first = ["Callout","Code","Dashboard view","Custom view","Calendar view","Linked database"];
+  // Keep the common short forms stable even after a calendar or outline was
+  // recently used. A longer name such as /calendar or /tabs still wins.
+  const first = !group && (
+    term === "c" ? ["Callout","Code","Dashboard view","Custom view","Calendar view","Linked database"] :
+    term === "cal" ? ["Callout","Calendar view","Calendar"] :
+    term === "tab" ? ["Table","Table view","Tabs","Table of contents"] : null
+  );
+  if (first) {
     return [...first.flatMap(id => pool.filter(item => item.id === id)),
       ...commands.filter(item => !first.includes(item.id))];
   }
@@ -985,8 +1026,10 @@ export function SlashMenu({
   const [active, setActive] = useState(0);
   const [keyboard,setKeyboard]=useState(false);
   const rangeRef = useRef<SlashRange | null>(null);
+  const composingSlash = useRef<number | undefined>(undefined);
+  const [preview, setPreview] = useState<string | null>(null);
   const [recentIds, setRecentIds] = useState<string[]>([]);
-  const query = range?.query ?? "";
+  const query = preview ?? range?.query ?? "";
 
   const skillMenu=useEditorSkills(editor,locale);
   const hasContent=!!skillTarget(editor,range);
@@ -1031,8 +1074,16 @@ export function SlashMenu({
 
   const close = useCallback(() => {
     rangeRef.current = null;
+    composingSlash.current = undefined;
+    setPreview(null);
     setRange(null);
   }, []);
+  const dismiss = useCallback(() => {
+    const current = rangeRef.current;
+    if (current && !current.fromButton && !editor.isDestroyed && !editor.view.composing)
+      dismissTrigger(editor.view, current.from);
+    close();
+  }, [editor, close]);
 
   useEffect(() => {
     setRecentIds(readRecent());
@@ -1041,17 +1092,22 @@ export function SlashMenu({
     let frame = 0;
     const update = (fromButton = false) => {
       if (editor.isDestroyed || composing || editor.view.composing) return;
+      setPreview(null);
       if (!fromButton && !editor.isFocused && !rangeRef.current?.fromButton) return;
       const previous = rangeRef.current;
       const start = fromButton ? editor.state.selection.from
         : previous?.fromButton ? previous.from : null;
-      const current = commandRange(editor, start);
-      if (!current) return close();
+      const current = commandRange(editor, start, composingSlash.current);
+      if (!current || (!fromButton && triggerDismissed(editor.state, current.from))) return close();
+      if (current.from !== composingSlash.current || current.to - current.from === current.query.length + 1) {
+        composingSlash.current = undefined;
+      }
       if (previous?.query !== current.query || previous.from !== current.from) {setActive(0);setKeyboard(false);}
       rangeRef.current = current;
       setRange(current);
     };
-    const handleUpdate = () => update();
+    const handleUpdate = (event?: { transaction: Transaction }) =>
+      event && isHistoryTransaction(event.transaction) ? close() : update();
     const handleSelection = ({ transaction }: { transaction: { docChanged: boolean } }) => {
       if (transaction.docChanged) return;
       const current = rangeRef.current;
@@ -1064,17 +1120,29 @@ export function SlashMenu({
       if (event.relatedTarget) close();
     };
     const show = () => update(true);
-    const startComposition = () => { composing = true; };
+    const startComposition = () => {
+      composing = true;
+      if (!rangeRef.current) return;
+      if (!rangeRef.current.fromButton && !rangeRef.current.query) composingSlash.current = rangeRef.current.from;
+      setActive(0);
+      setKeyboard(false);
+      setPreview(rangeRef.current.query);
+    };
+    const previewComposition = (event: CompositionEvent) => {
+      const current = rangeRef.current;
+      if (composing && current) setPreview(previewSlashQuery(current.query, event.data ?? ""));
+    };
     const endComposition = () => {
       composing = false;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(handleUpdate);
+      frame = requestAnimationFrame(() => handleUpdate());
     };
     editor.on("update", handleUpdate);
     editor.on("selectionUpdate", handleSelection);
     editor.on("blur", blur);
     dom.addEventListener(OPEN_BLOCK_PICKER, show);
     dom.addEventListener("compositionstart", startComposition);
+    dom.addEventListener("compositionupdate", previewComposition);
     dom.addEventListener("compositionend", endComposition);
     // This chunk may finish loading just after the user types a slash.
     if (editor.isFocused) update();
@@ -1085,6 +1153,7 @@ export function SlashMenu({
       editor.off("blur", blur);
       dom.removeEventListener(OPEN_BLOCK_PICKER, show);
       dom.removeEventListener("compositionstart", startComposition);
+      dom.removeEventListener("compositionupdate", previewComposition);
       dom.removeEventListener("compositionend", endComposition);
     };
   }, [editor, close]);
@@ -1093,8 +1162,8 @@ export function SlashMenu({
 
   const applySuggestion = useCallback((item: SlashItem) => {
     const current = rangeRef.current;
-    if (!current || editor.isDestroyed) return;
-    const live = commandRange(editor, current.fromButton ? current.from : null);
+    if (!current || editor.isDestroyed || editor.view.composing || preview !== null) return;
+    const live = commandRange(editor, current.fromButton ? current.from : null, composingSlash.current);
     if (!live || live.from !== current.from || live.to !== current.to || live.query !== current.query) return close();
     close();
     if(item.skill){
@@ -1137,10 +1206,10 @@ export function SlashMenu({
     const next = [item.label, ...recentIds.filter((id) => id !== item.label)].slice(0, 6);
     setRecentIds(next);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* optional */ }
-  }, [editor, close, recentIds, onPickFile, onCreate, onWrite, locale,skillMenu]);
+  }, [editor, close, recentIds, onPickFile, onCreate, onWrite, locale,skillMenu,preview]);
 
   useLayoutEffect(() => {
-    if (!range || !placement) return;
+    if (!range || !placement || preview !== null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229 || editor.isDestroyed || editor.view.composing ||
         event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey ||
@@ -1152,24 +1221,25 @@ export function SlashMenu({
       event.stopPropagation();
       if (index !== null) {setKeyboard(true);setActive(index);}
       else if (select) applySuggestion(items[active]);
-      else close();
+      else dismiss();
     };
     // Handle the innermost editor popup before a surrounding Radix dialog
     // sees Escape in its document-capture listener.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [range, placement, items, active, applySuggestion, editor, close]);
+  }, [range, placement, items, active, applySuggestion, editor, dismiss, preview]);
 
   if(importAt!==null)return <ChatImportDialog workspaceId={workspaceId} locale={locale} pageId={pageId} at={importAt} close={()=>setImportAt(null)}/>;
   if (!range || !placement) return null;
   return createPortal(
     <>
-    {placement.input && !range.fromButton && <span className="slash-typing" aria-hidden
+    {placement.input && !range.fromButton && preview === null && <span className="slash-typing" aria-hidden
       style={{ ...placement.input,zIndex:Z.sticky-1 }}>
-      {!query && (locale.startsWith("zh")?"输入以搜索":"Type to search")}
+      {!query && !placement.hideHint && (locale.startsWith("zh")?"输入以搜索":"Type to search")}
     </span>}
     <SlashMenuSurface
       apple={apple}
+      input={preview === null && !editor.isDestroyed ? editor.view.dom : undefined}
       panelRef={panel}
       rows={rows}
       itemById={itemById}
@@ -1180,7 +1250,7 @@ export function SlashMenu({
       style={placement.style}
       keyboard={keyboard}
       onHover={index=>{setKeyboard(false);setActive(index);}}
-      onDismiss={close}
+      onDismiss={dismiss}
       onPick={applySuggestion}
     />
     </>,

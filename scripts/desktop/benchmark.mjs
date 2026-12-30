@@ -3,6 +3,7 @@
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { randomBytes } from "node:crypto";
 import {
   constants,
   cpSync,
@@ -11,6 +12,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
 } from "node:fs";
@@ -25,6 +27,7 @@ import { checkLatex, latexThread } from "./check-latex.mjs";
 import { checkSearch, seedSearch } from "./check-search.mjs";
 import { checkNavigation } from "./check-navigation.mjs";
 import { checkLaunch } from "./check-launch.mjs";
+import { checkReading, readingNotes } from "./check-reading.mjs";
 import { checkOpening } from "./check-opening.mjs";
 import { checkActivity } from "./check-activity.mjs";
 import { checkCanvas } from "./check-canvas.mjs";
@@ -63,14 +66,15 @@ const guide = process.argv.includes("--guide");
 const drafts = process.argv.includes("--drafts");
 const motion = process.argv.includes("--motion");
 const launch = process.argv.includes("--launch");
+const reading = process.argv.includes("--reading");
 const opening = process.argv.includes("--opening");
 const search = process.argv.includes("--search");
 const canvas = process.argv.includes("--canvas");
 const statusCount = process.argv.includes("--many-options") ? 100 : 3;
 assert.ok(
-  [bookmarks, settings, motion, opening, launch, search, latex, canvas, composer, meetings, imports, surfaces, jarvis, guide, drafts, syncOnly, process.argv.includes("--comments")].filter(Boolean)
+  [bookmarks, settings, motion, opening, reading, launch, search, latex, canvas, composer, meetings, imports, surfaces, jarvis, guide, drafts, syncOnly, process.argv.includes("--comments")].filter(Boolean)
     .length < 2,
-  "Choose one of --comments, --bookmarks, --sync, --motion, --opening, --launch, --search, --canvas, --settings, --latex, --jarvis, --guide, --drafts, --meetings, --imports, --surfaces or --composer.",
+  "Choose one of --comments, --bookmarks, --sync, --motion, --opening, --reading, --launch, --search, --canvas, --settings, --latex, --jarvis, --guide, --drafts, --meetings, --imports, --surfaces or --composer.",
 );
 const quiet = { log() {}, warn() {} };
 const paragraph = (id, text) => ({
@@ -336,6 +340,9 @@ async function fixture(dataDir) {
       }
 
       assert.equal(await client.page.count(), 1050);
+      if (reading) await client.page.createMany({
+        data: readingNotes(note, paragraph, visualExample),
+      });
       if (search) await seedSearch(client, scope, paragraph);
       if (latex) {
         await client.page.create({
@@ -762,7 +769,7 @@ async function run() {
     );
   }
   const engine = process.argv.includes("--webkit") ? webkit : chromium;
-  const directory = mkdtempSync(join(tmpdir(), "latent-benchmark-"));
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "latent-benchmark-")));
   const server = join(directory, "app");
   let db, child, browser;
   try {
@@ -775,10 +782,16 @@ async function run() {
         path !== join(source, ".next", "static"),
     });
     for (const assets of ["public", ".next/static"]) {
-      symlinkSync(join(root, assets), join(server, assets), "dir");
+      symlinkSync(join(root, assets), join(server, assets), process.platform === "win32" ? "junction" : "dir");
     }
     const dataDir = join(directory, "data");
     await fixture(dataDir);
+    // The guide runs against an isolated HOME, including its synthetic
+    // OneDrive mount. Never give this test access to a signed-in account.
+    const windows = process.platform === "win32";
+    const guideSync = guide && (windows || process.platform === "darwin");
+    const drive = join(windows ? directory : join(directory, "Library", "CloudStorage"), "OneDrive-Fixture");
+    if (guideSync) mkdirSync(drive, { recursive: true });
     const port = await freePort();
     const url = "http://" + host + ":" + port;
     const texEnv = {};
@@ -796,14 +809,20 @@ async function run() {
       env: {
         PATH: process.env.PATH,
         HOME: directory,
+        ...(windows ? {
+          USERPROFILE: directory, APPDATA: directory, LOCALAPPDATA: directory,
+          SystemRoot: process.env.SystemRoot, TEMP: directory, TMP: directory,
+          OneDrive: guideSync ? drive : "",
+        } : {}),
         LANG: "en_US.UTF-8",
         NODE_ENV: "production",
         PORT: String(port),
         HOSTNAME: host,
         NEXT_TELEMETRY_DISABLED: "1",
         LATENT_LOCAL: "1",
-        ...(launch || opening || bookmarks ? { LATENT_RUNTIME: "desktop" } : {}),
+        ...(launch || opening || reading || bookmarks || motion ? { LATENT_RUNTIME: "desktop" } : {}),
         LATENT_DATA_DIR: dataDir,
+        ...(guideSync ? { STORAGE_DIR: join(dataDir, "uploads"), AUTH_SECRET: randomBytes(32).toString("hex") } : {}),
         ...texEnv,
         DATABASE_URL: db.url,
       },
@@ -825,6 +844,7 @@ async function run() {
     let report;
     if (bookmarks) report = { bookmarks: await checkBookmarks(browser, url) };
     else if (launch) report = { launch: await checkLaunch(browser, url) };
+    else if (reading) report = { reading: await checkReading(browser, url, quick ? 2 : 7, summary) };
     else if (opening) report = {
       opening: await checkOpening(browser, url, quick ? 1 : 5, summary),
       navigation: await checkNavigation(browser, url, quick ? 1 : 5, summary),

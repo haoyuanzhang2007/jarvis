@@ -2,7 +2,7 @@
 
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
-import { currentMonth } from "@/lib/calendar-block";
+import { dayKey, localDay } from "@/lib/calendar-schedule";
 import { CalendarBlockView } from "./calendar-block-view";
 
 declare module "@tiptap/core" {
@@ -37,7 +37,7 @@ export const CalendarBlock = Node.create<{ locale: string }>({
 
   addAttributes() {
     return {
-      month: { default: currentMonth() },
+      month: { default: dayKey(localDay()).slice(0, 7) },
       /** JSON string so the attribute survives every JSON/HTML round-trip. */
       events: { default: "[]" },
     };
@@ -52,7 +52,7 @@ export const CalendarBlock = Node.create<{ locale: string }>({
       "div",
       mergeAttributes(HTMLAttributes, {
         "data-calendar-block": "",
-        "data-calendar-month": String(HTMLAttributes.month ?? currentMonth()),
+        "data-calendar-month": String(HTMLAttributes.month ?? dayKey(localDay()).slice(0, 7)),
       }),
     ];
   },
@@ -64,7 +64,7 @@ export const CalendarBlock = Node.create<{ locale: string }>({
         ({ commands }) =>
           commands.insertContent({
             type: this.name,
-            attrs: { month: attrs?.month ?? currentMonth(), events: "[]" },
+            attrs: { month: attrs?.month ?? dayKey(localDay()).slice(0, 7), events: "[]" },
           }),
     };
   },

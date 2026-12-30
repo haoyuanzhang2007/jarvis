@@ -8,6 +8,7 @@ import {
   type Transaction,
 } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { documentFeatures } from "./document-features";
 import { defaultBlockIdFactory } from "./extensions/block-ids";
 import { tabInfo } from "@/lib/article-tabs";
 
@@ -124,9 +125,7 @@ function visibility(
 ): ViewState {
   const active = new Map<number, number>();
   const decorations: Decoration[] = [];
-  doc.descendants((node, pos) => {
-    if (node.isTextblock) return false;
-    if (node.type.name !== "tabSet") return;
+  for (const { node, pos } of documentFeatures(doc).tabs) {
     const index = Math.min(
       Math.max(0, positions.get(pos) ?? 0),
       node.childCount - 1,
@@ -152,7 +151,7 @@ function visibility(
         }),
       );
     });
-  });
+  }
   return { active, caret, decorations: DecorationSet.create(doc, decorations) };
 }
 

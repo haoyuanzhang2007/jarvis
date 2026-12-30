@@ -12,6 +12,7 @@ export type AgentRun = Actor & {
   threadId: string;
   model: string;
   assistantName?:string;
+  executionTarget?: "cloud";
   memory?:import("./memories").RecallGrant;
   execution?: {id:string;agentId:string;version:string};
   decision?:import("@/lib/codex-routing").CodexDecision;

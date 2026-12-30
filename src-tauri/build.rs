@@ -36,6 +36,7 @@ const APP_COMMANDS: &[&str] = &[
     "open_page_window",
     "desktop_notice",
     "read_chat_share",
+    "read_chat_conversation",
     "desktop_search",
     "window_chrome",
     "open_data_dir",
@@ -67,6 +68,8 @@ fn macos_modules() {
     println!("cargo:rustc-check-cfg=cfg(meeting_speech)");
     println!("cargo:rustc-check-cfg=cfg(mac_share)");
     println!("cargo:rerun-if-changed=macos/ChatShare.swift");
+    println!("cargo:rerun-if-changed=macos/PrivateChat.swift");
+    println!("cargo:rerun-if-changed=../src/lib/chat-import/capture.js");
     println!("cargo:rerun-if-changed=macos/Notices.swift");
     println!("cargo:rerun-if-changed=macos/Meeting.swift");
     println!("cargo:rerun-if-changed=macos/MeetingAudio.swift");
@@ -91,7 +94,7 @@ fn macos_modules() {
     if version < 13 {
         return;
     }
-    let mut sources = vec!["macos/ChatShare.swift"];
+    let mut sources = vec!["macos/ChatShare.swift", "macos/PrivateChat.swift"];
     if version >= 26 {
         sources.extend([
             "macos/Notices.swift",

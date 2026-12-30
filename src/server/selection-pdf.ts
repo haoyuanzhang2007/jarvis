@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { prosemirrorToText } from "@/lib/blocks";
 import type { RichBlock } from "@/lib/markdown";
 import { exportedMedia } from "@/lib/media-export";
-import { registerFonts } from "@/lib/pdf";
+import { needsCjkFace, registerFonts } from "@/lib/pdf";
 import {
   MAX_SELECTION_BYTES,
   type SelectionOptions,
@@ -99,7 +99,12 @@ export async function renderSelectionPdf(
     pdf.on("end", resolve);
     pdf.on("error", resolve);
   });
-  const font = registerFonts(pdf),
+  const cjk =
+    needsCjkFace(title) ||
+    blocks.some((b) => needsCjkFace(textOf(b))) ||
+    table?.header.some(needsCjkFace) ||
+    table?.rows.some((row) => row.some(needsCjkFace));
+  const font = registerFonts(pdf, cjk),
     scale = options.scale / 100;
   const margin = pdf.page.margins.left;
   const width = pdf.page.width - 2 * margin;

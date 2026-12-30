@@ -7,6 +7,7 @@ import { check, fingerprint, str } from "./common";
 const containers = new Set([
   "indentGroup",
   "xPost",
+  "chatShare",
   "toggle",
   "callout",
   "blockquote",

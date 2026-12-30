@@ -72,7 +72,7 @@ pub fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     {
         file_builder = file_builder.item(&settings).separator();
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         file_builder = file_builder
             .item(&MenuItemBuilder::with_id("command-search", "Command Search…").build(app)?)
@@ -105,9 +105,20 @@ pub fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 .accelerator("CmdOrCtrl+Alt+L")
                 .build(app)?,
         )
-        .paste()
-        .select_all()
-        .build()?;
+        .paste();
+    #[cfg(target_os = "macos")]
+    let edit = edit
+        .item(
+            &MenuItemBuilder::with_id("paste-plain", "Paste as Plain Text")
+                .accelerator("CmdOrCtrl+Shift+V")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("paste-match", "Paste and Match Style")
+                .accelerator("CmdOrCtrl+Alt+Shift+V")
+                .build(app)?,
+        );
+    let edit = edit.select_all().build()?;
 
     let data = SubmenuBuilder::new(app, "Data")
         .item(
@@ -131,11 +142,10 @@ pub fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .build()?;
 
     let view = SubmenuBuilder::new(app, "View")
-        .item(
-            &MenuItemBuilder::with_id("reload", "Reload")
-                .accelerator("CmdOrCtrl+R")
-                .build(app)?,
-        )
+        // A native accelerator fires before the editor receives Cmd/Ctrl+R.
+        // DesktopShellBridge handles unclaimed key presses. The menu action
+        // still works even if the webview fails to load.
+        .item(&MenuItemBuilder::with_id("reload", "Reload").build(app)?)
         .separator()
         .item(
             &MenuItemBuilder::with_id("toggle-sidebar", "Show/Hide Sidebar")
@@ -242,16 +252,16 @@ pub fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 /// Handle a menu / tray click. Kept as one function so the two entry points
 /// cannot drift.
 pub fn on_shell_command(app: &AppHandle, id: &str) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     if matches!(id, "close-tab" | "close-window" | "quick-find")
         && crate::command_search::dismiss_focused(app)
     {
         return;
     }
     match id {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         "command-search" | "command-ai" => crate::command_search::launch(app, id == "command-ai"),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         "agent-files" => {
             if let Some(window) = focused_window(app) {
                 crate::agent_files::request(app, window.label());
@@ -265,6 +275,10 @@ pub fn on_shell_command(app: &AppHandle, id: &str) {
         "history-forward" => emit(app, "shell://history-forward"),
         "toggle-sidebar" => emit(app, "shell://toggle-sidebar"),
         "copy-page-name" => emit(app, "shell://copy-page-name"),
+        #[cfg(target_os = "macos")]
+        "paste-plain" => paste_text(app, "shell://paste-plain"),
+        #[cfg(target_os = "macos")]
+        "paste-match" => paste_text(app, "shell://paste-match"),
         "print" => {
             if let Some(window) = focused_window(app) {
                 let _ = window.print();
@@ -307,7 +321,13 @@ pub fn on_shell_command(app: &AppHandle, id: &str) {
         }
         "reload" => {
             if let Some(window) = focused_window(app) {
-                let _ = window.reload();
+                // Workspace windows may have a pending editor write. Keep
+                // native reload available on the startup and recovery screens.
+                if window.url().is_ok_and(|url| url.path().starts_with("/w/")) {
+                    emit(app, "shell://reload");
+                } else {
+                    let _ = window.reload();
+                }
             }
         }
         "zoom-in" => set_zoom(app, 1),
@@ -322,6 +342,32 @@ pub fn on_shell_command(app: &AppHandle, id: &str) {
         }
         _ => {}
     }
+}
+
+// Keep the paste in AppKit's responder chain. The menu sends only a mode
+// hint to the focused editor, never the contents of the system pasteboard.
+#[cfg(target_os = "macos")]
+fn paste_text(app: &AppHandle, event: &'static str) {
+    use objc2::{sel, MainThreadMarker};
+    use objc2_app_kit::NSApplication;
+    use tauri::Emitter;
+
+    let Some(window) = focused_window(app) else {
+        return;
+    };
+    let _ = app.run_on_main_thread(move || {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let application = NSApplication::sharedApplication(mtm);
+        if !window.is_focused().unwrap_or(false) || application.keyWindow().is_none() {
+            return;
+        }
+        let _ = window.emit_to(window.label(), event, ());
+        // SAFETY: pasteAsPlainText: is the standard one-argument AppKit
+        // editing action. Nil target and sender let the first responder act.
+        unsafe { application.sendAction_to_from(sel!(pasteAsPlainText:), None, None) };
+    });
 }
 
 pub(crate) fn focused_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
@@ -379,13 +425,62 @@ fn set_zoom(app: &AppHandle, direction: i16) {
     let _ = zoom_window(&window, direction);
 }
 
+fn saved_zoom(factor: f64) -> f64 {
+    if (0.5..=3.0).contains(&factor) {
+        factor
+    } else {
+        1.0
+    }
+}
+
+// Each open window keeps its own step. Only an explicit change updates
+// the starting scale for future windows, including the next launch.
+fn apply_zoom(window: &tauri::WebviewWindow, factor: f64, remember: bool) -> Result<(), String> {
+    let zoom = window.state::<WindowZoom>();
+    window.set_zoom(factor).map_err(|error| error.to_string())?;
+    zoom.0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(window.label().into(), (factor * 10.).round() as i16);
+    if remember && (window.label() == "main" || window.label().starts_with("latent-page-")) {
+        crate::state::set_pref(
+            window.app_handle(),
+            crate::state::prefs::ZOOM,
+            factor.into(),
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn restore_zoom(window: &tauri::WebviewWindow) {
+    let factor = saved_zoom(crate::state::pref(
+        window.app_handle(),
+        crate::state::prefs::ZOOM,
+        1.0,
+    ));
+    if let Err(error) = apply_zoom(window, factor, false) {
+        log::warn!("Could not restore window zoom: {error}");
+    }
+}
+
+pub(crate) fn set_window_zoom(window: &tauri::WebviewWindow, factor: f64) -> Result<(), String> {
+    if !factor.is_finite() {
+        return Err("Invalid zoom factor".into());
+    }
+    apply_zoom(window, factor.clamp(0.5, 3.0), true)
+}
+
 pub(crate) fn zoom_window(window: &tauri::WebviewWindow, direction: i16) -> Option<f64> {
     let zoom = window.state::<WindowZoom>();
-    let mut levels = zoom.0.lock().ok()?;
-    let next = zoom_steps(*levels.get(window.label()).unwrap_or(&10), direction);
-    let factor = f64::from(next) / 10.;
-    window.set_zoom(factor).ok()?;
-    levels.insert(window.label().into(), next);
+    let previous = zoom
+        .0
+        .lock()
+        .ok()?
+        .get(window.label())
+        .copied()
+        .unwrap_or(10);
+    let factor = f64::from(zoom_steps(previous, direction)) / 10.;
+    set_window_zoom(window, factor).ok()?;
     Some(factor)
 }
 
@@ -401,7 +496,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .item(&MenuItemBuilder::with_id("tray-show", "Open Jarvis").build(app)?)
         .item(&MenuItemBuilder::with_id("new-note", "New Page").build(app)?)
         .item(&MenuItemBuilder::with_id("quick-find", "Quick Find…").build(app)?);
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let menu = menu
         .item(&MenuItemBuilder::with_id("command-search", "Command Search…").build(app)?)
         .item(&MenuItemBuilder::with_id("command-ai", "Chat with Jarvis").build(app)?);
@@ -458,6 +553,23 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zoom_round_trips_across_launches_and_continues_from_the_saved_level() {
+        for step in 5..=30 {
+            let factor = f64::from(step) / 10.;
+            let encoded = serde_json::to_string(&factor).unwrap();
+            let restored = saved_zoom(serde_json::from_str(&encoded).unwrap());
+            assert_eq!(restored, factor);
+            let previous = (restored * 10.).round() as i16;
+            assert_eq!(zoom_steps(previous, 1), (step + 1).min(30));
+            assert_eq!(zoom_steps(previous, -1), (step - 1).max(5));
+            assert_eq!(zoom_steps(previous, 0), 10);
+        }
+        for invalid in [-1., 0., 0.49, 3.01, 120., f64::NAN, f64::INFINITY] {
+            assert_eq!(saved_zoom(invalid), 1.);
+        }
+    }
+
     #[test]
     fn zoom_uses_whole_steps_and_can_be_reset_at_the_limits() {
         assert_eq!(zoom_steps(10, 1), 11);

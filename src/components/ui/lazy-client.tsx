@@ -1,6 +1,33 @@
 "use client";
 
 import { useSyncExternalStore, type ComponentType } from "react";
+import { watchPageDeparture } from "@/lib/page-departure";
+
+function interruptedDownload(error: unknown) {
+  return error instanceof Error && (error.name === "ChunkLoadError" ||
+    /failed to load chunk|loading (?:css )?chunk .* failed|failed to fetch dynamically imported module|importing a module script failed/i.test(error.message));
+}
+
+// A hard reload can cancel an editor control's chunk while the old React
+// tree is still mounted. Loading failed on that outgoing document only.
+// If the user stays or returns, let the same subscribers share one retry.
+async function loadClient<T>(load: () => Promise<T>) {
+  if (typeof window === "undefined") return load();
+  let restored: Promise<void> | undefined;
+  let resume: (() => void) | undefined;
+  const dispose = watchPageDeparture(() => {
+    restored = new Promise<void>(resolve => { resume = resolve; });
+  }, () => resume?.());
+  try {
+    return await load();
+  } catch (error) {
+    if (!restored || !interruptedDownload(error)) throw error;
+    await restored;
+    return load();
+  } finally {
+    dispose();
+  }
+}
 
 /**
  * Optional desktop surfaces. Keep the chunk off the server and out of the
@@ -11,6 +38,7 @@ import { useSyncExternalStore, type ComponentType } from "react";
 export function lazyClient<Props extends object>(
   load: () => Promise<ComponentType<Props>>,
   Placeholder?: ComponentType,
+  DownloadFailure?: ComponentType,
 ) {
   type Result = { Component: ComponentType<Props> } | { error: unknown } | null;
   let result: Result = null;
@@ -28,7 +56,7 @@ export function lazyClient<Props extends object>(
     if (result && "Component" in result) return Promise.resolve(true);
     // An unsuccessful hover preload should be retried on actual use.
     pending ??= Promise.resolve()
-      .then(load)
+      .then(() => loadClient(load))
       .then(
         (Component) => publish({ Component }),
         (error) => publish(listeners.size ? { error } : null),
@@ -48,7 +76,10 @@ export function lazyClient<Props extends object>(
   function LazyClient(props: Props) {
     const loaded = useSyncExternalStore(subscribe, snapshot, server);
     if (!loaded) return Placeholder ? <Placeholder /> : null;
-    if ("error" in loaded) throw loaded.error;
+    if ("error" in loaded) {
+      if (DownloadFailure && interruptedDownload(loaded.error)) return <DownloadFailure />;
+      throw loaded.error;
+    }
     const { Component } = loaded;
     return <Component {...props} />;
   }

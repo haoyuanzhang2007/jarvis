@@ -63,6 +63,14 @@ describe("parseCommentBody", () => {
     ]);
   });
 
+  it("leaves text after a Chinese comma out of the address", () => {
+    const input = "看https://example.org/a(b)，还有www.example.org/目录。";
+    const parts = parseCommentBody(input);
+    expect(parts.filter(part => part.type === "link").map(part => part.value))
+      .toEqual(["https://example.org/a(b)", "www.example.org/目录"]);
+    expect(toCommentBody(parts)).toBe(input);
+  });
+
   it("parses app-owned uploaded assets as links", () => {
     expect(parseCommentBody("report /api/files/ws-1/report.pdf now")).toEqual([
       { type: "text", value: "report " },

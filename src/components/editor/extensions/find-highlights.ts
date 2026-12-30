@@ -53,7 +53,7 @@ export function decorateMatches(doc: PMNode, meta: FindMeta) {
     // persisted to the node attributes or to the user's folding preferences.
     const $from = doc.resolve(from);
     for (let depth = 1; depth <= $from.depth; ++depth) {
-      if (["toggle", "xPost"].includes($from.node(depth).type.name)) {
+      if (["toggle", "xPost", "chatShare"].includes($from.node(depth).type.name)) {
         decorations.push(Decoration.node($from.before(depth), $from.after(depth), { "data-find-open": "" }, { reveal: true }));
       }
     }

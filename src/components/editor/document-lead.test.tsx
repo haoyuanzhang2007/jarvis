@@ -71,9 +71,9 @@ describe("the short document preview shown before the editor mounts", () => {
 
   it("bounds work and markup independently of total document length", () => {
     const text = paragraph("sample");
-    expect(render(...Array(850).fill(text)).match(/sample/g)).toHaveLength(24);
-    expect(render(text, paragraph("a".repeat(5000)))).toEqual(render(text));
-    const fragmented = { type:"paragraph", content: Array(129).fill({ type: "hardBreak" }) };
+    expect(render(...Array(850).fill(text)).match(/sample/g)).toHaveLength(96);
+    expect(render(text, paragraph("a".repeat(20_000)))).toEqual(render(text));
+    const fragmented = { type:"paragraph", content: Array(513).fill({ type: "hardBreak" }) };
     expect(render(fragmented)).toEqual(render());
   });
 });

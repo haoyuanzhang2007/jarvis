@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
-import { nodeSidecarPath, sharpPlatformTag, shouldKeepSharpPackage } from "./prepare.mjs";
+import { relocateBuildPaths, pruneTracedResources, nodeSidecarPath, sharpPlatformTag, shouldKeepSharpPackage } from "./prepare.mjs";
 
 describe("desktop Node runtime packaging", () => {
   it("packages Node as a separate background-only macOS helper", () => {
@@ -47,5 +48,40 @@ describe("desktop payload sharp pruning", () => {
     expect(shouldKeepSharpPackage("sharp-darwin-arm64", "linux-x64")).toBe(false);
     expect(shouldKeepSharpPackage("sharp-win32-x64", "linux-x64")).toBe(false);
     expect(shouldKeepSharpPackage("sharp-wasm32", "linux-x64")).toBe(false);
+  });
+});
+
+it("keeps launch assets without copying earlier desktop builds into the next package", () => {
+  const root = mkdtempSync(resolve(tmpdir(), "jarvis-package-"));
+  try {
+    for (const name of ["src-tauri/server/src-tauri/native","src-tauri/dist","src-tauri/native","windows/obj","ios/build","node_modules"]) {
+      mkdirSync(resolve(root,name), { recursive: true });
+    }
+    pruneTracedResources(root);
+    expect(readdirSync(root).sort()).toEqual(["node_modules","src-tauri"]);
+    expect(readdirSync(resolve(root,"src-tauri"))).toEqual(["dist"]);
+    expect(existsSync(resolve(root,"src-tauri/dist"))).toBe(true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+describe("portable desktop module references", () => {
+  it("keeps the server component and client IDs in sync for macOS paths including spaces", () => {
+    const input = '["/Users/test/Build Space/app","file:///Users/test/Build%20Space/node_modules/lib"]';
+    const result = relocateBuildPaths(input, "/Users/test/Build Space");
+    expect(JSON.parse(result)).toEqual(["/jarvis/app", "file:///jarvis/node_modules/lib"]);
+  });
+
+  it("preserves a drive letter in file URLs and handles both Windows separator forms", () => {
+    const input = JSON.stringify([
+      "D:\\Users\\Test\\Jarvis Dev\\src", "D:/Users/Test/Jarvis Dev/src",
+      "file:///D:/Users/Test/Jarvis%20Dev/node_modules/lib", "https://example.invalid/static/logo.png",
+    ]);
+    const result = relocateBuildPaths(input, "D:\\Users\\Test\\Jarvis Dev");
+    expect(JSON.parse(result)).toEqual([
+      "C:/jarvis\\src", "C:/jarvis/src",
+      "file:///C:/jarvis/node_modules/lib", "https://example.invalid/static/logo.png",
+    ]);
   });
 });

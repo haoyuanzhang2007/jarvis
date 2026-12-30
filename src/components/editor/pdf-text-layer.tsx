@@ -1,4 +1,5 @@
 "use client";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import {
   useEffect,
   useLayoutEffect,
@@ -141,6 +142,7 @@ type LayerProps = {
 };
 export function PdfTextLayer({ pdf, page, view, hits, zh, ask }: LayerProps) {
   const layer = useRef<HTMLDivElement>(null);
+  const appleKeys = useIsMac();
   const [content, setContent] = useState<PdfPageText | null>(null);
   const [menu, setMenu] = useState<{
     text: string;
@@ -248,7 +250,7 @@ export function PdfTextLayer({ pdf, page, view, hits, zh, ask }: LayerProps) {
       toast.success(zh ? "已复制" : "Copied");
       setMenu(null);
     } catch {
-      toast.error(zh ? "请使用 ⌘C 复制。" : "Press ⌘C to copy.");
+      toast.error(shortcutText(zh ? "请使用 ⌘C 复制。" : "Press ⌘C to copy.", appleKeys));
     }
   };
   return (

@@ -1,3 +1,4 @@
+import { windowsHost } from "../lib/desktop-host";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
@@ -12,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join, isAbsolute } from "node:path";
+import { dirname, join, isAbsolute } from "node:path";
 import {
   checkTexSource,
   MAX_TEX_PDF,
@@ -44,13 +45,54 @@ const profile = `(version 1)
 (deny network*)`;
 
 export function texCache() {
+  if (windowsHost())
+    return join(
+      process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"),
+      "app.latent.typesetting",
+      "tectonic",
+    );
   return (
     process.env.LATENT_TEX_CACHE ||
     join(homedir(), "Library", "Caches", "app.latent.typesetting", "tectonic")
   );
 }
 
+export function windowsTypeset(source: string) {
+  return source.replace(
+    /(\\setCJK(?:main|sans)font\{)PingFang SC\}/g,
+    "$1Microsoft YaHei}",
+  );
+}
+
+export function texWindowsEnvironment(cache: string, job: string) {
+  return {
+    SystemRoot: process.env.SystemRoot,
+    WINDIR: process.env.WINDIR,
+    PATH: join(process.env.SystemRoot || "C:\\Windows", "System32"),
+    TEMP: job,
+    TMP: job,
+    HOME: job,
+    USERPROFILE: job,
+    LOCALAPPDATA: process.env.LOCALAPPDATA,
+    APPDATA: job,
+    TECTONIC_CACHE_DIR: cache,
+    LANG: "en_US.UTF-8",
+  };
+}
+
 export async function texEngine() {
+  if (windowsHost()) {
+    const native = join(dirname(process.execPath), "native");
+    const exe = join(native, "tectonic.exe");
+    try {
+      for (const file of [exe, join(native, "Jarvis.Native.exe")]) {
+        if (!(await lstat(file)).isFile()) throw Error();
+      }
+      return exe;
+    } catch {
+      throw new TexError({ issue: "unavailable" });
+    }
+  }
   if (process.platform !== "darwin")
     throw new TexError({ issue: "unavailable" });
   const candidates = process.env.LATENT_TECTONIC
@@ -164,54 +206,67 @@ async function run(source: string, kind: TexKind, stop: AbortSignal) {
     const job = await realpath(directory);
     const output = join(job, "job.pdf");
     const document = texDocument(source, kind);
-    await writeFile(join(job, "job.tex"), document.source, {
-      mode: 0o600,
-      flag: "wx",
-    });
+    await writeFile(
+      join(job, "job.tex"),
+      windowsHost() ? windowsTypeset(document.source) : document.source,
+      {
+        mode: 0o600,
+        flag: "wx",
+      },
+    );
     stop.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
       // Static resource limits only. Source goes into the private file,
       // never the command, environment, arguments, app logs or a URL.
+      const windows = windowsHost();
       const child = spawn(
-        "/bin/sh",
-        [
-          "-c",
-          'ulimit -t 15 -f 32768 || exit 125; exec "$@"',
-          "latent-typeset",
-          "/usr/bin/sandbox-exec",
-          "-D",
-          "ENGINE=" + engine,
-          "-D",
-          "CACHE=" + cache,
-          "-D",
-          "JOB=" + job,
-          "-D",
-          "OUTPUT=" + output,
-          "-p",
-          profile,
-          engine,
-          "-X",
-          "compile",
-          "--untrusted",
-          "--only-cached",
-          ...(singleTexPass(source, document.document)
-            ? ["--reruns", "0"]
-            : []),
-          "job.tex",
-        ],
+        windows ? join(dirname(engine), "Jarvis.Native.exe") : "/bin/sh",
+        windows
+          ? [
+              "typeset",
+              singleTexPass(source, document.document) ? "single" : "normal",
+            ]
+          : [
+              "-c",
+              'ulimit -t 15 -f 32768 || exit 125; exec "$@"',
+              "latent-typeset",
+              "/usr/bin/sandbox-exec",
+              "-D",
+              "ENGINE=" + engine,
+              "-D",
+              "CACHE=" + cache,
+              "-D",
+              "JOB=" + job,
+              "-D",
+              "OUTPUT=" + output,
+              "-p",
+              profile,
+              engine,
+              "-X",
+              "compile",
+              "--untrusted",
+              "--only-cached",
+              ...(singleTexPass(source, document.document)
+                ? ["--reruns", "0"]
+                : []),
+              "job.tex",
+            ],
         {
           cwd: job,
           stdio: ["ignore", "pipe", "pipe"],
           shell: false,
-          env: {
-            NODE_ENV: "production",
-            PATH: "/usr/bin:/bin",
-            HOME: job,
-            TMPDIR: job,
-            LANG: "en_US.UTF-8",
-            XDG_CONFIG_HOME: job,
-            TECTONIC_CACHE_DIR: cache,
-          },
+          windowsHide: true,
+          env: windows
+            ? { NODE_ENV: "production", ...texWindowsEnvironment(cache, job) }
+            : {
+                NODE_ENV: "production",
+                PATH: "/usr/bin:/bin",
+                HOME: job,
+                TMPDIR: job,
+                LANG: "en_US.UTF-8",
+                XDG_CONFIG_HOME: job,
+                TECTONIC_CACHE_DIR: cache,
+              },
         },
       );
       let log = "",
@@ -237,9 +292,9 @@ async function run(source: string, kind: TexKind, stop: AbortSignal) {
         clearTimeout(timer);
         stop.removeEventListener("abort", cancel);
         if (stop.aborted) reject(stop.reason);
-        else if (expired || signal === "SIGXCPU")
+        else if (expired || signal === "SIGXCPU" || (windows && code === 124))
           reject(new TexError({ issue: "timeout" }));
-        else if (signal === "SIGXFSZ")
+        else if (signal === "SIGXFSZ" || (windows && code === 123))
           reject(new TexError({ issue: "output" }));
         else if (code === 0) resolve();
         else if (code === 125 || /sandbox-exec:|^dyld\[/m.test(log))

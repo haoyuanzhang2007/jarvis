@@ -4,6 +4,7 @@ import { useContext,useEffect,useRef,useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown, Database, Expand, Loader2, Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
+import { preloadDocumentBlock } from "../document-preload";
 import { ActiveDocument } from "../split-pane";
 import { PageGlyph } from "../page-glyph";
 import { useWorkspacePages } from "../workspace-pages";
@@ -16,7 +17,7 @@ import { updatePageAction } from "@/server/actions/pages";
 import { createViewAction } from "@/server/actions/database";
 import { chartKind, chartKinds } from "@/lib/chart-options";
 import { layoutOf } from "@/lib/dashboard";
-import { sourceNames } from "@/lib/database-sources";
+import { t } from "@/lib/i18n";
 
 type Props={
   databaseId?:string; parentId:string; initialView?:string; blockId:string;
@@ -55,36 +56,35 @@ export function InlineDatabase({databaseId,parentId,initialView,initialChart,sou
   const root=useRef<HTMLDivElement>(null);
   const [open,toggle]=useState(!databaseId && editable);
   const [snapshot,setSnapshot]=useState<Loaded>();
-  const [interested,load]=useState(!databaseId);
   const [again,retry]=useState(0);
   const previous=useRef<string|undefined>(undefined);
   const data=snapshot && "data" in snapshot && snapshot.data.databasePageId===databaseId?snapshot.data:undefined;
   const name=snapshot && "title" in snapshot && data?snapshot.title:"";
-  const title=sourceNames.empty[zh?1:0];
+  const title=t(locale,"newDatabase");
   useEffect(()=>{
     const el=root.current;
-    if(!el || interested)return;
-    if(typeof IntersectionObserver==="undefined"){load(true);return;}
-    const observer=new IntersectionObserver(entries=>{
-      if(entries.some(e=>e.isIntersecting)){load(true);observer.disconnect();}
-    },{rootMargin:"500px"});
-    observer.observe(el);
-    return ()=>observer.disconnect();
-  },[interested]);
-  useEffect(()=>{
-    if(!interested || !databaseId)return;
+    if(!el || !databaseId)return;
     let alive=true;
-    // Coalesce the route refresh and the workspace index echo from an edit.
-    const timer=window.setTimeout(()=>{
+    const read=async()=>{
       preloadDatabase();
-      void getInlineSourceAction(workspaceId,databaseId).then(result=>{
+      try {
+        const result=await getInlineSourceAction(workspaceId,databaseId);
         if(!alive)return;
         previous.current=databaseId;
         setSnapshot(result);
-      }).catch(()=>{if(alive)setSnapshot({error:"Database not found."});});
-    },previous.current===databaseId?110:0);
-    return ()=>{alive=false;window.clearTimeout(timer);};
-  },[workspaceId,databaseId,interested,again,pages]);
+      } catch {
+        if(alive)setSnapshot({error:"Database not found."});
+      }
+    };
+    // Coalesce the route refresh and the workspace index echo. Do not
+    // delay a refresh on an already mounted table behind speculative work.
+    if(previous.current===databaseId){
+      const timer=window.setTimeout(()=>void read(),110);
+      return ()=>{alive=false;window.clearTimeout(timer);};
+    }
+    const cancel=preloadDocumentBlock(el,read,"500px");
+    return ()=>{alive=false;cancel();};
+  },[workspaceId,databaseId,again,pages]);
   useEffect(()=>{
     if(!selected)return;
     const leave=(e:Event)=>{
@@ -97,15 +97,15 @@ export function InlineDatabase({databaseId,parentId,initialView,initialChart,sou
     return ()=>document.removeEventListener("pointerdown",leave,true);
   },[selected]);
   async function rename(input:HTMLInputElement) {
-    const next=input.value.trim();
+    const next=input.value.trim() || title;
     if(next===name || !editable || !databaseId || !data?.editable)return;
     try{
-      const result=await updatePageAction(databaseId,{title:next});
-      if("error" in result){input.value=name;toast.error(result.error);return;}
+      const result=await updatePageAction(databaseId,{title:next,ifTitleMatches:name});
+      if("error" in result){input.value=name===title?"":name;toast.error(result.error);return;}
       if(input.isConnected)bind(databaseId,next);
       retry(n=>n+1);
     }catch{
-      input.value=name;
+      input.value=name===title?"":name;
       toast.error(zh?"保存失败":"Could not save the name");
     }
   }
@@ -157,13 +157,13 @@ export function InlineDatabase({databaseId,parentId,initialView,initialChart,sou
             {pages.get(databaseId)?.icon && <PageGlyph icon={pages.get(databaseId)!.icon}/>}
             <input className="db-inline-title" aria-label={zh?"数据库标题":"Database title"}
               key={name} readOnly={!editable || !data.editable} placeholder={title}
-              defaultValue={name===title || name==="New database"?"":name} maxLength={500}
+              defaultValue={name===title?"":name} maxLength={500}
               onFocus={e=>{e.currentTarget.dataset.original=e.currentTarget.value;}}
               onBlur={e=>{
                 if(e.currentTarget.dataset.original!==e.currentTarget.value)void rename(e.currentTarget);
               }}
               onKeyDown={e=>{
-                if(e.nativeEvent.isComposing)return;
+                if(e.nativeEvent.isComposing || e.keyCode===229)return;
                 if(e.key==="Enter" || e.key==="Escape"){
                   e.stopPropagation();e.preventDefault();
                   if(e.key==="Escape")e.currentTarget.value=e.currentTarget.dataset.original??"";

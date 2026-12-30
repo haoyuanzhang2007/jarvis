@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CONTENT_BODY_BYTES } from "@/lib/body-limit";
-import { GET, POST } from "./route";
+import { GET, PATCH, POST } from "./route";
 
 const { user, read, write, limit } = vi.hoisted(() => ({
   user: vi.fn(), read: vi.fn(), write: vi.fn(), limit: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock("@/server/actions/pages", () => ({ getPageContentAction: read, updatePag
 
 const origin = "http://127.0.0.1:3210";
 const body = JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] });
-function request(method: "GET" | "POST", headers: Record<string, string> = {}) {
+function request(method: "GET" | "POST" | "PATCH", headers: Record<string, string> = {}, payload = body) {
   return new Request(origin + "/api/desktop/document", {
     method,
     headers: {
@@ -19,7 +19,7 @@ function request(method: "GET" | "POST", headers: Record<string, string> = {}) {
       "x-latent-workspace": "ws", "x-latent-page": "note", "x-latent-base": "bfc0e1ad",
       "content-type": "application/json", ...headers,
     },
-    body: method === "POST" ? body : undefined,
+    body: method === "GET" ? undefined : payload,
   });
 }
 
@@ -71,5 +71,28 @@ describe("local document transport", () => {
     const result = await POST(request("POST"));
     expect(write).toHaveBeenCalledWith("note", { content: body, ifContentMatches: "bfc0e1ad" }, "ws");
     expect(await result.json()).toEqual({ error: "Conflict" });
+  });
+
+  it("allows only a bounded, same-origin title and its exact comparison value", async () => {
+    const rename = { title: "美团招聘", ifTitleMatches: "无标题" };
+    const send = (patch: unknown, headers = {}) => PATCH(request("PATCH", headers, JSON.stringify(patch)));
+    expect((await send(rename, { origin: "" })).status).toBe(403);
+    expect((await send(rename, { origin: "http://127.0.0.1:3500" })).status).toBe(403);
+    expect((await send(rename, { "content-type": "text/plain" })).status).toBe(415);
+    expect((await send(rename, { "x-latent-workspace": "" })).status).toBe(403);
+    expect((await send({ title: "A".repeat(8192), ifTitleMatches: "" })).status).toBe(413);
+    expect((await PATCH(request("PATCH", {}, "{"))).status).toBe(400);
+    for (const invalid of [null, [], { title: "X" }, { ...rename, ifTitleMatches: null },
+      { ...rename, locked: true }, { ...rename, content: body }, { ...rename, title: "  " },
+      { ...rename, title: "X".repeat(501) }]) {
+      expect((await send(invalid)).status).toBe(400);
+    }
+    expect(write).not.toHaveBeenCalled();
+    write.mockResolvedValueOnce({ error: "Conflict" });
+    expect(await (await send(rename)).json()).toEqual({ error: "Conflict" });
+    expect(write).toHaveBeenCalledWith("note", rename, "ws");
+    write.mockResolvedValueOnce({ ok: true });
+    expect(await (await send({ ...rename, ifTitleMatches: "" })).json()).toEqual({ ok: true });
+    expect(write).toHaveBeenLastCalledWith("note", { ...rename, ifTitleMatches: "" }, "ws");
   });
 });

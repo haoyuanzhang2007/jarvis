@@ -1,0 +1,13 @@
+#!/bin/bash
+# Use a physical IPv4 interface even when a VPN owns the main route.
+# OpenSSH calls nc as its socket opener. No SOCKS or jump host is involved.
+set -euo pipefail
+[[ "$1" =~ ^[a-zA-Z][a-zA-Z0-9_-]{0,62}$ ]] || exit 64
+nic=$(/usr/sbin/netstat -rn -f inet | awk '$1=="default" && $4 ~ /^en[0-9]+$/ && !n {n=$4} END{print n}')
+[[ "$nic" =~ ^en[0-9]+$ ]] || { echo '未找到可直连的物理网卡。' >&2; exit 69; }
+unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy
+exec /usr/bin/ssh -4 -T -S none -o ControlMaster=no \
+  -o "ProxyCommand=/usr/bin/nc -4 -b $nic -G 12 %h %p" \
+  -o BatchMode=yes -o IdentitiesOnly=yes -o ClearAllForwardings=yes \
+  -o ForwardAgent=no -o ForwardX11=no -o PermitLocalCommand=no -o StrictHostKeyChecking=yes \
+  -o UpdateHostKeys=no -o ConnectTimeout=16 -o ServerAliveInterval=8 -o ServerAliveCountMax=2 "$@"

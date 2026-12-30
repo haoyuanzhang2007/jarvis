@@ -1,29 +1,15 @@
-import { closeHistory } from "@tiptap/pm/history";
+import { separateEdit } from "./edit-history";
 import {
   TextSelection,
   type EditorState,
   type Transaction,
 } from "@tiptap/pm/state";
-import { sanitizeHref } from "@/lib/validation";
+import { linkDestination } from "@/lib/external-links";
 
 export function safeLink(input: string): string | null {
   const raw = input.trim();
-  if (
-    !raw ||
-    raw.length > 4096 ||
-    /[\u0000-\u001f\u007f\\]/.test(raw) ||
-    !sanitizeHref(raw)
-  )
-    return null;
-  if (/^[#/?]/.test(raw)) return raw;
-  if (/^(mailto|tel):\S+$/i.test(raw)) return raw;
-  if (!/^https?:\/\//i.test(raw)) return null;
-  try {
-    const parsed = new URL(raw);
-    return parsed.host && !parsed.username && !parsed.password ? raw : null;
-  } catch {
-    return null;
-  }
+  if (raw.length > 4096 || !/^(?:[#/?]|https?:\/\/|mailto:|tel:)/i.test(raw)) return null;
+  return linkDestination(raw, "https://jarvis.invalid/") ? raw : null;
 }
 
 export function canLinkSelection(state: EditorState) {
@@ -60,7 +46,7 @@ export function linkSelection(
     href,
     target: newTab ? "_blank" : null,
   });
-  const tr = closeHistory(state.tr);
+  const tr = separateEdit(state.tr);
   if (title?.trim() && title !== state.doc.textBetween(from, to, " ")) {
     if (
       !$from.sameParent($to) ||

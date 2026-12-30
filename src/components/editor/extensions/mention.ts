@@ -1,4 +1,4 @@
-import { pageRowId } from "../page-row";
+import { documentFeatures } from "../document-features";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { Node, mergeAttributes } from "@tiptap/core";
@@ -46,24 +46,20 @@ export const Mention = Node.create({
   addProseMirrorPlugins() {
     const decorate = (doc: import("@tiptap/pm/model").Node) => {
       const rows: Decoration[] = [];
-      doc.descendants((node, pos) => {
-        if (!node.isTextblock) return true;
-        if (pageRowId(node)) {
-          rows.push(
-            Decoration.node(pos, pos + node.nodeSize, {
-              "data-page-link-row": "true",
-            }),
-          );
-          // A bare space between flex items has no caret rectangle in WebKit.
-          // Keep whitespace editable without adding marks to the saved content.
-          if (node.childCount > 1) node.forEach((child, offset) => {
-            if (!child.isText) return;
-            const start = pos + 1 + offset;
-            rows.push(Decoration.inline(start, start + child.nodeSize, { class: "page-row-space" }));
-          });
-        }
-        return false;
-      });
+      for (const { node, pos } of documentFeatures(doc).pageRows) {
+        rows.push(
+          Decoration.node(pos, pos + node.nodeSize, {
+            "data-page-link-row": "true",
+          }),
+        );
+        // A bare space between flex items has no caret rectangle in WebKit.
+        // Keep whitespace editable without adding marks to the saved content.
+        if (node.childCount > 1) node.forEach((child, offset) => {
+          if (!child.isText) return;
+          const start = pos + 1 + offset;
+          rows.push(Decoration.inline(start, start + child.nodeSize, { class: "page-row-space" }));
+        });
+      }
       return DecorationSet.create(doc, rows);
     };
     const plugin: Plugin<DecorationSet> = new Plugin<DecorationSet>({

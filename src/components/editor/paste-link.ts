@@ -1,11 +1,16 @@
 import { requestBookmarkPreview } from "./bookmark-preview";
+import { separateEdit } from "./edit-history";
 import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection, type EditorState } from "@tiptap/pm/state";
 import { parseBlockDeepLink } from "@/lib/deep-links";
 import { resolveEmbed } from "@/lib/embeds";
+import { conversationLink } from "@/lib/chat-import/share-link";
+import { textLinkAt } from "@/lib/text-links";
 import { xPostLink } from "@/lib/x-post";
+import { blankRange, lineBounds } from "./line-edit";
 import { safeLink } from "./link-actions";
+import { replacesBlocks } from "./block-target";
 
 export type PasteTarget = {
   from: number;
@@ -89,29 +94,52 @@ function eligible(state: EditorState) {
   );
 }
 
+/** Use the same destinations for pasting at the caret and onto a selection. */
+export function pastedHref(raw: string) {
+  if (/\s/u.test(raw)) return null;
+  if (/^(?:https?:|www\.)/i.test(raw) && textLinkAt(raw, 0)?.end !== raw.length) return null;
+  if (/^(?:https?:\/\/|\/w\/|mailto:|tel:)/i.test(raw)) return safeLink(raw);
+  if (/^www\./i.test(raw) || xPostLink(raw) || conversationLink(raw)) return safeLink("https://" + raw);
+  return null;
+}
+
+/** A copied address line can include its final newline or a tab from a
+ * spreadsheet. Only trim a single URL when it occupies a line of its own. */
+export function clipboardAddress(state: EditorState, raw: string) {
+  const trimmed = raw.trim();
+  if (raw === trimmed || !trimmed || !pastedHref(trimmed)) return raw;
+  if (replacesBlocks(state.selection)) return trimmed;
+  if (!state.selection.empty) return raw;
+  const { $from } = state.selection;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return raw;
+  const { start, end } = lineBounds($from.parent, $from.parentOffset);
+  return blankRange($from.parent, start, end) ? trimmed : raw;
+}
+
 /** Paste immediately. The menu changes only this exact link, as its own
  * undoable step. No request is sent to a pasted address while typing. */
 export function pasteLink(state: EditorState, raw: string) {
-  if (
-    !eligible(state) ||
-    (!/^(?:https?:\/\/|www\.|\/w\/)/i.test(raw) && !xPostLink(raw)) ||
-    /\s/u.test(raw)
-  )
-    return null;
-  const href = safeLink(/^(?:https?:\/\/|\/w\/)/i.test(raw) ? raw : "https://" + raw);
+  const blocks = replacesBlocks(state.selection);
+  const { paragraph } = state.schema.nodes;
+  const mark = state.schema.marks.link;
+  if (blocks ? !mark || !paragraph?.allowsMarkType(mark) : !eligible(state)) return null;
+  const href = pastedHref(raw);
   if (!href) return null;
-  const { from, $from } = state.selection;
-  const marks = (state.storedMarks ?? $from.marks()).filter(
+  const { $from, $to } = state.selection;
+  const marks = blocks ? [] : (state.storedMarks ?? $from.marks()).filter(
     (mark) => mark.type.name !== "link",
   );
-  const link = state.schema.marks.link.create({ href, target: "_blank" });
+  const link = mark.create({ href, target: "_blank" });
   const text = state.schema.text(raw, link.addToSet(marks));
-  const tr = closeHistory(state.tr).replaceWith(from, from, text);
+  const tr = closeHistory(state.tr).replaceWith(
+    $from.pos, $to.pos, blocks ? paragraph.create(null, text) : text,
+  );
+  const from = $from.pos + (blocks ? 1 : 0);
   const to = from + text.nodeSize;
   tr.setSelection(TextSelection.create(tr.doc, to)).setStoredMarks(marks);
-  tr.setMeta("paste", true)
-    .setMeta("uiEvent", "paste")
-    .setMeta("preventAutolink", true);
+  // This is already a resolved link. A second pass through Tiptap's
+  // plain-text paste rules can downgrade www to http and stale the menu.
+  tr.setMeta("paste", true).setMeta("preventAutolink", true);
   return { tr: tr.scrollIntoView(), match: { href, raw, from, to } };
 }
 
@@ -144,12 +172,14 @@ export function pasteChoices(
   target: PasteTarget,
 ): PasteStyle[] {
   if (!matchesPaste(state, target)) return [];
+  if (/^(mailto|tel):/i.test(target.href)) return ["link"];
   const options: PasteStyle[] = ["link", "mention"];
   const { $from } = state.selection;
+  const { start, end } = lineBounds($from.parent, $from.parentOffset);
   if (
-    $from.parent.type.name !== "paragraph" ||
-    $from.start() !== target.from ||
-    $from.end() !== target.to
+    !["paragraph", "heading"].includes($from.parent.type.name) ||
+    !blankRange($from.parent, start, target.from - $from.start()) ||
+    !blankRange($from.parent, $from.parentOffset, end)
   )
     return options;
   const parent = $from.node(-1),
@@ -177,11 +207,15 @@ export function pasteChoices(
 export function pasteMenuChoices(
   state: EditorState,
   target: PasteTarget,
-  importX: boolean,
-): (PasteStyle | "xpost")[] {
+  importPost: boolean,
+): (PasteStyle | "xpost" | "chatShare")[] {
   const choices = pasteChoices(state, target);
   if (!choices.length) return [];
-  if (importX && xPostLink(target.href))
+  if (importPost && conversationLink(target.href))
+    return choices.includes("bookmark")
+      ? ["chatShare", "mention", "bookmark", "link"]
+      : ["chatShare", "mention", "link"];
+  if (importPost && xPostLink(target.href))
     return choices.includes("bookmark")
       ? ["mention", "xpost", "bookmark", "link"]
       : ["mention", "xpost", "link"];
@@ -206,7 +240,7 @@ export function choosePaste(
   const title =
     reference?.title ?? (href.startsWith("/") ? host : webTitle(url));
   const { nodes, marks } = state.schema;
-  const tr = closeHistory(state.tr).setMeta("preventAutolink", true);
+  const tr = separateEdit(state.tr).setMeta("preventAutolink", true);
   if (style === "mention") {
     let next: PMNode;
     if (reference && nodes.mention) {
@@ -238,7 +272,13 @@ export function choosePaste(
   }
   const { $from } = state.selection;
   const start = $from.before();
-  const attrs = { id: $from.parent.attrs.id, url: href };
+  const row = $from.parent;
+  const line = lineBounds(row, $from.parentOffset);
+  // Replace just the URL line. Preserve the original block ID on the first
+  // surviving block and leave the following text editable below the card.
+  const before = line.start ? row.cut(0, line.start - 1) : null;
+  const after = line.end < row.content.size ? row.content.cut(line.end + 1) : null;
+  const attrs = { id: before ? null : row.attrs.id, url: href };
   const card =
     style === "bookmark"
       ? nodes.bookmark.create({ ...attrs, title, host })
@@ -249,15 +289,15 @@ export function choosePaste(
   const outer = $from.node(-1),
     i = $from.index(-1);
   const following = outer.maybeChild(i + 1);
-  const inserted = Fragment.fromArray(
-    following?.type === nodes.paragraph && !following.content.size
-      ? [card]
-      : [card, nodes.paragraph.create()],
-  );
+  const blocks = before ? [before, card] : [card];
+  if (after || following?.type !== nodes.paragraph || following.content.size)
+    blocks.push(nodes.paragraph.create(null, after));
+  const inserted = Fragment.fromArray(blocks);
   if (!outer.canReplace(i, i + 1, inserted)) return null;
   tr.replaceWith(start, $from.after(), inserted);
-  return requestBookmarkPreview(tr, start)
-    .setSelection(TextSelection.create(tr.doc, start + card.nodeSize + 1))
+  const at = start + (before?.nodeSize ?? 0);
+  return requestBookmarkPreview(tr, at)
+    .setSelection(TextSelection.create(tr.doc, at + card.nodeSize + 1))
     .setStoredMarks([])
     .scrollIntoView();
 }

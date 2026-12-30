@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { lazyClient } from "./lazy-client";
 
 describe("lazy client features", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("renders only the server placeholder without pulling the client module or its props", async () => {
     function Participant({ name }: { name: string }) {
       return <span>{name}</span>;
@@ -36,5 +37,39 @@ describe("lazy client features", () => {
     expect(await Panel.preload()).toBe(true);
     expect(load).toHaveBeenCalledTimes(2);
     expect(renderToStaticMarkup(<Panel />)).toBe("");
+  });
+
+  it("holds an interrupted editor chunk through unload and retries once on return", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    const first = Promise.withResolvers<() => null>();
+    const load = vi.fn(async () => () => null).mockImplementationOnce(() => first.promise);
+    const Panel = lazyClient(load);
+    const result = Panel.preload();
+    await Promise.resolve();
+    window.dispatchEvent(new Event("beforeunload"));
+    first.reject(new Error("Failed to load chunk /_next/static/chunks/mention-menu.js"));
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(load).toHaveBeenCalledOnce();
+    expect(Panel.preload()).toBe(result);
+    window.dispatchEvent(new Event("pageshow"));
+    window.dispatchEvent(new Event("focus"));
+    expect(await result).toBe(true);
+    expect(await Panel.preload()).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not defer a real component exception or an ordinary network failure", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    const render = vi.fn(async () => {
+      window.dispatchEvent(new Event("beforeunload"));
+      throw new Error("invalid render");
+    });
+    expect(await lazyClient(render).preload()).toBe(false);
+    window.dispatchEvent(new Event("pageshow"));
+    expect(render).toHaveBeenCalledOnce();
+    const unavailable = vi.fn(async () => { throw new Error("Failed to load chunk toolbar"); });
+    expect(await lazyClient(unavailable).preload()).toBe(false);
+    expect(unavailable).toHaveBeenCalledOnce();
   });
 });

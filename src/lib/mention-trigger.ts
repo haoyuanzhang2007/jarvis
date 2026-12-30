@@ -9,6 +9,18 @@ export type MentionTrigger = {
   query: string;
 };
 
+const pinyinDates = new Map([
+  ["jintian", "今天"], ["mingtian", "明天"], ["zuotian", "昨天"],
+  ["xiazhou", "下周"], ["tixing", "提醒"], ["tixingwo", "提醒我"],
+]);
+
+/** For a local preview only. Never replace the user's text or send the
+ * unconfirmed syllables to a workspace search. */
+export function previewMentionQuery(prefix: string, marked: string) {
+  const syllables = marked.trimStart().replace(/([a-z])['’](?=[a-z])/gi, "$1");
+  return prefix + (pinyinDates.get(syllables.toLowerCase()) ?? syllables);
+}
+
 /** A trailing query, measured in the editor's UTF-16 offsets. */
 export function mentionTrigger(before: string): MentionTrigger | null {
   const tail = before.slice(-104);

@@ -1,10 +1,11 @@
 import {withReferences} from "./references";
-import {conversationFromJSON,ImportProblem,line,MAX_CHARS,MAX_TURNS,object,titleOf,validConversation,type Conversation,type Turn} from "./transcript";
+import {conversationFromJSON,ImportProblem,line,MAX_CHARS,MAX_TURNS,object,titleOf,validConversation,type Conversation,type Turn,type Unavailable} from "./transcript";
 
 // Public share pages virtualize long transcripts. Their display rows include
 // the complete visible messages, even when most <li>s are only spacers. Never
 // walk arbitrary page state, action labels, reasoning summaries or file URLs.
-export function displayRows(raw: unknown, title: string): Conversation {
+export function displayRows(raw: unknown, title: string,
+  onAttachment?: (file:Record<string,unknown>,turn:number,slot:number)=>void): Conversation {
   const { rows, streaming } = object(raw);
   if (streaming) throw new ImportProblem("incomplete");
   if (!Array.isArray(rows) || !rows.length) throw new ImportProblem("unavailable");
@@ -26,23 +27,34 @@ export function displayRows(raw: unknown, title: string): Conversation {
     if (frame.isStreaming || (source.status && source.status !== "complete")) {
       throw new ImportProblem("incomplete");
     }
-    const attachments = [frame.attachments, frame.fileAttachments]
-      .reduce<number>((sum, files) => sum + (Array.isArray(files) ? files.length : 0), 0);
-    missing += attachments;
-    const rawText = role === "user" ? frame.text : source.markdown;
-    if (typeof rawText !== "string" && !attachments) throw new ImportProblem("incomplete");
-    const text = line(rawText);
-    if (!text) {
-      if (!attachments) missing++;
-      continue;
+    // Only the visible kind is portable. Never serialize file identifiers,
+    // signed URLs or arbitrary metadata, even for attachment-only turns.
+    const unavailable: Unavailable[] = [];
+    let tableTitle="";
+    for (const files of [frame.attachments, frame.fileAttachments, frame.publicPythonFiles]) {
+      if (!Array.isArray(files)) continue;
+      for (const item of files) {
+        const file = object(item);
+        if (file.isHidden || file.is_hidden || file.isReasoning || file.is_reasoning) continue;
+        const kind = file.kind;
+        if(kind==="table" && !tableTitle)tableTitle=line(file.name).slice(0,140);
+        onAttachment?.(file,turns.length,unavailable.length);
+        unavailable.push(kind === "image" || kind === "table" ? kind : "file");
+      }
     }
+    const rawText = role === "user" ? frame.text : source.markdown;
+    if (typeof rawText !== "string" && !unavailable.length) throw new ImportProblem("incomplete");
+    const text = line(rawText);
     const refs = role === "assistant" && Array.isArray(source.references)
       ? source.references.slice(0, 4096).map(object).filter(ref => !ref.isHidden && !ref.isReasoning)
         .map(ref => ref.data ?? ref)
       : null;
-    const body = withReferences(text, refs, budget).replace(/\r\n?/g, "\n").trim();
-    if (body) turns.push({ role, body });
-    else missing++;
+    const cell = role==="user" ? line(frame.entityTarget).slice(0,256) : "";
+    const prose = withReferences(text, refs, budget).replace(/\r\n?/g, "\n").trim();
+    const body = cell ? "> " + cell.replace(/[\r\n]+/g," ") + "\n\n" + prose : prose;
+    if (!body && !unavailable.length) unavailable.push("content");
+    missing += unavailable.length;
+    turns.push({ role, body, ...(tableTitle?{tableTitle}:{}), ...(unavailable.length ? { unavailable } : {}) });
   }
   return validConversation({ title: titleOf(title, turns), turns, missing });
 }

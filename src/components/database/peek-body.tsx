@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { waitForPageSave } from "@/lib/page-save";
+import { whenPageActive } from "@/lib/page-departure";
 import { DiscussionDocument } from "@/components/discussions/document";
 import {DeferredCommentPanel} from "@/components/deferred-comment-panel";
 import { getPageContentAction } from "@/server/actions/pages";
@@ -16,7 +17,8 @@ const RowEditor = dynamic(() => import("@/components/editor/page-editor").then(m
 type ContentResult = Awaited<ReturnType<typeof getPageContentAction>>;
 
 /** Mounted by row ID. Opening a peek should only load that one document. */
-export function PeekBody({ pageId, workspaceId, workspaceSlug, locale, editable, onReady }: {
+export function PeekBody({ saved, pageId, workspaceId, workspaceSlug, locale, editable, onReady }: {
+  saved?: import("@/lib/shelf").ShelfDiscussion;
   pageId: string;
   workspaceId: string;
   workspaceSlug: string;
@@ -28,18 +30,22 @@ export function PeekBody({ pageId, workspaceId, workspaceSlug, locale, editable,
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let closed = false;
-    async function load() {
-      await waitForPageSave(pageId);
-      if (closed) return;
+    let cancel: (() => void) | undefined;
+    async function read() {
       try {
-        const response = await getPageContentAction(pageId,true);
+        const response = await getPageContentAction(pageId, true);
         if (!closed) setResult(response);
       } catch {
         if (!closed) setResult({ error: t(locale, "somethingWentWrongDot") });
       }
     }
-    void load();
-    return () => { closed = true; };
+    void waitForPageSave(pageId).then(() => {
+      if (!closed) cancel = whenPageActive(() => { void read(); });
+    });
+    return () => {
+      closed = true;
+      cancel?.();
+    };
   }, [pageId, locale, attempt]);
 
   useEffect(() => {
@@ -58,7 +64,7 @@ export function PeekBody({ pageId, workspaceId, workspaceSlug, locale, editable,
   );
   const body = (<>
     {result.discussions && <DeferredCommentPanel
-      key={"comments-"+pageId} pageId={pageId} workspaceSlug={workspaceSlug}
+      saved={saved} key={"comments-"+pageId} pageId={pageId} workspaceSlug={workspaceSlug}
       locale={locale} workspaceId={workspaceId} alongsideEditor recordPage
       comments={result.discussions.comments} currentUserId={result.discussions.currentUserId}
       canComment={result.discussions.canComment}

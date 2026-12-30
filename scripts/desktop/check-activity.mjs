@@ -30,6 +30,18 @@ async function readingLine(page) {
   });
 }
 
+// Logical rows, inert markers and mounted paragraphs must account for
+// the same document even while most text is still in the database.
+async function checkReport(root, timeout=15000) {
+  const editor=root.locator('[data-editor-page="fieldlong"] .ProseMirror').first();
+  await expect(editor).toBeVisible({timeout});
+  await expect.poll(() => editor.evaluate(el=>el.editor?.state.doc.childCount),{timeout}).toBe(850);
+  await expect(editor.locator(":scope > *")).toHaveCount(850);
+  await expect(editor.locator(":scope > p:first-child")).toContainText("Begin here.");
+  await expect(editor.locator(":scope > p:last-child")).toContainText("Line 849.");
+  return editor;
+}
+
 export async function checkActivity(browser, url) {
   const context = await browser.newContext({
     viewport: { width: 1375, height: 844 },
@@ -39,7 +51,13 @@ export async function checkActivity(browser, url) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.name));
+  let phase = "document";
+  // Preserve the failing step in the single-line report, without recording
+  // document text, URLs, or server responses.
+  page.on("pageerror", error => {
+    const name = /^\w*Error$/.test(error.name) ? error.name : "exception";
+    errors.push(phase + "/" + name);
+  });
   const trigger = page.locator(".document-activity-trigger");
   const card = page.locator(".document-activity-card");
   const pane = page.locator(".discussion-pane[data-insights]");
@@ -65,20 +83,27 @@ export async function checkActivity(browser, url) {
     await page.waitForTimeout(125);
     assert.equal(documentReads, 0, "warming the editor must not fetch page content");
     await long.click();
-    await expect(page.locator('[data-editor-page="fieldlong"] .ProseMirror > p'))
-      .toHaveCount(850, { timeout: 10000 });
+    await checkReport(page, 10000);
     await expect(page).toHaveURL(target);
     assert.equal(documentReads, 1, "open the long document in one request");
 
     const response = await page.reload();
     expect(await response.text()).toMatch(/class="document-lead"[^>]*><p>Begin here\./);
-    const paragraphs = page.locator(".document-column .ProseMirror > p");
-    await expect(paragraphs).toHaveCount(850, { timeout: 15000 });
+    await checkReport(page);
     await expect(page.locator(".document-lead")).toHaveCount(0);
     await checkWarmReturn(page);
     await page.evaluate(() => document.fonts.ready);
     const wheel = await checkDocumentWheel(page);
-    await paragraphs.nth(430).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const report=await checkReport(page);
+    // Locate the measured group first. An offscreen template has no box.
+    await report.evaluate(el=>{
+      let target=el.children[430];
+      while(target?.tagName==="TEMPLATE")target=target.previousElementSibling;
+      target.scrollIntoView({block:"center"});
+    });
+    const landing=report.locator(":scope > p[data-block-id=line_430]");
+    await expect(landing).toBeVisible();
+    await landing.evaluate(el=>el.scrollIntoView({block:"center"}));
     const start = await readingLine(page);
     assert.ok(start.index > 400 && start.index < 440);
 
@@ -117,9 +142,16 @@ export async function checkActivity(browser, url) {
       }).observe(main.parentElement, { subtree: true, attributes: true, attributeFilter: ["data-slide"] });
     });
     await trigger.hover();
+    // A coalesced scroll event at the same offset is not a new gesture.
+    // Exercise both the hover delay and the already mounted card.
+    const repeatScroll = () => trigger.evaluate(el => el.closest("main").dispatchEvent(new Event("scroll")));
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await repeatScroll();
     await expect(card).toBeVisible();
     await expect(card.locator(".document-activity-row time")).toHaveCount(2);
+    await repeatScroll();
     await settle(page);
+    await expect(card).toHaveAttribute("aria-hidden", "false");
     const bounds = await card.boundingBox();
     assert.equal(bounds.width, 300);
     assert.equal(bounds.height, 119);
@@ -186,7 +218,7 @@ export async function checkActivity(browser, url) {
     await trigger.focus();
     // The scroll caused by the preceding Tab can arrive after focus. Replay
     // that event at the settled offset, then distinguish a real page scroll.
-    await trigger.evaluate(el => el.closest("main").dispatchEvent(new Event("scroll")));
+    await repeatScroll();
     await expect(card).toBeVisible();
     await trigger.evaluate(el => {
       const main = el.closest("main");
@@ -206,15 +238,23 @@ export async function checkActivity(browser, url) {
     await expect(card).toHaveCount(0);
     assert.deepEqual(await trigger.evaluate((button) => button.activityMetrics.slide), [200, 200]);
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    phase = "blocks";
     const blocks = await checkLongBlockMotion(page);
+    phase = "timeline";
     await checkTimelineResize(page, url);
+    phase = "board";
     const board = await checkBoardScroll(page);
+    phase = "collections";
     const collections = await checkCollectionWindows(page);
+    phase = "editor";
     await checkEditorMotion(page, url);
+    phase = "chart";
     await checkWarmChart(page);
+    phase = "new document";
     await checkNewDocument(page, home);
+    phase = "column divider";
     await checkColumnDivider(page, home);
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors, [], "Unexpected page errors in " + errors.join(", "));
     return { ...metrics, wheel, blocks, board, collections, checks: checks.length, paragraphIndex: start.index, maxDriftPx: Math.max(...checks) };
   } finally {
     await context.close();
@@ -230,6 +270,34 @@ async function checkColumnDivider(page, home) {
   const widths = () => table.evaluate(t => Array.from(t.querySelectorAll("col"), c => c.style.width));
   const cell = table.locator("tbody tr[data-db-row] td[data-db-resize='1']").first();
   await expect(cell).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-latent-runtime", "desktop");
+  // Hold the real Next action until after the keyboard shortcut. The
+  // table may have been idle before the drag, so networkidle isn't a save.
+  const released = Promise.withResolvers();
+  const writes = [];
+  const timeline = [];
+  const complete = req => {
+    if (writes.includes(req)) timeline.push("complete");
+  };
+  const response = res => {
+    if (writes.includes(res.request())) timeline.push(res.status());
+  };
+  const navigation = req => {
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) timeline.push("reload");
+  };
+  page.on("response", response);
+  page.on("requestfinished", complete);
+  page.on("request", navigation);
+  const delayWidth = async route => {
+    const req = route.request();
+    if (req.method() === "POST" && req.postData()?.includes("columnLayout")) {
+      writes.push(req);
+      await released.promise;
+    }
+    await route.continue();
+  };
+  const view = home + "/fielddb*";
+  await page.route(view, delayWidth);
   const before = await widths();
   const after = before.slice();
   after[1] = (parseFloat(before[1]) + 23) + "px";
@@ -247,9 +315,27 @@ async function checkColumnDivider(page, home) {
     await expect.poll(widths).toEqual(cancel ? before : after);
     await expect(page.locator("tr[data-previewed=true]")).toHaveCount(0);
     await expect(page).toHaveURL(url);
+    if (cancel) assert.equal(writes.length, 0);
   }
-  await page.waitForLoadState("networkidle");
-  await page.reload({ waitUntil: "networkidle" });
+  await expect.poll(() => writes.length).toBe(1);
+  async function refreshDuringSave() {
+    try {
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+r" : "Control+r");
+      await settle(page);
+    } finally {
+      timeline.push("release");
+      released.resolve();
+    }
+  }
+  await Promise.all([page.waitForEvent("domcontentloaded"), refreshDuringSave()]);
+  await page.unroute(view, delayWidth);
+  page.off("response", response);
+  page.off("requestfinished", complete);
+  page.off("request", navigation);
+  assert.equal(writes.length, 1);
+  // The layout acknowledgement is small and complete before navigation.
+  // Waiting only for headers used to discard the pending workspace stream.
+  assert.deepEqual(timeline, ["release", 200, "complete", "reload"]);
   await expect(cell).toBeVisible();
   await expect.poll(widths).toEqual(after);
   await page.locator('.db-tab[data-flip-id="fieldboard"] button').first().click();
@@ -376,7 +462,7 @@ async function checkWarmReturn(page) {
     await page.getByRole("link", { name: "Welcome", exact: true }).click();
     await expect(main.locator('[data-editor-page="fieldstart"] .ProseMirror')).toBeVisible();
     await page.getByRole("link", { name: "Long report", exact: true }).click();
-    await expect(main.locator('[data-editor-page="fieldlong"] .ProseMirror > p')).toHaveCount(850);
+    await checkReport(main);
   }
   const fallbacks = await main.evaluate((el) => {
     el.warmReturn.watch.disconnect();
@@ -449,7 +535,8 @@ async function checkLongBlockMotion(page) {
       }, { once: true });
     });
     await page.keyboard.press(key);
-    await expect(doc.locator(":scope > p")).toHaveCount(count);
+    await expect.poll(()=>doc.evaluate(el=>el.editor.state.doc.childCount)).toBe(count);
+    await expect(doc.locator(":scope > *")).toHaveCount(count);
     return doc.evaluate(el => el.blockMotion);
   };
   const split = await press("Enter", 851);

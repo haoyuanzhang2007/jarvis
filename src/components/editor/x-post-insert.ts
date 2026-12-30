@@ -7,6 +7,11 @@ import {
 } from "@tiptap/pm/state";
 import { Fragment } from "@tiptap/pm/model";
 import { toast } from "sonner";
+import {
+  privateChatLink,
+  conversationLink,
+} from "@/lib/chat-import/share-link";
+import { ImportProblem } from "@/lib/chat-import/transcript";
 import { MAX_PAGE_CONTENT_BYTES } from "@/lib/validation";
 import { XPostError, xPostLink, type XPostIssue } from "@/lib/x-post";
 import { liveEditors, lockedEditors } from "@/lib/live-pages";
@@ -45,7 +50,11 @@ export function replacePostLink(
   range: Anchor,
   block: RichNode,
 ) {
-  if (!stillLinked(state, range) || block.type !== "xPost") return null;
+  if (!stillLinked(state, range)) return null;
+  if (block.type === "chatShare") {
+    const source = conversationLink(range.href);
+    if (!source || source !== block.attrs?.url) return null;
+  } else if (block.type !== "xPost" || !xPostLink(range.href)) return null;
   const { doc, schema } = state;
   const $from = doc.resolve(range.from),
     $to = doc.resolve(range.to);
@@ -157,17 +166,157 @@ export async function importPastedPost(
   await loadPost(editor, target, options, false);
 }
 
+async function loadChatCard(
+  { workspaceId, pageId }: PostOptions,
+  url: string,
+  zh: boolean,
+  signal: AbortSignal,
+) {
+  const [
+    { readPasted, requestChat, readPrivate, hasPrivateReader },
+    { conversationCard },
+  ] = await Promise.all([
+    import("@/components/chat-import/reader"),
+    import("@/lib/chat-import/document"),
+  ]);
+  signal.throwIfAborted();
+  if (privateChatLink(url)) {
+    if (hasPrivateReader()) {
+      const { chat, pictures } = await readPrivate(
+        workspaceId,
+        url,
+        true,
+        signal,
+      );
+      signal.throwIfAborted();
+      const { attachPictures } = await import("@/lib/chat-import/captured");
+      const card = await attachPictures(
+        conversationCard(chat, zh),
+        pictures,
+        workspaceId,
+        zh,
+        signal,
+      );
+      if (card.attrs?.missing)
+        toast.warning(
+          zh
+            ? "有附件未能保存，可从原对话查看。"
+            : "Some attachments are available only in the original conversation.",
+        );
+      return card;
+    }
+    const { promptTranscript } =
+      await import("@/lib/chat-import/private-dialog");
+    const local = await promptTranscript(url, zh, signal);
+    return loadIllustrations(conversationCard(local, zh));
+  }
+  const chat = await readPasted(workspaceId, url, "", signal);
+  signal.throwIfAborted();
+  if (
+    chat.turns.some((t) =>
+      t.unavailable?.some((k) => k === "image" || k === "table"),
+    )
+  ) {
+    try {
+      const { block } = await requestChat<{ block: RichNode | null }>(
+        { action: "media", workspaceId, pageId, url, zh },
+        signal,
+      );
+      signal.throwIfAborted();
+      if (
+        block?.type === "chatShare" &&
+        block.attrs?.url === url &&
+        block.attrs.messages === chat.turns.length
+      )
+        return loadIllustrations(block);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof ImportProblem && error.issue === "denied")
+        throw error;
+      toast.warning(
+        zh
+          ? "附件未能载入，已保留正文和附件位置。"
+          : "Media unavailable. Text and attachment positions were kept.",
+      );
+    }
+  }
+  return loadIllustrations(conversationCard({ ...chat, source: url }, zh));
+  async function loadIllustrations(card: RichNode) {
+    const { inlineTargets } = await import("@/lib/chat-import/media");
+    const targets = inlineTargets(card);
+    if (!targets.length) return card;
+    const urls = [...new Set(targets.map((t) => t.url))].slice(0, 16);
+    const loading = toast.loading(zh ? "正在保存对话图片…" : "Saving images…");
+    try {
+      const { copies } = await requestChat<{ copies: (string | null)[] }>(
+        { action: "illustrations", workspaceId, pageId, urls },
+        signal,
+      );
+      for (const { index, alt, url } of targets) {
+        const src = copies[urls.indexOf(url)];
+        if (src?.startsWith("/api/files/") && card.content)
+          card.content[index] = {
+            type: "image",
+            attrs: { src, alt, mediaType: "image", align: "center" },
+          };
+      }
+    } catch {
+      signal.throwIfAborted();
+    } finally {
+      toast.dismiss(loading);
+    }
+    if (inlineTargets(card).length)
+      toast.warning(
+        zh
+          ? "部分图片未载入，已保留原图链接。"
+          : "Some images remain as links.",
+      );
+    return card;
+  }
+}
+
+async function loadXCard(
+  { workspaceId, pageId }: PostOptions,
+  url: string,
+  zh: boolean,
+  textOnly: boolean,
+  signal: AbortSignal,
+): Promise<RichNode> {
+  const response = await fetch("/api/import/x-post", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-latent-import": "xpost",
+    },
+    body: JSON.stringify({
+      workspaceId,
+      pageId,
+      url,
+      zh,
+      textOnly,
+    }),
+    signal,
+  });
+  const data = await response.json();
+  if (!response.ok || !data?.block)
+    throw new XPostError(
+      Object.hasOwn(errors, data?.error) ? data.error : "unavailable",
+    );
+  return data.block;
+}
+
 async function loadPost(
   editor: Editor,
   target: Anchor,
   options: PostOptions,
   textOnly: boolean,
 ) {
-  const { pageId, workspaceId, locale } = options;
+  const { pageId, locale } = options;
   const link = xPostLink(target.href);
+  const chatURL = conversationLink(target.href);
   const zh = locale.startsWith("zh");
   if (
-    !link ||
+    (!link && !chatURL) ||
     editor.isDestroyed ||
     !editor.isEditable ||
     lockedEditors.has(pageId) ||
@@ -177,7 +326,14 @@ async function loadPost(
   const range = { ...target };
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  const pending = toast.loading(zh ? "正在保存 X 帖子…" : "Saving X post…", {
+  const loading = chatURL
+    ? zh
+      ? "正在读取 ChatGPT 对话和附件…"
+      : "Reading ChatGPT conversation…"
+    : zh
+      ? "正在保存 X 帖子…"
+      : "Saving X post…";
+  const pending = toast.loading(loading, {
     cancel: { label: zh ? "取消" : "Cancel", onClick: cancel },
   });
   const track = ({ transaction: tr }: { transaction: Transaction }) => {
@@ -193,26 +349,9 @@ async function loadPost(
   editor.on("transaction", track);
   editor.on("destroy", cancel);
   try {
-    const response = await fetch("/api/import/x-post", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-latent-import": "xpost",
-      },
-      body: JSON.stringify({
-        workspaceId,
-        pageId,
-        url: link.url,
-        zh,
-        textOnly,
-      }),
-      signal: controller.signal,
-    });
-    const data = await response.json();
-    if (!response.ok || !data?.block)
-      throw new XPostError(
-        Object.hasOwn(errors, data?.error) ? data.error : "unavailable",
-      );
+    const block = chatURL
+      ? await loadChatCard(options, chatURL, zh, controller.signal)
+      : await loadXCard(options, link!.url, zh, textOnly, controller.signal);
     if (
       controller.signal.aborted ||
       editor.isDestroyed ||
@@ -220,7 +359,7 @@ async function loadPost(
       lockedEditors.has(pageId)
     )
       return;
-    const tr = replacePostLink(editor.state, range, data.block);
+    const tr = replacePostLink(editor.state, range, block);
     if (!tr) throw new XPostError("save");
     stop();
     editor.view.dispatch(tr);
@@ -230,11 +369,50 @@ async function loadPost(
       toast.warning(
         zh
           ? "已插入草稿，请检查页面保存状态。"
-          : "The post is in the draft. Check the page’s save status.",
+          : "Saved to draft. Check the page’s save status.",
       );
   } catch (error) {
-    if (controller.signal.aborted) return;
+    if (
+      controller.signal.aborted ||
+      (error instanceof DOMException && error.name === "AbortError")
+    )
+      return;
     const issue = error instanceof XPostError ? error.issue : "unavailable";
+    if (chatURL) {
+      const large =
+        issue === "large" ||
+        (error instanceof ImportProblem && error.issue === "large");
+      const denied = error instanceof ImportProblem && error.issue === "denied";
+      const message = large
+        ? zh
+          ? "超出单页上限，已保留链接。请用 /ChatGPT 导入到新页面。"
+          : "Page size limit reached. Link kept. Use /ChatGPT to import into a new page."
+        : denied
+          ? errors.access[zh ? 1 : 0]
+          : error instanceof ImportProblem && error.issue === "private"
+            ? zh
+              ? "请切回 Jarvis 窗口重试。若登录窗口未打开，请重启开发版。"
+              : "Return to Jarvis and retry. If the sign-in window does not open, restart the app."
+            : privateChatLink(chatURL)
+              ? zh
+                ? "未读到完整对话，已保留链接。请确认登录的账号能打开这条对话。"
+                : "Link kept. Check that the signed-in account can open this conversation."
+              : zh
+                ? "无法嵌入完整对话，已保留链接。请检查分享链接或用 /ChatGPT 导入正文。"
+                : "Couldn’t embed the full conversation. Link kept. Check the share link or paste the text via /ChatGPT.";
+      toast.error(
+        message,
+        large || denied
+          ? {}
+          : {
+              action: {
+                label: zh ? "重试" : "Retry",
+                onClick: () => void loadPost(editor, range, options, false),
+              },
+            },
+      );
+      return;
+    }
     const partial = !textOnly && (issue === "picture" || issue === "large");
     toast.error(errors[issue][zh ? 1 : 0], {
       action: {

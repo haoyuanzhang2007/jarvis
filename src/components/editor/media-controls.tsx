@@ -1,5 +1,7 @@
 "use client";
 
+import { keepOpenDuringComposition } from "./use-composed-input";
+
 import { useRef, useState } from "react";
 import {
   AlignCenter,
@@ -243,6 +245,7 @@ export function MediaControls({
           </span>
         </PopoverAnchor>
         <PopoverContent
+          onEscapeKeyDown={keepOpenDuringComposition}
           className="media-alt-pop"
           align="end"
           aria-label={altTitle}

@@ -1,3 +1,4 @@
+import { chatAttribution, chatMarkdown } from "./chat-import/share-link";
 import { calloutIconMarkdown } from "./callout-decoration";
 import { customEmojiMarkdown } from "./custom-emoji";
 import { tabHeading } from "./article-tabs";
@@ -17,7 +18,8 @@ import { toggleContent } from "./toggle-content";
 
 import type { Node as PMNode } from "@tiptap/pm/model";
 
-import { safeHref } from "./markdown";
+import { blocksToMarkdown, listToMarkdown, safeHref, tableToMarkdown } from "./markdown";
+import { indentMarkdown } from "./indent-markdown";
 import { diagramSearchText, diagramToMermaid } from "./diagrams/uml";
 
 export type Mark = { type: string; attrs?: Record<string, unknown> };
@@ -56,6 +58,10 @@ export function prosemirrorToText(doc: unknown): string {
   const out: string[] = [];
   const walk = (node: RichNode) => {
     if (node.text) out.push(node.text);
+    if (node.type==="chatShare") {
+      const source = chatAttribution(node.attrs);
+      if (source) out.push(source.label, "\n");
+    }
     if (node.type==="xPost" && node.attrs) {
       const link = xPostLink(node.attrs.url);
       if (link) {
@@ -168,40 +174,28 @@ export function docToMarkdown(doc: unknown, options: { inlineMarks?: boolean } =
     } else if (type === "paragraph") {
       lines.push(inline(node.content));
     } else if (type === "bulletList" || type === "orderedList" || type === "taskList") {
-      node.content?.forEach((li, i) => {
-        const checked = li.attrs?.checked ? "x" : " ";
-        const prefix =
-          type === "orderedList"
-            ? `${i + 1}. `
-            : type === "taskList"
-              ? `- [${checked}] `
-              : "- ";
-        const text = inline(li.content?.flatMap((c) => c.content ?? []) ?? []);
-        lines.push(`${"  ".repeat(depth)}${prefix}${text}`);
-      });
+      const pad = "  ".repeat(depth);
+      lines.push(pad + listToMarkdown(node, inline).replaceAll("\n", "\n" + pad));
     } else if (type === "blockquote") {
-      lines.push(`> ${inline(node.content)}`);
+      const body = docToMarkdown(node, options);
+      const marker = node.attrs?.size === "large" ? "> [!large]\n" : "";
+      lines.push(marker + "> " + body.replaceAll("\n", "\n> "));
     } else if (type === "codeBlock") {
-      const lang = String(node.attrs?.language ?? "");
-      lines.push(`\`\`\`${lang}\n${inline(node.content)}\n\`\`\``);
+      lines.push(blocksToMarkdown([node]));
     } else if (type === "horizontalRule") {
       lines.push("---");
     } else if (type === "callout") {
       lines.push(`> ${calloutIconMarkdown(node.attrs?.emoji)} ${inline(node.content ?? [])}`);
-    } else if (type==="indentGroup"){
-      node.content?.forEach((child,index)=>{
-        const line=lines.length;
-        walk(child, depth);
-        if(index>0)for(let i=line;i<lines.length;i++)lines[i]="  "+lines[i].replaceAll("\n","\n  ");
-      });
+    } else if (type === "indentGroup") {
+      lines.push(indentMarkdown((node.content ?? []).map(child => docToMarkdown({ content: [child] }, options))));
     } else if (type === "toggle") {
       const {title,summary,body} = toggleContent(node);
       lines.push("- " + (title ? inline(title.content) : summary));
       body.forEach((c) => walk(c, depth + 1));
     } else if (type === "image" || type === "animatedImage" || type === "pdfPreview") {
       lines.push(mediaMarkdown(node));
-    } else if (type === "xPost") {
-      const source = xPostMarkdown(node.attrs);
+    } else if (type === "xPost" || type === "chatShare") {
+      const source = type === "chatShare" ? chatMarkdown(node.attrs) : xPostMarkdown(node.attrs);
       if (source) lines.push(source);
       node.content?.forEach(child=>walk(child,depth+1));
     } else if (type === "bookmark" || type === "embed") {
@@ -229,14 +223,7 @@ export function docToMarkdown(doc: unknown, options: { inlineMarks?: boolean } =
       const label = String(node.attrs?.label ?? "").trim() || "Button";
       lines.push(`[${label}] (${buttonActionSummary(node.attrs)})`);
     } else if (type === "table") {
-      const rows = node.content ?? [];
-      rows.forEach((row, index) => {
-        const cells = (row.content ?? []).map((cell) =>
-          inline(cell.content?.flatMap((c) => c.content ?? []) ?? []),
-        );
-        lines.push(`| ${cells.join(" | ")} |`);
-        if (index === 0) lines.push(`| ${cells.map(() => "---").join(" | ")} |`);
-      });
+      lines.push(tableToMarkdown(node, inline));
     } else if (type === "tabSet") {
       node.content?.forEach((panel,i) => {
         lines.push(tabHeading(panel.attrs,i));
@@ -251,7 +238,7 @@ export function docToMarkdown(doc: unknown, options: { inlineMarks?: boolean } =
 
   const root = doc as RichNode | null;
   root?.content?.forEach((n) => walk(n));
-  return lines.join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
+  return lines.filter(Boolean).join("\n\n").trim();
 }
 
 /* ---------------------------------------------------------------------------

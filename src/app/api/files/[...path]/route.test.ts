@@ -221,3 +221,39 @@ describe("authenticated media seeking",()=>{
     expect(edge.storageGet).not.toHaveBeenCalled();
   });
 });
+
+describe("local JPEG cover previews", () => {
+  const request = (query = "?preview=cover") => GET(
+    new Request("http://localhost/api/files/ws_1/cover.jpg" + query),
+    { params: Promise.resolve({ path: ["ws_1", "cover.jpg"] }) },
+  );
+
+  it("keeps the original download and reauthorizes even a warm preview", async () => {
+    const sharp = (await import("sharp")).default;
+    const original = await sharp({ create: { width: 3200, height: 1600, channels: 3, background: "red" } })
+      .jpeg({ progressive: true }).withMetadata({ orientation: 6 }).toBuffer();
+    edge.storageGet.mockResolvedValue({ body: original, contentType: "image/jpeg" });
+    const preview = await request();
+    const info = await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
+    expect([info.width, info.height, info.isProgressive]).toEqual([1280, 2560, false]);
+    expect(preview.headers.get("cache-control")).toContain("private");
+    const full = await request("");
+    expect(full.headers.get("etag")).not.toBe(preview.headers.get("etag"));
+    expect(Buffer.from(await full.arrayBuffer()).equals(original)).toBe(true);
+    edge.getWorkspaceAccess.mockResolvedValue({ role: "GUEST" });
+    expect((await request()).status).toBe(403);
+    expect(edge.storageGet).toHaveBeenCalledTimes(2);
+    edge.getWorkspaceAccess.mockResolvedValue({ role: "OWNER" });
+    edge.storageGet.mockResolvedValue(null);
+    expect((await request()).status).toBe(404);
+  });
+
+  it("uses the original for small or unrecognized data", async () => {
+    const sharp = (await import("sharp")).default;
+    const small = await sharp({ create: { width: 10, height: 5, channels: 3, background: "blue" } }).jpeg().toBuffer();
+    for (const input of [small, Buffer.from([255, 216, 255, 0]), Buffer.from(BYTES)]) {
+      edge.storageGet.mockResolvedValue({ body: input, contentType: "image/jpeg" });
+      expect(Buffer.from(await (await request()).arrayBuffer()).equals(input)).toBe(true);
+    }
+  });
+});

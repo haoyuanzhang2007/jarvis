@@ -1,5 +1,6 @@
 "use client";
 
+import { MATERIALIZE_BLOCK_EVENT } from "@/lib/editor-events";
 import { EASE } from "@/lib/design-tokens";
 import { useEffect } from "react";
 import type { Editor } from "@tiptap/core";
@@ -23,6 +24,16 @@ export function revealBlock(view: EditorView, blockId: string, commentId?:string
   if (toggleHeadingPluginKey.getState(view.state)?.collapsed.size) {
     view.dispatch(view.state.tr.setMeta(toggleHeadingPluginKey, { reveal })
       .setMeta("addToHistory", false));
+  }
+  const target = view.nodeDOM(position);
+  if (target instanceof HTMLElement && target.matches("template,[data-run]")) {
+    const previous = view.state.doc;
+    view.dom.dispatchEvent(new Event(MATERIALIZE_BLOCK_EVENT));
+    // Resolving directory slots changes all subsequent PM offsets.
+    if (view.state.doc !== previous)
+      forEachAddressableBlock(view.state.doc, (node, offset) => {
+        if (node.attrs.id === blockId) position = offset;
+      });
   }
   const block = view.nodeDOM(position);
   if (!(block instanceof HTMLElement)) return false;

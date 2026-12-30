@@ -1,3 +1,4 @@
+import { supportsDesktopServices } from "@/lib/desktop-host";
 import type { ReactNode } from "react";
 import { workspaceRequest } from "@/server/workspace-request";
 import { renderCodexOwner } from "@/server/render-access";
@@ -23,6 +24,7 @@ export default async function SettingsLayout({ params, children }: {
       manage={canManageMembers(access.role)}
       directory={canPerformWorkspaceAction(access.role, "viewMemberDirectory")}
       local={localMode()}
+      oneDrive={supportsDesktopServices() && localMode() && access.role === "OWNER" && workspace.ownerId === user.id}
     >
       {children}
     </SettingsFrame>

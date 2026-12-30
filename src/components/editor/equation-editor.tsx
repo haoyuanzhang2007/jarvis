@@ -1,5 +1,7 @@
 "use client";
 
+import { isCompositionKey } from "./use-composed-input";
+
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -300,7 +302,7 @@ export function EquationDialogSurface({
             placeholder="\frac{a}{b}"
             onChange={(event) => onLatexChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
+              if (isCompositionKey(event.nativeEvent)) return;
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
                 onCommit();
@@ -610,7 +612,7 @@ export function EquationEditor({ editor, locale = "en" }: { editor: Editor; loca
 
   // Tab / Shift+Tab cycles inside the dialog; Escape cancels from anywhere.
   const onDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if(event.defaultPrevented||event.nativeEvent.isComposing)return;
+    if(event.defaultPrevented||isCompositionKey(event.nativeEvent))return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

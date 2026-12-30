@@ -21,6 +21,7 @@ export type CalendarCell = {
 };
 
 export const CALENDAR_EVENT_LIMIT = 500;
+export const CALENDAR_TITLE_LIMIT = 200;
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -60,7 +61,8 @@ export function moveMonth(month: string, delta: number): string {
   const safe = isMonthKey(month) ? month : currentMonth();
   const [year, rawMonth] = safe.split("-").map(Number);
   const date = new Date(Date.UTC(year, rawMonth - 1 + delta, 1));
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}`;
+  const next = `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}`;
+  return isMonthKey(next) ? next : safe;
 }
 
 /**
@@ -118,7 +120,7 @@ export function parseCalendarEvents(raw: unknown): CalendarEvent[] {
     .map((entry) => ({
       id: entry.id,
       date: entry.date,
-      title: entry.title.slice(0, 200),
+      title: entry.title.slice(0, CALENDAR_TITLE_LIMIT),
     }));
 }
 
@@ -127,9 +129,11 @@ export function addCalendarEvent(
   events: readonly CalendarEvent[],
   event: CalendarEvent,
 ): CalendarEvent[] {
-  return [...events.filter((entry) => entry.id !== event.id), event]
-    .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title))
-    .slice(0, CALENDAR_EVENT_LIMIT);
+  const existing = events.filter((entry) => entry.id !== event.id);
+  // Sorting and truncating here used to evict an unrelated later appointment.
+  if (existing.length >= CALENDAR_EVENT_LIMIT) return [...events];
+  return [...existing, event]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 
 /** Remove one event by id. */
@@ -146,7 +150,7 @@ export function eventsForDay(events: readonly CalendarEvent[], date: string): Ca
 
 /** A new event with a collision-resistant id. */
 export function newCalendarEvent(date: string, title: string): CalendarEvent {
-  const trimmed = title.trim().slice(0, 200);
+  const trimmed = title.trim().slice(0, CALENDAR_TITLE_LIMIT);
   return {
     id: `evt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     date,

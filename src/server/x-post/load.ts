@@ -2,6 +2,7 @@ import { MAX_INSERT_BYTES } from "@/lib/agent-files";
 import { BodyTooLargeError, readBodyBytes } from "@/lib/body-limit";
 import { XPostError } from "@/lib/x-post";
 import { inspectPicture } from "../agent/media-content";
+import { downloadClips } from "./video";
 import { parseXPost, type Picture } from "./parse";
 
 const request = (signal: AbortSignal, accept: string): RequestInit => ({
@@ -92,7 +93,12 @@ export async function loadXPost(
   textOnly: boolean,
   signal: AbortSignal,
 ) {
-  const doc = parseXPost(await getStatus(id, signal), id, zh, textOnly);
+  const { videos, ...doc } = parseXPost(
+    await getStatus(id, signal),
+    id,
+    zh,
+    textOnly,
+  );
   const files = [];
   let bytes = 0;
   for (let i = 0; i < doc.pictures.length; i += 3) {
@@ -108,5 +114,32 @@ export async function loadXPost(
       files.push(asset);
     }
   }
+  if (!textOnly && videos.length) {
+    const timer = AbortSignal.any([signal, AbortSignal.timeout(16000)]);
+    for (const { id: postId, items, parent, fallback } of videos) {
+      const clips = await downloadClips(
+        items,
+        postId,
+        timer,
+        40 * 1024 * 1024 - bytes,
+      ).catch(() => []);
+      signal.throwIfAborted();
+      if (!clips.length) continue;
+      const content = parent.content!;
+      content.splice(
+        content.indexOf(fallback),
+        1,
+        ...clips.map((c) => c.target),
+      );
+      files.push(...clips);
+      for (const clip of clips) bytes += clip.bytes.length;
+    }
+  }
   return { ...doc, files };
+}
+
+export async function loadMissingClips(id: string, signal: AbortSignal) {
+  const { videos } = parseXPost(await getStatus(id, signal), id, false, true);
+  const group = videos.find((v) => v.id === id);
+  return group ? downloadClips(group.items, id, signal, 40 * 1024 * 1024) : [];
 }

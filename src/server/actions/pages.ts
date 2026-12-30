@@ -7,6 +7,7 @@ import { searchPreviewLines } from "@/lib/search-preview";
 import { pageDiscussions,discussionQuery,type PageDiscussions } from "@/server/page-discussions";
 import { revalidatePath } from "next/cache";
 import { localMode } from "@/lib/local-mode";
+import { t } from "@/lib/i18n";
 import type { PageTreeNode } from "@/server/queries/workspaces";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -190,6 +191,9 @@ export async function createPageAction(input: {
   if (input.initialView !== undefined && (input.type !== "DATABASE" || (!isViewType(input.initialView) && !isCanvas(input.initialView)))) {
     return { error: "Choose a valid database layout." };
   }
+  // The title field recognizes its localized placeholder as a blank page
+  // and gives it the caret. Use one value for storage, search and navigation.
+  const title = input.title ?? t(user.locale, input.type === "DATABASE" ? "newDatabase" : "untitled");
   const data: Prisma.PageUncheckedCreateInput = {
     workspaceId: input.workspaceId,
     parentId,
@@ -201,14 +205,10 @@ export async function createPageAction(input: {
         ...makeVisual("html"),id:"blk_"+randomUUID(),surface:"page",
       }}]} as Prisma.InputJsonValue,
     } : {}),
-    title:
-      input.title ?? (input.type === "DATABASE" ? "New database" : "Untitled"),
+    title,
     createdById: user.id,
     position: (last?.position ?? 0) + 1000,
-    searchText: pageSearchText(
-      input.title ?? (input.type === "DATABASE" ? "New database" : "Untitled"),
-      null,
-    ),
+    searchText: pageSearchText(title, null),
   };
   const create = async (db: Prisma.TransactionClient) => {
     const page = await db.page.create({
@@ -238,7 +238,7 @@ export async function createPageAction(input: {
     return {
       ok: true, id: page.id, slug: workspace.slug,
       entry: {
-        id: page.id, title: data.title ?? "Untitled", parentId, position: data.position ?? 0,
+        id: page.id, title, parentId, position: data.position ?? 0,
         teamspaceId: null, type: "PAGE", icon: null, isFavorite: false, views: [], coverUrl: null,
       },
     };

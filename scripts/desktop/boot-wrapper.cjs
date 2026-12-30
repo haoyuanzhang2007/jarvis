@@ -248,6 +248,11 @@ function startServer() {
   }
 
   process.chdir(root);
+  // The native launcher runs Node directly, so npm_package_version is absent.
+  // Keep the desktop health probe in step with the bundled About screen.
+  if (process.env.LATENT_RUNTIME === "desktop" && config.env?.NEXT_PUBLIC_APP_VERSION) {
+    process.env.APP_VERSION = config.env.NEXT_PUBLIC_APP_VERSION;
+  }
   process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(config);
   require("next");
   const { startServer: start } = require("next/dist/server/lib/start-server");

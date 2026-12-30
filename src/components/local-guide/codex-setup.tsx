@@ -126,7 +126,7 @@ export function CodexSetup({
           : state === "unavailable"
             ? zh
               ? "未找到可用的 Light 模型。请在本机登录 Codex 后重试，或在 AI 设置中另选模型。"
-              : "No Light model available. Sign in to Codex on this Mac or choose a model in AI settings."
+              : "No Light model available. Sign in to Codex on this computer or choose a model in AI settings."
             : state === "failed"
               ? zh
                 ? "未能启用。你可以重新检查，或稍后在设置里连接。"

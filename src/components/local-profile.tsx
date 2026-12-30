@@ -82,7 +82,7 @@ export function LocalProfile({locale,name,avatarUrl}:{locale:string;name:string;
   return <div className="settings-page local-profile">
     <header className="settings-intro">
       <h1>{zh?"账户":"Account"}</h1>
-      <p>{zh?"管理这台 Mac 上的个人资料":"Manage your local profile on this Mac"}</p>
+      <p>{zh?"管理这台电脑上的个人资料":"Manage your local profile on this computer"}</p>
     </header>
     <section className="settings-section">
       <h2>{zh?"个人资料":"Profile"}</h2>

@@ -790,6 +790,11 @@
   min-width: 0;
 }
 .disc-field textarea {
+  /* WebKit can reserve both scrollbar tracks in the single-line composer.
+     Wrap long tokens and keep vertical scrolling above the height cap. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
   display: block;
   color: inherit;
   width: 100%;
@@ -805,6 +810,9 @@
   line-height: 21px;
   font-size: 14px;
   font-family: var(--font-sans);
+}
+.disc-field textarea::-webkit-scrollbar {
+  display: none;
 }
 .disc-field textarea::placeholder {
   color: var(--muted);
@@ -1619,10 +1627,9 @@
 :is(.disc-open, .floating-comment, .disc-page, .disc-answers)
   .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files])
   textarea {
-  flex: 1;
-  width: 0;
+  flex: 1 1 0%;
+  width: auto;
   min-width: 0;
-  line-height: 22px;
 }
 :is(.disc-open, .floating-comment, .disc-page, .disc-answers)
   .disc-compose:not([data-edit="true"]):not([data-targeted]):not([data-files])

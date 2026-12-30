@@ -37,7 +37,7 @@ describe("Workspace navigation index", () => {
         isFavorite: true,
       },
       ...records,
-      root,
+      { ...root, isShelf: true as const },
       {
         ...root,
         id: "a",

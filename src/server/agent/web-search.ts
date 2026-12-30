@@ -130,6 +130,9 @@ function publicQuery(value: string) {
 }
 
 export class WebSearch {
+  // The SSH driver binds this per turn. Keep source grants, query validation,
+  // attribution and the call limit in the same path for both execution targets.
+  remoteLookup?: (query: string, signal: AbortSignal) => Promise<Hit[]>;
   private calls = 0;
   private cache = new Map<string, Hit[]>();
   results: WebSource[] = [];
@@ -140,7 +143,7 @@ export class WebSearch {
     const previous = this.cache.get(query);
     if (previous) return previous;
     check(++this.calls <= 3, "Web search limit reached for this request. Use results already returned.");
-    const hits = await lookup(query, signal);
+    const hits = await (this.remoteLookup ?? lookup)(query, signal);
     signal.throwIfAborted();
     const result = [...new Map(hits.map(hit => [hit.url, hit])).values()].slice(0, 6);
     this.cache.set(query, result);

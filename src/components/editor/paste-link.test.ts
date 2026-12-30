@@ -5,9 +5,11 @@ import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, it, expect } from "vitest";
 import {
   choosePaste,
+  clipboardAddress,
   localLink,
   matchesPaste,
   pasteChoices,
+  pastedHref,
   pasteLink,
   webTitle,
 } from "./paste-link";
@@ -54,6 +56,52 @@ function paste(s = editor(), url = address) {
   return { state, match: { ...match, doc: state.doc } };
 }
 describe("URL paste conversions", () => {
+  it("trims one copied URL line without trimming prose, several lines or code", () => {
+    const copied = "  " + address + "\r\n";
+    expect(clipboardAddress(editor(), copied)).toBe(address);
+    expect(clipboardAddress(editor(p(" \u3000")), copied)).toBe(address);
+    expect(clipboardAddress(editor(p("before")), copied)).toBe(copied);
+    expect(clipboardAddress(editor(schema.node("codeBlock")), copied)).toBe(copied);
+    for (const raw of ["  notes\n", address + "\n" + address, "file:///tmp/x\n"]) {
+      expect(clipboardAddress(editor(), raw)).toBe(raw);
+    }
+  });
+  it.each(["tel:+1-555-0100", "mailto:hello@example.org?subject=Notes"])(
+    "keeps %s clickable without offering a web bookmark or preview",
+    (href) => {
+      const { state, match } = paste(editor(), href);
+      expect(matchesPaste(state, match)).toBe(true);
+      expect(match.href).toBe(href);
+      expect(pasteChoices(state, match)).toEqual(["link"]);
+    },
+  );
+
+  it("normalizes www and local page addresses consistently over selected text", () => {
+    expect(pastedHref("www.example.org/detail")).toBe("https://www.example.org/detail");
+    expect(pastedHref("/w/home/notes#item")).toBe("/w/home/notes#item");
+    expect(pastedHref("just words")).toBeNull();
+  });
+
+  it("leaves sentences and surrounding punctuation to the text parser", () => {
+    for (const text of [address + "，见下文。", address + "!", "www.example.org/详情）", "https://example.org/a(b))"]) {
+      expect(pastedHref(text)).toBeNull();
+      expect(pasteLink(editor(), text)).toBeNull();
+    }
+  });
+
+  it.each([
+    ["www.example.org/文档", "https://www.example.org/文档"],
+    ["https://example.org/a(b)?q=鱼#第一节", "https://example.org/a(b)?q=鱼#第一节"],
+  ])("keeps the explicit destination and the conversion menu for %s", (raw, href) => {
+    const before = editor();
+    const { tr, match } = pasteLink(before, raw)!;
+    const state = before.apply(tr);
+    expect(match.href).toBe(href);
+    expect(matchesPaste(state, { ...match, doc: state.doc })).toBe(true);
+    expect(tr.getMeta("paste")).toBe(true);
+    expect(tr.getMeta("uiEvent")).not.toBe("paste");
+  });
+
   it("pastes immediately and keeps the next typed character out of the link", () => {
     const { state, match } = paste();
     expect(matchesPaste(state, match)).toBe(true);
@@ -92,6 +140,38 @@ describe("URL paste conversions", () => {
     const changed = updated.apply(updated.tr.setNodeAttribute(1, "id", "replacement"));
     expect(matchesPaste(changed, second.match)).toBe(false);
   });
+  it.each(["paragraph", "heading"])("offers a bookmark on an otherwise blank %s", type => {
+    const row = schema.node(type, { id: "line" }, schema.text("\u00a0 \u200b"));
+    const { state, match } = paste(editor(row, 2), "https://example.org/detail?id=52&type=campus");
+    expect(pasteChoices(state, match)).toContain("bookmark");
+    const tr = choosePaste(state, match, "bookmark")!;
+    expect(tr.doc.firstChild?.attrs).toMatchObject({ id: "line", url: match.href });
+    expect(tr.selection.$from.parent.type.name).toBe("paragraph");
+  });
+
+  it("does not replace an inline object next to a URL", () => {
+    const node = schema.node("mention", { id: "other" });
+    const { state, match } = paste(editor(schema.node("paragraph", null, node)));
+    expect(choosePaste(state, match, "bookmark")).toBeNull();
+  });
+
+  it("converts only the pasted line between soft breaks, with preview and undo", () => {
+    const br = schema.node("hardBreak");
+    const tail = schema.text("正文", [schema.mark("bold")]);
+    const row = schema.node("paragraph", { id: "line" }, [schema.text("前文"), br, br, tail]);
+    const { state, match } = paste(editor(row, 4));
+    const tr = choosePaste(state, match, "bookmark")!;
+    tr.doc.check();
+    expect(tr.doc.firstChild?.attrs.id).toBe("line");
+    expect(tr.doc.firstChild?.textContent).toBe("前文");
+    expect(tr.doc.child(1).attrs.url).toBe(address);
+    expect(tr.getMeta("jarvis:preview-bookmark")).toEqual({ at: 4, url: address });
+    expect(tr.selection.$from.parent.firstChild?.eq(tail)).toBe(true);
+    let edited = state.apply(tr);
+    expect(undo(edited, t => (edited = edited.apply(t)))).toBe(true);
+    expect(edited.doc.eq(state.doc)).toBe(true);
+  });
+
   it("preserves the surrounding text and inline hyperlink on export", () => {
     const { state, match } = paste(editor(p("AB"), 2));
     expect(pasteChoices(state, match)).toEqual(["link", "mention"]);

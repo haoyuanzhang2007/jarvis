@@ -67,7 +67,7 @@ const messages = [
   answer,
 ];
 const body =
-  "杭州的样本。[现场记录](https://example.org/field) [指南 ［第二版］](https://example.org/manual_(2026%29?q=field)。";
+  "杭州的样本。[现场记录](https://example.org/field) [指南 ［第二版］](https://example.org/manual_%282026%29?q=field)。";
 
 describe("visible references from chat exports", () => {
   it("keeps only explicitly referenced public web links as native link marks without navigation", () => {
@@ -87,7 +87,7 @@ describe("visible references from chat exports", () => {
         .filter((m) => m.type === "link");
       expect(links.map((m) => m.attrs?.href)).toEqual([
         "https://example.org/field",
-        "https://example.org/manual_(2026%29?q=field",
+        "https://example.org/manual_%282026%29?q=field",
       ]);
       expect(JSON.stringify(doc)).not.toMatch(
         /hidden|private|snippet|utm_|secret|unsupported|unused|history|[\uE200-\uE204]/,

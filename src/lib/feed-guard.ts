@@ -37,6 +37,9 @@
  * Unit-pinned by `src/lib/feed-guard.test.ts` (ranges, rebinding, redirects)
  * and `src/server/actions/calendar.test.ts` (through the real action).
  */
+import { currentDesktopProxy } from "@/server/desktop-proxy";
+import { connect as secureSocket } from "node:tls";
+import type { Socket } from "node:net";
 import { lookup } from "node:dns/promises";
 import { request as httpRequest, type RequestOptions } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -350,6 +353,34 @@ function requestBody(body: RequestInit["body"]): string | Buffer | null {
   throw new Error("Unsupported request body.");
 }
 
+// Give the system proxy only the IP approved by resolveOutboundTarget. A
+// normal forward proxy would resolve the name again, defeating DNS pinning.
+// The original Host and TLS certificate identity stay inside the tunnel.
+function pinnedTunnel(proxy: string, address: string, url: URL, signal?: AbortSignal | null) {
+  const endpoint = new URL(proxy);
+  const tls = url.protocol === "https:";
+  const authority = (isIP(address) === 6 ? "[" + address + "]" : address) + ":" + (url.port || (tls ? 443 : 80));
+  return new Promise<Socket>((resolve,reject) => {
+    const connect = httpRequest({
+      method: "CONNECT", hostname: normalizeHost(endpoint.hostname), port: endpoint.port || 80,
+      path: authority, headers: {host:authority}, agent:false, signal:signal ?? undefined,
+    });
+    connect.setTimeout(15000, () => connect.destroy(new Error("Proxy connection timed out.")));
+    connect.once("error", reject);
+    connect.once("connect", (res, socket, head) => {
+      if (res.statusCode !== 200 || head.length || signal?.aborted) {
+        socket.destroy();
+        reject(new Error("Proxy connection failed."));
+        return;
+      }
+      socket.setTimeout(0);
+      const host = normalizeHost(url.hostname);
+      resolve(tls ? secureSocket({socket, host, servername:isIP(host) ? undefined : host}) : socket);
+    });
+    connect.end();
+  });
+}
+
 /**
  * Fetch one URL with the DNS answer **pinned** to `address`.
  *
@@ -408,6 +439,11 @@ async function fetchPinnedAddress(
     }) as RequestOptions["lookup"],
   };
   if (url.protocol === "https:") requestOptions.servername = hostname;
+  const proxy = currentDesktopProxy();
+  if (proxy && !isLoopbackHost(hostname)) {
+    const socket = await pinnedTunnel(url.protocol === "https:" ? proxy.HTTPS_PROXY : proxy.HTTP_PROXY, address, url, init.signal);
+    requestOptions.createConnection = () => socket;
+  }
 
   return new Promise<Response>((resolve, reject) => {
     const send = url.protocol === "https:" ? httpsRequest : httpRequest;
@@ -483,7 +519,7 @@ export async function fetchPinnedTarget(
   // instrumentation). Honour it, but only after the caller let the target
   // through the guard; the shipped process keeps the native fetch and uses the
   // pinned connection below.
-  if (globalThis.fetch !== nativeFetch) {
+  if (!currentDesktopProxy() && globalThis.fetch !== nativeFetch) {
     return globalThis.fetch(rawUrl, init);
   }
   return fetchPinnedAddress(rawUrl, init, address);

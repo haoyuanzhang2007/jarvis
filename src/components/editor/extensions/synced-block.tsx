@@ -1,5 +1,6 @@
 "use client";
 
+import { documentFeatures } from "../document-features";
 import { useEffect, useRef, useState } from "react";
 import { Node, mergeAttributes, type Editor } from "@tiptap/core";
 import {
@@ -361,17 +362,13 @@ export type SyncedMirrorUpdate = {
  * can create a feedback loop).
  */
 export function collectSyncedMirrorUpdates(doc: PMNode): SyncedMirrorUpdate[] {
-  // Most documents have no mirrors. Look for these block atoms first so
-  // every keystroke doesn't build an index of all source ids and inline text.
   const mirrors: { pos: number; sourceBlockId: string; node: PMNode }[] = [];
-  doc.descendants((node, pos) => {
-    if (node.type.name !== "syncedBlock") return !node.isTextblock;
+  for (const { node, pos } of documentFeatures(doc).mirrors) {
     const id = node.attrs.sourceBlockId;
     if (typeof id === "string" && id.trim()) {
       mirrors.push({ pos, node, sourceBlockId: id.trim() });
     }
-    return false;
-  });
+  }
   if (!mirrors.length) return [];
 
   // A source may follow its mirrors or be nested in another block. The first

@@ -38,8 +38,6 @@
 .workspace-assistant {
   inset-inline-end: 16px;
   bottom: 16px;
-  height: 40px;
-  width: 40px;
   box-shadow: 0 5px 14px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 4%);
 }
 .workspace-assistant:hover { box-shadow: var(--shadow-3); }
@@ -240,30 +238,79 @@
   transition: grid-template-rows var(--dur-2) var(--ease-panel), opacity var(--dur-1);
 }
 .sidebar-favorites[data-expanded=false] { grid-template-rows: 0fr; opacity: 0; }
+.sidebar-tabs {
+  --mode-size: 32px;
+  --mode-gap: 1px;
+  --mode-step: calc(var(--mode-size) + var(--mode-gap));
+  --mode-motion: var(--dur-slide) var(--ease-panel);
+  /* Each button spans an icon and a label, with one internal grid gap. */
+  --mode-icon-track: calc(var(--mode-size) - var(--mode-gap));
+  position: relative;
+  display: grid;
+  width: calc(var(--mode-count) * var(--mode-step) - var(--mode-gap) + var(--mode-label));
+  transition: grid-template-columns var(--mode-motion), width var(--mode-motion);
+  align-items: center;
+  gap: var(--mode-gap);
+  min-width: 0;
+}
+/* One moving background. The strip's extra width belongs to the active label. */
+.sidebar-tabs::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--mode-index) * var(--mode-step));
+  width: calc(100% - (var(--mode-count) - 1) * var(--mode-step));
+  border-radius: 8px;
+  background: var(--surface-2);
+  pointer-events: none;
+  transition: inset-inline-start var(--mode-motion);
+}
+.sidebar-mode-slot {
+  grid-column: span 2;
+  position: relative;
+  min-width: var(--mode-size);
+  display: flex;
+}
 .sidebar-mode {
+  width: 100%;
   height: 32px;
-  min-width: 32px;
-  padding: 0 8px;
+  min-width: var(--mode-size);
+  padding-inline: var(--mode-padding, 7px 8px);
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   color: color-mix(in srgb, var(--workspace-hint) 73%, var(--sidebar));
   font-weight: 500;
   font-size: 14px;
   border-radius: 8px;
-  transition: background var(--dur-1), color var(--dur-1);
+  transition: background-color var(--dur-hover), color var(--dur-1);
 }
 .sidebar-mode > span {
-  transition: grid-template-columns var(--dur-panel) var(--ease-panel), opacity var(--dur-1), margin var(--dur-panel) var(--ease-panel);
-  display: grid;
-  grid-template-columns: 0fr;
+  position: relative;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
   opacity: 0;
+  transition: opacity var(--dur-control);
 }
-.sidebar-mode[aria-selected="true"] > span {
-  grid-template-columns: 1fr;
-  margin-inline-start: 8px;
-  opacity: 1;
+.sidebar-mode .truncate { display: block; margin-inline-start: 6px; }
+.sidebar-mode-measure {
+  position: absolute;
+  visibility: hidden;
+  width: max-content;
+  white-space: nowrap;
+  padding-inline-start: 6px;
 }
-.sidebar-mode[aria-selected="true"] { background: var(--surface-2); color: var(--fg); }
+.sidebar-mode[aria-selected="true"] > span { opacity: 1; }
+/* Only truncate names that are still too long once the tab is open. */
+.sidebar-mode[aria-selected="false"] .truncate { text-overflow: clip; }
+.sidebar-mode[aria-selected="true"] .truncate {
+  animation: sidebar-label-reveal var(--dur-slide);
+}
+@keyframes sidebar-label-reveal {
+  from, to { text-overflow: clip; }
+}
+.sidebar-mode[aria-selected="true"] { color: var(--fg); }
 .sidebar-mode:not([aria-selected="true"]):hover, .sidebar-search:hover { background: var(--hover-color); }
 .sidebar-mode svg { width: 17px; height: 17px; flex-shrink: 0; }
 .sidebar-mode svg.lucide-message-circle { fill: currentColor; }
@@ -393,6 +440,12 @@
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
   }
+  /* A positive duration turns the initial 'all' into a transition even
+     for unstyled paragraphs. Moving a block must update margins and the
+     caret before the first paint. Leave portal exit animations intact. */
+  .latent-editor .ProseMirror, .latent-editor .ProseMirror * {
+    transition-property: none !important;
+  }
 }
 
 /* The title, body and footer use the same measure. Only the page toolbar
@@ -489,7 +542,12 @@
 .document-column .latent-page-canvas :is(.ProseMirror, .document-lead) { line-height: 1.5; min-height: 48vh; }
 .document-column .latent-page-canvas :is(.ProseMirror, .document-lead) > :first-child { margin-top: 0; }
 .document-column :is(.ProseMirror, .document-lead) > p { padding-inline: 0; }
-.document-column .latent-page-canvas :is(.ProseMirror, .document-lead) > p + p { margin-top: 2px; }
+.document-column .latent-page-canvas :is(.ProseMirror, .document-lead) > p + p,
+.document-column .latent-page-canvas .ProseMirror > template + p,
+.document-column .latent-page-canvas .ProseMirror > :is(p,template) + [data-run],
+.document-column .latent-page-canvas .ProseMirror > [data-run] > p + p { margin-top: 2px; }
+.document-column .latent-page-canvas .ProseMirror > [data-run] { padding: 0; contain: layout style; }
+.document-column .latent-page-canvas .ProseMirror > [data-run] > p { padding-inline: 0; }
 .latent-editor .ProseMirror blockquote { border-inline-start: 3px solid var(--fg); color: var(--fg); }
 .latent-editor .ProseMirror li::marker { color: var(--fg); }
 .latent-editor .ProseMirror p.is-empty::before {
@@ -497,11 +555,31 @@
   color: color-mix(in srgb, var(--fg) 34%, transparent);
   float: left; height: 0; pointer-events: none;
 }
-.latent-row-chrome { flex-direction: row-reverse; margin-inline-end: 18px; }
+.latent-row-chrome { flex-direction: row-reverse; }
+[data-block-drag-preview][data-copy]::before {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  vertical-align: 1px;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 7px;
+  border-radius: 50%;
+  background: var(--block-marker);
+  color: white;
+  font: 600 14px/1 system-ui;
+}
 .latent-row-chrome .latent-drag-handle, .latent-row-chrome .latent-row-add {
   color: var(--workspace-hint); width: 21px; height: 24px; border-radius: 4px;
 }
-.drag-handle:has(> .latent-row-chrome) { transform:translateY(3px); }
+/* Floating UI measures the *previous* row's handle before React updates it.
+   Keep its width stable, and move the entire hit box, including the gutter,
+   so a transparent margin never intercepts clicks on a heading chevron. */
+.drag-handle:has(> .latent-row-chrome) {
+  --row-offset: -18px;
+  --heading-offset: -26px;
+  transform: translate(var(--row-offset), 3px);
+}
 /* Tiptap hides the parent as soon as a row loses the pointer. Keep it
    paintable during the fade, with no hit target over the next block. */
 @media (prefers-reduced-motion: no-preference) {
@@ -553,18 +631,28 @@
     animation-name: fade-out;
   }
 }
-/* Shift the hit area with its contents so the heading chevron still receives clicks. */
-.drag-handle:has(> .latent-row-chrome[data-heading-level]) { transform: translateY(6px); }
-.drag-handle:has(> .latent-row-chrome[data-heading-level="1"]) { transform: translateY(10px); }
-.drag-handle:has(> .latent-row-chrome[data-table-handle]) { transform: translate(-6px, 5px); }
+.drag-handle:has(> .latent-row-chrome[data-heading-level]) {
+  transform: translate(var(--heading-offset), 6px);
+}
+.drag-handle:has(> .latent-row-chrome[data-heading-level="1"]) { transform: translate(var(--heading-offset), 10px); }
+.drag-handle:has(> .latent-row-chrome[data-table-handle]) { transform: translate(calc(var(--row-offset) - 6px), 5px); }
 .drag-handle:has(> .latent-row-chrome[data-table-handle])::after {
-  content:""; position:absolute; inset:0 -6px 0 auto; width:6px;
+  content:""; position:absolute; inset:0 calc(var(--row-offset) - 6px) 0 auto; width:calc(6px - var(--row-offset));
 }
 .latent-row-chrome svg { width: 17px; height: 17px; pointer-events:none; }
 .document-root .latent-page-canvas { padding-bottom: 8vh; }
 @container document (max-width: 780px) {
   .document-tools-icon { display: block; }
-  .latent-row-chrome { margin-inline-end: 9px; }
+  /* The compact gutter is 54px wide, including both buttons and the arrow. */
+  .drag-handle:has(> .latent-row-chrome) {
+    --row-offset: -9px;
+    --heading-offset: -19px;
+  }
+  .latent-row-chrome[data-heading-level] { width: 43px; }
+  .latent-row-chrome[data-heading-level] :is(.latent-drag-handle, .latent-row-add) { width: 17px; }
+  .latent-editor :is(h1,h2,h3):not([data-toggle-title]) > .latent-toggle-heading-chevron {
+    margin-right: 2px !important;
+  }
   .document-edited { display: none; }
   .document-column, .document-heading { --document-gutter: 54px; }
   .document-bar { padding-inline: 10px; }
@@ -626,6 +714,7 @@ html:has(.workspace-root), body:has(.workspace-root) { overflow: hidden; }
 .latent-editor .ProseMirror [data-toggle-title] > .latent-toggle-heading-chevron:hover {
   background: var(--hover-color) !important;
 }
+.latent-editor :where(h1,h2,h3):hover > .latent-toggle-heading-chevron { opacity: 0.45; }
 .latent-editor .latent-toggle-heading-chevron:hover,
 .latent-editor .latent-toggle-heading-chevron:is([aria-expanded="false"], :focus-visible) { opacity: 0.65; }
 @media (hover: none) {
@@ -1957,19 +2046,42 @@ body:has(> .settings-scrim[data-fixed-workspace]) .workspace-root {
 }
 .block-action-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 12px; }
 .block-action-empty:not(:only-child) { display: none; }
-.latent-page-canvas .ProseMirror > .latent-block-selected {
+/* A node view may render an opaque image, card, or embedded editor.
+   Tint the entire unit without replacing its own background or hit targets. */
+.latent-page-canvas .ProseMirror > .latent-block-selected:is(div,figure,section,aside,blockquote,pre):not(.node-bookmark,.tableWrapper) {
+  position: relative;
+}
+.latent-page-canvas .ProseMirror > .latent-block-selected:is(div,figure,section,aside,blockquote,pre):not(.node-bookmark,.tableWrapper)::after {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+  pointer-events: none;
+  z-index: 3;
+  border-radius: 4px;
+  background: var(--editor-block-selection);
+}
+.latent-page-canvas .ProseMirror:has(.latent-block-selected)::selection,
+.latent-page-canvas .ProseMirror:has(.latent-block-selected) *::selection { background: transparent; }
+.latent-page-canvas .ProseMirror > .latent-block-selected:not(div,figure,section,aside,blockquote,pre,.node-bookmark,.tableWrapper) {
   background-color: var(--editor-block-selection) !important; border-radius: 4px;
-  box-shadow: 3px 0 var(--editor-block-selection), -3px 0 var(--editor-block-selection);
+  box-shadow: 6px 0 var(--editor-block-selection), -6px 0 var(--editor-block-selection);
+}
+
+.latent-page-canvas .ProseMirror-focused .latent-range-atom:not(.node-bookmark) {
+  background-color: var(--editor-block-selection);
+  outline: 1px solid var(--editor-text-selection);
+  border-radius: 4px;
 }
 
 /* Keep the gutter and marker inside each row, with a gap between items. */
-.latent-page-canvas .ProseMirror :is(ul,ol):is(.latent-block-selected,.ProseMirror-selectednode) {
+.latent-page-canvas .ProseMirror > :is(ul,ol):is(.latent-block-selected,.ProseMirror-selectednode):not(.node-bookmark, .tableWrapper) {
   background: transparent !important;
-  box-shadow: none;
+  box-shadow: none !important;
 }
-.latent-page-canvas .ProseMirror li.ProseMirror-selectednode,
+.latent-page-canvas .ProseMirror li:is(.ProseMirror-selectednode,.latent-block-selected),
 .latent-page-canvas .ProseMirror :is(ul,ol):is(.latent-block-selected,.ProseMirror-selectednode) > li {
   background: var(--editor-block-selection);
+  box-shadow: 6px 0 var(--editor-block-selection), -6px 0 var(--editor-block-selection);
   border-radius: 4px;
 }
 .latent-page-canvas:has(.latent-block-selected) .ProseMirror { caret-color: transparent; }
@@ -2499,6 +2611,7 @@ a.agent-item:hover { text-decoration-color: currentColor; }
   width: 100%;
   display: flex;
   align-items: center;
+  gap: 9px;
   height: 28px;
   min-height: 28px;
   margin-bottom: 1px;
@@ -2507,6 +2620,7 @@ a.agent-item:hover { text-decoration-color: currentColor; }
   text-align: start;
   cursor: pointer;
 }
+.paste-link-menu .slash-option > svg { color: var(--muted); flex: none; }
 .paste-link-menu .slash-option[aria-selected=true] {
   background: color-mix(in srgb, var(--fg) 5.5%, transparent);
 }
@@ -2545,12 +2659,6 @@ a.agent-item:hover { text-decoration-color: currentColor; }
   display:flex; flex-shrink:0; align-items:center; gap:2px;
   margin-inline:11px; margin-bottom:12px; position:relative;
 }
-.sidebar-tabs { margin:0; display:flex; gap:2px; min-width:0; align-items:center; }
-.sidebar-mode-slot { position: relative; min-width:32px; display:flex; }
-.sidebar-mode-slot:has([aria-selected=false]) { flex-shrink:0; }
-.sidebar-mode > span { min-width:0; }
-.sidebar-mode { overflow:hidden; }
-.sidebar-mode[aria-selected=false] > span { min-width:0; }
 .sidebar-tabs[data-edit] .sidebar-mode { cursor:grab; touch-action:none; }
 .sidebar-strip > .shell-icon:disabled {opacity:.35;cursor:default;}
 .sidebar-mode-slot[data-drag],.sidebar-editor-row[data-drag],.preset-row[data-drag] {opacity:.4;}
@@ -2600,8 +2708,7 @@ a.agent-item:hover { text-decoration-color: currentColor; }
 .sidebar-finish button:disabled {opacity:.5;}
 @container sidebar (max-width:258px) {
   .sidebar-strip {margin-inline:7px;}
-  .sidebar-mode,.sidebar-mode-slot {min-width:27px;}
-  .sidebar-mode {padding-inline:5px;}
+  .sidebar-tabs {--mode-size:27px; --mode-padding:5px;}
   .sidebar-tabs[data-size="6"][data-edit] .sidebar-mode > span {display:none;}
   .sidebar-strip .shell-icon:disabled {display:none;}
   .sidebar-editor-row {gap:3px;padding-inline:0 4px;}
@@ -3208,3 +3315,50 @@ a.agent-item:hover { text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   .page-row-peek { animation: tab-peek-in var(--dur-1) var(--ease-panel) both; }
 }
+
+/* The moving rectangle and intersected rows tint independently. */
+.block-marquee, [data-block-drag-preview], [data-block-drop-guide], [data-block-drop-old] {
+  position: fixed;
+  pointer-events: none;
+  z-index: 1000;
+}
+.block-marquee { inset: 0; }
+.block-marquee > div {
+  position: absolute;
+  background: color-mix(in srgb, var(--block-marker) 14%, transparent);
+}
+.block-marquee > div + div { border-radius: 4px; }
+body[data-marquee] .document-root { user-select: none; cursor: default; }
+body[data-marquee] .latent-row-chrome, .latent-drag-active .latent-row-chrome {
+  opacity: 0 !important;
+}
+body[data-marquee] .latent-page-canvas, .latent-page-canvas[data-dragging] {
+  --editor-block-selection: transparent;
+}
+[data-block-drop-guide], [data-block-drop-old] {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--block-marker) 42%, transparent);
+}
+[data-block-drag-preview] {
+  top: 0; left: 0; z-index: 1001;
+  will-change: transform;
+}
+[data-block-drag-preview] * { pointer-events: none !important; animation: none !important; transition: none !important; }
+[data-block-drag-preview] > div { opacity: .4; }
+[data-block-drag-preview] .ProseMirror {
+  position: relative; min-height: 0; padding: 0; margin: 0;
+}
+[data-block-drag-preview] .ProseMirror > p { padding-inline: 0; }
+[data-block-drag-preview][data-copy]::before { position: absolute; left: -18px; top: -4px; }
+
+[data-block-drop-guide] > div {
+  position: absolute;
+  background: color-mix(in srgb, var(--block-marker) 5%, transparent);
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-block-drop-guide] { animation: guide-arrive var(--dur-hover) var(--ease-out); }
+  [data-block-drop-old] { animation: guide-leave var(--dur-dismiss) var(--ease-out) forwards; }
+}
+@keyframes guide-arrive { from { opacity: 0; } }
+@keyframes guide-leave { to { opacity: 0; } }

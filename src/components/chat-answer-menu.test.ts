@@ -12,7 +12,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/server/actions/chat", () => ({
   saveChatAnswerAction: vi.fn(),
-  regenerateChatAnswerAction: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
@@ -64,6 +63,15 @@ const stubItem: ComponentType<{
 }> = ({ children }) => createElement("div", { "data-item": "true" }, children as ReactNode);
 
 describe("renderToStaticMarkup — the answer menu", () => {
+  it("shows the saved page on reopening the menu instead of offering a second save", () => {
+    const html = renderToStaticMarkup(createElement(ChatAnswerItems, {
+      Item: stubItem, message: { id: "m", body: "body", savedPageId: "n", savedPageTitle: "摘要" },
+      locale: "zh", slug: "demo", onSaved: vi.fn(), onFollowUp: vi.fn(),
+    }));
+    expect(html).toContain("打开「摘要」");
+    expect(html).not.toContain(">Ctrl+S<");
+  });
+
   const render = (threadPageId?: string) =>
     renderToStaticMarkup(
       createElement(ChatAnswerItems, {
@@ -71,13 +79,13 @@ describe("renderToStaticMarkup — the answer menu", () => {
         message: { id: "m1", body: "**Hello**", threadPageId },
         slug: "demo",
         locale: "en",
-        threadId: "t1",
+        onRegenerate: () => {},
         onFollowUp: () => {},
         onSaved: () => {},
       }),
     );
 
-  it("renders every action with its Tag hint", () => {
+  it("renders the platform-neutral Ctrl hints before hydration", () => {
     const html = render();
     expect(html).toContain("Copy answer");
     expect(html).toContain("Copy as plain text");
@@ -85,9 +93,11 @@ describe("renderToStaticMarkup — the answer menu", () => {
     expect(html).toContain("Regenerate answer");
     // Tag actions: the hint chip uses the tokenised `.tag` class.
     expect(html).toContain("tag tag-blue");
-    expect(html).toContain("⌘C");
-    expect(html).toContain("⌘S");
-    expect(html).toContain("⌘R");
+    expect(html).toContain("Ctrl+C");
+    expect(html).toContain(">Ctrl+S<");
+    expect(html).toContain("Ctrl+R");
+    expect(html).toContain("Ctrl+Shift+C");
+    expect(html).toContain("Ctrl+Enter");
     // Without a thread page, the "open the note" row is absent.
     expect(html).not.toContain("Open the note this discusses");
   });

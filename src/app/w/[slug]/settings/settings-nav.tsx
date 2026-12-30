@@ -94,11 +94,11 @@ export function settingsNavItems(slug: string, locale: string): SettingsNavItem[
   ];
 }
 
-export type SettingsAccess = { manage: boolean; directory: boolean; local: boolean; codex?: boolean };
+export type SettingsAccess = { manage: boolean; directory: boolean; local: boolean; codex?: boolean; oneDrive?: boolean };
 
 /** The local index shares these small panes. All other destinations need
  * an RSC navigation to load their own data, including after a deep link. */
-export const quickSettings = ["profile", "preferences", "general", "ai", "meetings", "emoji", "notifications", "import", "sidebar"];
+export const quickSettings = ["profile", "preferences", "general", "ai", "meetings", "emoji", "notifications", "import", "sidebar", "onedrive"];
 export function sharesSettingsIndex(local:boolean, from:string, to:string) {
   return !local || (quickSettings.includes(from) && quickSettings.includes(to));
 }
@@ -131,6 +131,7 @@ export function settingsGroups(slug: string, locale: string, access: SettingsAcc
         item("move", "Move pages"),
         ...(access.manage ? [item("sidebar", "Sidebar")] : []),
         item("import", "Import"),
+        ...(access.oneDrive && access.manage ? [item("onedrive", zh ? "OneDrive 同步" : "OneDrive sync")] : []),
       ] },
       { label: zh ? "功能" : "Features", items: [
         item("ai", "Jarvis"),

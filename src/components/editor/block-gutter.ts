@@ -58,6 +58,13 @@ export function rowProbe(root: HTMLElement, x: number, y: number) {
   });
 }
 
+// A caret in the lower half of a leaf resolves *after* it. Tiptap then
+// looks at nodeAfter and may leave the grip on either neighbour. Keep the
+// pointer and normal editing unchanged, correcting only the grip probe.
+export function leafGripY(rect: Pick<DOMRect, "top" | "height">) {
+  return Math.floor(rect.top + Math.min(15, rect.height / 4));
+}
+
 export function followDocumentMargins(editor: Editor) {
   if (editor.isDestroyed) return;
   const view = editor.view;
@@ -80,13 +87,18 @@ export function followDocumentMargins(editor: Editor) {
     const el = event.target;
     if (!(el instanceof Element)) return;
     const inside = root.contains(el);
-    if ((inside && el !== root && !el.matches("li,ol,ul")) ||
-        el.closest(".drag-handle, [data-table-grip]")) {
+    const direct = inside && el !== root && !el.matches("li,ol,ul");
+    if (el.closest(".drag-handle, [data-table-grip]")) {
       margin = null;
       tracking = true;
       return;
     }
     if (!inside && !inDocumentMargin(root, el)) return leave(event);
+    if (direct) {
+      tracking = true;
+      margin = null;
+      if (!el.closest('.react-renderer, [contenteditable="false"]')) return;
+    }
     const first = root.firstElementChild;
     const last = root.lastElementChild;
     if (!first || !last || event.clientY < first.getBoundingClientRect().top ||
@@ -99,7 +111,23 @@ export function followDocumentMargins(editor: Editor) {
     tracking = true;
     margin = inside ? null : event;
     const plugin = rowHandleKey.get(view.state);
-    plugin?.props.handleDOMEvents?.mousemove?.call(plugin, view, rowProbe(root, event.clientX, event.clientY));
+    const probe = direct ? event : rowProbe(root, event.clientX, event.clientY);
+    const hit = direct ? el : root.ownerDocument.elementFromPoint(probe.clientX, probe.clientY);
+    const block = hit?.closest<HTMLElement>(".ProseMirror > [data-block-id]");
+    if (block?.parentElement === root && block.isConnected) {
+      const pos = view.posAtDOM(block, 0, -1);
+      const node = pos >= 0 && view.state.doc.nodeAt(pos);
+      if (node && node.isBlock && node.isLeaf && view.nodeDOM(pos) === block) {
+        const rect = block.getBoundingClientRect();
+        const point = new MouseEvent("mousemove", {
+          clientX: direct ? event.clientX : rect.left + 8,
+          clientY: leafGripY(rect),
+        });
+        plugin?.props.handleDOMEvents?.mousemove?.call(plugin, view, point);
+        return;
+      }
+    }
+    if (!direct) plugin?.props.handleDOMEvents?.mousemove?.call(plugin, view, probe);
   };
   const scroll = () => { if (margin) move(margin); };
   page.addEventListener("mousemove", move, { passive: true });

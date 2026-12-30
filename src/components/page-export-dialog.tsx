@@ -134,7 +134,7 @@ export function PageExportDialog({
           zh ? "请先保存或恢复草稿。" : "Save or recover the draft first.",
         );
       if (job.signal.aborted) return;
-      const native = isTauri() && /Mac/.test(navigator.platform);
+      const native = isTauri() && /^(Mac|Win)/i.test(navigator.platform);
       // An unqualified page link may open a device's last view, with no ?v=.
       const active = document.querySelector<HTMLElement>(
         '.database-content[data-source-id="' + CSS.escape(pageId) + '"]',

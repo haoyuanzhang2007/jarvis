@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { observePageDeparture } from "./page-departure";
 import { discussionReader } from "./discussion-updates";
 import {
   notifyDiscussion,
@@ -93,6 +94,58 @@ describe("Discussion updates between windows", () => {
 });
 
 describe("serialized discussion refresh", () => {
+  function watchPage() {
+    vi.stubGlobal("window", new EventTarget());
+    unsubscribe.push(observePageDeparture());
+    return (event: string) => window.dispatchEvent(new Event(event));
+  }
+  it("never refreshes the old route for an interrupted read and retries once on return", async () => {
+    const emit = watchPage();
+    const interrupted = Promise.withResolvers<string>();
+    const read = vi.fn().mockReturnValueOnce(interrupted.promise).mockResolvedValue("current");
+    const receive = vi.fn();
+    const fallback = vi.fn();
+    const reader = discussionReader(read, receive, fallback);
+    reader.request();
+    emit("beforeunload");
+    interrupted.reject(new Error("cancelled"));
+    await Promise.resolve();
+    reader.request();
+    reader.request();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(fallback).not.toHaveBeenCalled();
+    emit("focus");
+    emit("pageshow");
+    await Promise.resolve();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(receive).toHaveBeenCalledExactlyOnceWith("current");
+  });
+  it("holds an in-flight burst while hidden, even if the stale result was successful", async () => {
+    const emit = watchPage();
+    const read = vi.fn().mockResolvedValueOnce("old").mockResolvedValue("new");
+    const receive = vi.fn();
+    const reader = discussionReader(read, receive, vi.fn());
+    reader.request();
+    reader.request();
+    emit("pagehide");
+    await Promise.resolve();
+    expect(read).toHaveBeenCalledOnce();
+    expect(receive).not.toHaveBeenCalled();
+    emit("pageshow");
+    await Promise.resolve();
+    expect(receive).toHaveBeenCalledExactlyOnceWith("new");
+  });
+  it.each(["close", "supersede"] as const)("discards deferred work on %s", action => {
+    const emit = watchPage();
+    const read = vi.fn();
+    const reader = discussionReader(read, vi.fn(), vi.fn());
+    emit("beforeunload");
+    reader.request();
+    reader[action]();
+    emit("keydown");
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("coalesces an in-flight burst and keeps the last commit", async () => {
     let release!: (value: number) => void;
     const read = vi.fn(

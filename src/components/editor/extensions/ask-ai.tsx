@@ -1,8 +1,9 @@
 "use client";
 
 import { JarvisMark } from "@/components/brand/jarvis-mark";
-import { useCallback, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import {
   NodeViewWrapper,
   ReactNodeViewRenderer,
@@ -15,6 +16,7 @@ import { Markdown } from "@/components/markdown";
 import { hasMarkdown, markdownToTipTap } from "@/lib/markdown"
 import { stripLoneSurrogates } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { isCompositionKey, useComposedInput } from "../use-composed-input";
 import {
   ASK_AI_MODES,
   ASK_AI_OUTPUTS,
@@ -290,6 +292,16 @@ export function askAiAnswerContent(answer: string): Array<Record<string, unknown
 /** Where a configured output writes the answer, relative to the block node. */
 export type AskAiInsertion = { from: number; to?: number };
 
+/** Follow a moved card, but do not write through an undo or into a new card. */
+export function askAiReplyTarget(
+  doc: PMNode, pos: number | undefined, sent: PMNode | null, id: string,
+) {
+  if (!sent || sent.type.name !== "askAi" || sent.attrs.id !== id ||
+      sent.attrs.status !== "pending" || pos === undefined ||
+      !Number.isInteger(pos) || pos < 0 || pos >= doc.content.size) return;
+  return doc.nodeAt(pos)?.eq(sent) ? pos : undefined;
+}
+
 /**
  * The argument `insertContentAt` takes for an insertion: a bare position for
  * an insert, a `{from,to}` range for a replacement.
@@ -388,16 +400,15 @@ function AskAiView({
   locale,
   pageId,
 }: NodeViewProps & { workspaceId?: string; locale: string; pageId?: string }) {
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
   const block = askAiBlockFromAttrs(node.attrs as Record<string, unknown>);
   const prompt = block.prompt;
   const answer = block.answer ?? "";
   const mode = block.mode ?? "ask";
   const output = block.output ?? "answer";
   const source = block.source ?? "page";
-  // Pending is an in-flight request, not a stored flag: a page reloaded after
-  // a crash mid-request should not claim to still be thinking.
-  const pending = loading;
 
   /** The node's live position, or `undefined` when it has been detached. */
   const currentPos = (): number | undefined => {
@@ -408,7 +419,27 @@ function AskAiView({
     }
   };
 
-  const run = useCallback(async () => {
+  function cancelRequest() {
+    request.current?.abort();
+    request.current = null;
+    setPending(false);
+  }
+
+  function editQuestion(change: Partial<Pick<AskAiBlock, "prompt" | "mode" | "source" | "output">>) {
+    if (!editor.isEditable) return;
+    cancelRequest();
+    updateAttributes({
+      ...change,
+      status: "idle",
+      error: "",
+      ...(answer && !change.output ? { stale: true } : {}),
+    });
+  }
+
+  const input = useComposedInput(prompt, (text) => editQuestion({ prompt: text }));
+
+  async function run() {
+    if (request.current || !workspaceId || editor.isDestroyed || !editor.isEditable) return;
     const plan = planAskAiRequest({
       block,
       pageContext: source === "page" ? askAiContextFromEditor(editor, pageId) : undefined,
@@ -420,19 +451,31 @@ function AskAiView({
       toast.error(plan.issues[0]?.message ?? t(locale, "aiRequestFailed"));
       return;
     }
-    setLoading(true);
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
     // Persist the refreshed context hashes (and the pending status) before the
     // request leaves, so a reload mid-flight still shows the right baseline.
     updateAttributes(askAiAttrsFromBlock({ ...plan.block, status: "pending" }));
+    const start = currentPos();
+    const sent = start === undefined ? null : editor.state.doc.nodeAt(start);
+    function target() {
+      if (controller.signal.aborted || editor.isDestroyed || !editor.isEditable) return;
+      return askAiReplyTarget(editor.state.doc, currentPos(), sent, plan.block.id);
+    }
     try {
+      if (target() === undefined) return;
       const response = await fetch("/api/ai", {
         method: "POST",
+        signal: controller.signal,
         headers: { "content-type": "application/json" },
         body: JSON.stringify(plan.body),
       });
       const data = (await response.json().catch(() => null)) as
         | { text?: string; error?: string }
         | null;
+      const pos = target();
+      if (pos === undefined) return;
       if (!response.ok) {
         const message = data?.error ?? `${t(locale, "aiRequestFailed")} (${response.status})`;
         updateAttributes(askAiFailedAttrs(plan.block, message));
@@ -440,53 +483,45 @@ function AskAiView({
         return;
       }
       const text = stripLoneSurrogates(data?.text ?? "");
-      if (output === "replace") {
-        // Replace the block itself; there is no card left to update when the
-        // replacement succeeded. With no live position, keep the answer in the
-        // card rather than dropping it.
+      const insertion = askAiInsertionFor(pos, node.nodeSize, output);
+      if (insertion) {
         const content = askAiAnswerContent(text);
-        const insertion = askAiInsertionFor(currentPos(), node.nodeSize, output);
-        if (insertion && content.length > 0) {
-          editor.chain().focus().insertContentAt(askAiInsertTarget(insertion), content).run();
-        } else {
-          updateAttributes(askAiAnsweredAttrs(plan.block, text));
+        if (content.length > 0) {
+          // Keep an unrelated text selection (or input focus) where the user
+          // left it. Only take focus if replacing the focused card itself.
+          const dom = editor.view.nodeDOM(pos);
+          const focus = output === "replace" && !!dom?.contains(dom.ownerDocument?.activeElement ?? null);
+          const chain = editor.chain();
+          if (output === "insert") {
+            chain.command(({ tr }) => {
+              tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...askAiAnsweredAttrs(plan.block, text) });
+              return true;
+            });
+          }
+          chain.insertContentAt(askAiInsertTarget(insertion), content, { updateSelection: focus });
+          if (focus) chain.focus();
+          if (chain.run()) return;
         }
-        return;
       }
       updateAttributes(askAiAnsweredAttrs(plan.block, text));
-      if (output === "insert") {
-        const content = askAiAnswerContent(text);
-        const insertion = askAiInsertionFor(currentPos(), node.nodeSize, output);
-        if (insertion && content.length > 0) {
-          editor.chain().focus().insertContentAt(askAiInsertTarget(insertion), content).run();
-        }
-      }
     } catch {
+      if (target() === undefined) return;
       updateAttributes(askAiFailedAttrs(plan.block, t(locale, "aiRequestFailed")));
       toast.error(t(locale, "aiRequestFailed"));
     } finally {
-      setLoading(false);
+      if (request.current === controller && !controller.signal.aborted) {
+        request.current = null;
+        setPending(false);
+      }
     }
-  }, [
-    block,
-    editor,
-    getPos,
-    locale,
-    mode,
-    node.nodeSize,
-    output,
-    pageId,
-    source,
-    updateAttributes,
-    workspaceId,
-  ]);
+  }
 
   const insertAnswer = () => {
+    if (editor.isDestroyed || !editor.isEditable) return;
     const content = askAiAnswerContent(answer);
     if (content.length === 0) return;
     const insertion = askAiInsertionFor(currentPos(), node.nodeSize, "insert");
     if (insertion) editor.chain().focus().insertContentAt(askAiInsertTarget(insertion), content).run();
-    else editor.chain().focus().insertContent(content).run();
   };
 
   return (
@@ -503,12 +538,13 @@ function AskAiView({
         <div className="latent-ask-config">
           <select
             value={mode}
+            disabled={!editor.isEditable}
             aria-label={t(locale, "askAiMode")}
             onChange={(e) => {
               const nextMode = e.target.value as AskAiMode;
               // A summary with no page has nothing to summarize; keep the
               // selector honest instead of letting the run fail on validation.
-              updateAttributes(
+              editQuestion(
                 nextMode === "summarize"
                   ? { mode: nextMode, source: "page" }
                   : { mode: nextMode },
@@ -521,8 +557,9 @@ function AskAiView({
           </select>
           <select
             value={output}
+            disabled={!editor.isEditable}
             aria-label={t(locale, "askAiOutput")}
-            onChange={(e) => updateAttributes({ output: e.target.value as AskAiOutput })}
+            onChange={(e) => editQuestion({ output: e.target.value as AskAiOutput })}
             className="latent-ask-select"
           >
             <option value="answer">{t(locale, "askAiOutputAnswer")}</option>
@@ -533,21 +570,28 @@ function AskAiView({
             <input
               type="checkbox"
               checked={source === "page"}
-              disabled={mode === "summarize"}
+              disabled={!editor.isEditable || mode === "summarize"}
               onChange={(e) =>
-                updateAttributes({ source: e.target.checked ? "page" : "none" })
+                editQuestion({ source: e.target.checked ? "page" : "none" })
               }
             />
             {t(locale, "askAiUsePage")}
           </label>
         </div>
         <input
-          value={prompt}
-          onChange={(e) => updateAttributes({ prompt: e.target.value })}
+          {...input}
+          readOnly={!editor.isEditable}
+          onCompositionStart={(event) => {
+            input.onCompositionStart(event);
+            if (request.current) {
+              cancelRequest();
+              updateAttributes({ status: "idle" });
+            }
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !isCompositionKey(e.nativeEvent)) {
               e.preventDefault();
-              void run();
+              if (!e.repeat) void run();
             }
           }}
           placeholder={t(locale, "askAiPlaceholder")}
@@ -556,11 +600,11 @@ function AskAiView({
         <div className="latent-ask-actions">
           <button
             type="button"
-            disabled={loading || !workspaceId}
+            disabled={pending || !workspaceId || !editor.isEditable}
             onClick={() => void run()}
             className="latent-ask-btn focus-ring u-interactive"
           >
-            {loading
+            {pending
               ? t(locale, "chatThinking")
               : mode === "summarize"
                 ? t(locale, "askSummarizePage")
@@ -570,6 +614,7 @@ function AskAiView({
             <button
               type="button"
               onClick={insertAnswer}
+              disabled={!editor.isEditable}
               aria-label={t(locale, "insertWord")}
               className="latent-ask-btn focus-ring u-interactive"
             >
@@ -579,7 +624,12 @@ function AskAiView({
           <button
             type="button"
             aria-label={t(locale, "remove")}
-            onClick={() => deleteNode()}
+            disabled={!editor.isEditable}
+            onClick={() => {
+              if (!editor.isEditable) return;
+              cancelRequest();
+              deleteNode();
+            }}
             className="latent-ask-icon"
           >
             <Trash2 className="h-3.5 w-3.5" />

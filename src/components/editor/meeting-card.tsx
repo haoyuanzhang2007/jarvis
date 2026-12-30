@@ -239,7 +239,7 @@ export function MeetingCard({node,editor,getPos,workspaceId,pageId,locale,select
         <label>{t("Summarize when finished")}<input type="checkbox" role="switch" disabled={!ready} checked={auto} onChange={e=>{
           setAuto(e.target.checked);
         }}/></label>
-        <p className="px-2 pb-1 text-xs text-muted">{t(auto?"After a minute of live audio or any audio import, send the text to Codex.":"Only transcribe on this Mac. Summarize manually later.")}</p>
+        <p className="px-2 pb-1 text-xs text-muted">{t(auto?"After a minute of live audio or any audio import, send the text to Codex.":"Only transcribe on this computer. Summarize manually later.")}</p>
         {action("Upload audio",<FileAudio/>,()=>start(true),!ready)}
       </>}
       {editable&&<>

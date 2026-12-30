@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { Content, Overlay, Portal, Root, Title } from "@radix-ui/react-dialog";
+import { isCompositionKey } from "./use-composed-input";
 import {
   ChevronLeft,
   ChevronRight,
@@ -27,7 +28,8 @@ import type {
   RenderTask,
 } from "unpdf/pdfjs";
 import { PdfFind, PdfTextLayer, type PdfHits } from "./pdf-text-layer";
-import { pdfQuote } from "@/lib/pdf-text";
+import { preloadDocumentBlock } from "../document-preload";
+import { pdfQuote, pdfCharacterMaps } from "@/lib/pdf-text";
 import { sendChatPrompt } from "../topbar/chat-bridge";
 import { isPageFindKey } from "@/lib/editor-events";
 import { isSafePdfUrl } from "@/lib/embeds";
@@ -142,6 +144,7 @@ function DocumentPreview({
         const { getDocument } = await import("unpdf/pdfjs");
         if (signal.aborted) return;
         task = getDocument({
+          ...pdfCharacterMaps(),
           data,
           useSystemFonts: true,
           useWasm: false,
@@ -163,18 +166,13 @@ function DocumentPreview({
         );
       }
     };
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting || signal.aborted) return;
-        observer.disconnect();
-        void load();
-      },
-      { rootMargin: "320px" },
-    );
+    // Explicitly opening a preview must never wait behind speculative reads.
+    const cancel = !modalOnly && element
+      ? preloadDocumentBlock(element, load, "320px")
+      : undefined;
     if (modalOnly) void load();
-    else if (element) observer.observe(element);
     return () => {
-      observer.disconnect();
+      cancel?.();
       controller.abort();
       void task?.destroy().catch(() => {});
     };
@@ -313,7 +311,7 @@ function DocumentPreview({
               setPage(next);
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
+              if (isCompositionKey(e.nativeEvent)) return;
               if (e.key === "Escape") {
                 e.preventDefault();
                 e.currentTarget.value = String(page);
@@ -619,7 +617,7 @@ function PdfSheet({
       role="region"
       aria-label={label}
       onKeyDown={(e) => {
-        if (e.altKey || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing)
+        if (e.altKey || e.metaKey || e.ctrlKey || isCompositionKey(e.nativeEvent))
           return;
         if (["ArrowRight", "PageDown"].includes(e.key)) stepPage(1);
         else if (["ArrowLeft", "PageUp"].includes(e.key)) stepPage(-1);

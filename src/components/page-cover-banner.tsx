@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
+import { coverPreviewUrl } from "@/lib/cover-preview";
 import { coverCss, resolveCoverUrl, encodeCover, type StoredCover } from "@/lib/page-cover";
 import { coverOverflow, dragCover, formatObjectPosition, nudgePosition, type CoverPosition } from "@/lib/cover-position";
 import { t } from "@/lib/i18n";
@@ -87,9 +88,9 @@ export function PageCoverBanner({ cover, editable, locale, onChange, onSave, ope
         if (drag.current?.id === event.pointerId) drag.current = null;
       }}>
       {url && (
-        // CSS object-fit needs the actual local or remote image dimensions to map drag distance.
+        // Keep the same aspect ratio for CSS object-fit and drag distance.
         // eslint-disable-next-line @next/next/no-img-element
-        <img ref={image} src={url} alt="" draggable={false} referrerPolicy="no-referrer"
+        <img ref={image} src={coverPreviewUrl(url)} decoding="async" alt="" draggable={false} referrerPolicy="no-referrer"
           loading={card ? "lazy" : "eager"}
           className={card && !card.fit && !editing
             ? "pointer-events-none size-full select-none object-cover u-transform group-hover:scale-[1.02]"

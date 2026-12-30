@@ -167,6 +167,8 @@ export function setCommentHighlightAnchors(
   view: EditorView,
   anchors: readonly CommentHighlightAnchor[],
 ): void {
+  const current = commentHighlightPluginKey.getState(view.state)?.anchors;
+  if (current === anchors || (current?.length === 0 && anchors.length === 0)) return;
   view.dispatch(
     view.state.tr.setMeta(commentHighlightPluginKey, {
       type: "setAnchors",

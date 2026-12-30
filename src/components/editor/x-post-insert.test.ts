@@ -9,6 +9,11 @@ import {
   ensureBlockIds,
   blockIdsTransaction,
 } from "./extensions/block-ids";
+import { ChatShare, chatTurns } from "./extensions/chat-share";
+import { conversationCard } from "@/lib/chat-import/document";
+import { docToMarkdown, prosemirrorToText } from "@/lib/blocks";
+import { docToMarkdownFidelity } from "@/lib/markdown-fidelity";
+import { documentToHtml } from "@/lib/html-export";
 import { XPost } from "./extensions/x-post";
 import { pasteLink, pasteMenuChoices } from "./paste-link";
 import { replacePostLink } from "./x-post-insert";
@@ -27,6 +32,7 @@ const schema = getSchema([
   StarterKit,
   BlockIds,
   XPost,
+  ChatShare,
   Image,
   ...["embed", "bookmark"].map((name) =>
     Node.create({ name, group: "block", atom: true }),
@@ -207,5 +213,210 @@ describe("X as one editable block", () => {
     expect(decorations.find().some((d) => d.from === 0 && d.spec.reveal)).toBe(
       true,
     );
+  });
+});
+
+describe("ChatGPT conversation cards", () => {
+  const source =
+    "https://chatgpt.com/share/12345678-1234-5678-9012-123456789abc";
+  const conversation = {
+    title: "Lecture [1] <test>",
+    source,
+    missing: 1,
+    turns: [
+      { role: "user" as const, body: "问题" },
+      {
+        role: "assistant" as const,
+        body: "**第一段**\n\n```python\nprint(1)\n```",
+      },
+      { role: "user" as const, body: "再举例" },
+      { role: "assistant" as const, body: "[最后一条](https://example.org)" },
+    ],
+  };
+  it("offers embedding on public share links in editable contexts", () => {
+    for (const link of [
+      source,
+      source.replace("https://", ""),
+      source.replace("chatgpt.com", "chat.openai.com") + "?ref=1#end",
+    ]) {
+      const { state, target } = paste("", 1, link);
+      expect(pasteMenuChoices(state, target, true)).toEqual([
+        "chatShare",
+        "mention",
+        "bookmark",
+        "link",
+      ]);
+      expect(pasteMenuChoices(state, target, false)).not.toContain("chatShare");
+      expect(
+        replacePostLink(state, target, conversationCard(conversation, true))
+          ?.doc.firstChild?.attrs.url,
+      ).toBe(source);
+    }
+    for (const link of [
+      source.replace("/share/", "/g/fake/c/"),
+      source.replace(".com", ".com.invalid"),
+      source.slice(0, -1),
+    ]) {
+      const { state, target } = paste("", 1, link);
+      expect(pasteMenuChoices(state, target, true)).not.toContain("chatShare");
+      expect(
+        replacePostLink(state, target, conversationCard(conversation, true)),
+      ).toBeNull();
+    }
+  });
+  it("allows a local transcript only on the same private conversation", () => {
+    for (const path of ["/c/", "/g/g-p-0000-course/c/"]) {
+      const url = source.replace("/share/", path);
+      const { state, target } = paste("", 1, url);
+      expect(pasteMenuChoices(state, target, true)).toContain("chatShare");
+      expect(
+        replacePostLink(state, target, conversationCard(conversation, true)),
+      ).toBeNull();
+      const card = conversationCard({ ...conversation, source: url }, true);
+      expect(
+        replacePostLink(state, target, card)?.doc.firstChild?.attrs.url,
+      ).toBe(url);
+    }
+  });
+  it("keeps each speaker, code, source, final message and one undo step", () => {
+    const { state, target } = paste("", 1, source);
+    const block = conversationCard(conversation, true);
+    let current = state.apply(replacePostLink(state, target, block)!);
+    const doc = current.doc;
+    expect(doc.firstChild?.attrs).toMatchObject({
+      id: "original",
+      messages: 4,
+      missing: 1,
+      url: source,
+    });
+    expect(doc.firstChild?.textContent).toBe(
+      "你问题ChatGPT第一段print(1)你再举例ChatGPT最后一条",
+    );
+    const plain = doc.toJSON();
+    expect(schema.nodeFromJSON(plain).eq(doc)).toBe(true);
+    expect(prosemirrorToText(plain)).toContain("最后一条");
+    expect(JSON.stringify(plain)).toContain("codeBlock");
+    for (const exported of [
+      docToMarkdown(plain),
+      docToMarkdownFidelity(plain),
+      documentToHtml(plain.content),
+    ]) {
+      expect(exported).toContain(source);
+      expect(exported).toContain("最后一条");
+    }
+    expect(documentToHtml(plain.content)).not.toContain("<test>");
+    expect(readBlocks(plain, 0, 0, "original").blocks.length).toBeGreaterThan(
+      4,
+    );
+    const found = searchableBlocks(doc).find((b) =>
+      b.text.includes("最后一条"),
+    )!;
+    expect(
+      decorateMatches(doc, {
+        doc,
+        matches: [{ blockId: found.id, start: 0, end: 4, snippet: found.text }],
+        current: 0,
+      })
+        .find()
+        .some((d) => d.from === 0 && d.spec.reveal),
+    ).toBe(true);
+    expect(undo(current, (tr) => (current = current.apply(tr)))).toBe(true);
+    expect(current.doc.eq(state.doc)).toBe(true);
+  });
+  it.each([true, false])(
+    "styles only the imported speakers and their prompts (zh %s)",
+    (zh) => {
+      const card = schema.nodeFromJSON(conversationCard(conversation, zh));
+      const doc = schema.node("doc", null, [card]);
+      const parts = chatTurns(card);
+      expect(parts.map((x) => x.part)).toEqual([
+        "user",
+        "prompt",
+        "assistant",
+        "separator",
+        "user",
+        "prompt",
+        "assistant",
+      ]);
+      expect(
+        parts
+          .filter((x) => x.part === "prompt")
+          .map((x) => doc.nodeAt(x.from)?.textContent),
+      ).toEqual(["问题", "再举例"]);
+      for (const { from, to } of parts)
+        expect(doc.nodeAt(from)?.nodeSize).toBe(to - from);
+    },
+  );
+  it("copies exactly one turn, excluding speaker names and inter-turn rules", () => {
+    const card = schema.nodeFromJSON(
+      conversationCard(
+        {
+          ...conversation,
+          turns: [
+            { role: "user", body: "First paragraph\n\n- One\n- Two" },
+            {
+              role: "assistant",
+              body: "**Hello**\n\n### Details\n\nMore text",
+            },
+            { role: "assistant", body: "A follow-up" },
+            { role: "user", body: "Next question" },
+          ],
+        },
+        false,
+      ),
+    );
+    const doc = schema.node("doc", null, [paragraph("intro", "intro"), card]);
+    const offset = doc.firstChild!.nodeSize;
+    const parts = chatTurns(card);
+    const messages = parts.flatMap(({ to, bodySize }) => {
+      if (!bodySize) return [];
+      const content = doc
+        .slice(offset + to, offset + to + bodySize)
+        .content.toJSON();
+      return [docToMarkdownFidelity({ type: "doc", content })];
+    });
+    expect(parts.filter((p) => p.part === "prompt")).toHaveLength(3);
+    expect(messages).toEqual([
+      expect.stringMatching(/First paragraph[\s\S]*One[\s\S]*Two/),
+      expect.stringMatching(/Hello[\s\S]*Details[\s\S]*More text/),
+      "A follow-up",
+      "Next question",
+    ]);
+    expect(messages.join("")).not.toMatch(/ChatGPT|You|intro|---/);
+  });
+  it("keeps a loose ordered list together and restarts after prose and speakers", () => {
+    const block = conversationCard(
+      {
+        ...conversation,
+        turns: [
+          {
+            role: "assistant",
+            body: "1. First\n\n2. Second\n\n3. Third\n\nNew paragraph\n\n1. Restart",
+          },
+          { role: "user", body: "1. New question" },
+        ],
+      },
+      false,
+    );
+    const lists = block.content?.filter((x) => x.type === "orderedList");
+    expect(lists?.map((x) => x.content?.length)).toEqual([3, 1, 1]);
+    schema.nodeFromJSON(block).check();
+  });
+  it("refuses stale links and oversized conversations without truncating", () => {
+    const { state, target } = paste("前后", 2, source);
+    const changed = state.apply(state.tr.insertText("x", target.from + 1));
+    expect(
+      replacePostLink(changed, target, conversationCard(conversation, true)),
+    ).toBeNull();
+    expect(() =>
+      conversationCard(
+        {
+          ...conversation,
+          turns: [{ role: "assistant", body: "文".repeat(680000) }],
+        },
+        true,
+      ),
+    ).toThrow("large");
+    expect(state.doc.textContent).toContain("前" + source + "后");
   });
 });

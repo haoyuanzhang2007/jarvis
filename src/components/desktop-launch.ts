@@ -29,6 +29,9 @@ export function finishDesktopLaunch(workspaceId: string, locale: string, warmSet
       delete launch.dataset.visible;
       return;
     }
+    // Settings are not part of the active document. Begin warming them
+    // during the existing finish animation, off the editor readiness path.
+    void preloadDesktopSettings(warmSettings);
     advance(6, zh ? "准备就绪" : "Ready");
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       delete launch.dataset.visible;
@@ -81,7 +84,6 @@ export function finishDesktopLaunch(workspaceId: string, locale: string, warmSet
       if (launch.dataset.visible === "loading") prepareEditorView();
       return true;
     }),
-    preloadDesktopSettings(warmSettings),
     prepareDesktopEditing(workspaceId),
   ])).then(([editor]) => {
     if (editor === false) settle(false);

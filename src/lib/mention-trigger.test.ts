@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { mentionTrigger, suggestedDates } from "./mention-trigger";
+import { mentionTrigger, previewMentionQuery, suggestedDates } from "./mention-trigger";
 
 describe("inline link commands", () => {
+  it("only normalizes the marked portion of a live mention", () => {
+    expect(previewMentionQuery("", "ming'tian")).toBe("明天");
+    expect(previewMentionQuery("", " jin’tian")).toBe("今天");
+    expect(previewMentionQuery("提醒我 ", "xia'zhou")).toBe("提醒我 下周");
+    expect(previewMentionQuery("O'Brien ", "ni'ha")).toBe("O'Brien niha");
+    expect(previewMentionQuery("今天", "")).toBe("今天");
+    expect(mentionTrigger("@mingtian")?.query).toBe("mingtian");
+  });
   it.each([
     ["🌲 [[Project brief", "[[", "Project brief", 15, "page"],
     ["正文【【资料", "[[", "资料", 4, "page"],

@@ -65,6 +65,17 @@ describe("indentNested", () => {
 });
 
 describe("nested lists", () => {
+  it("keeps paragraph order around a sublist and the indentation of hard breaks", () => {
+    const row = { type: "listItem", content: [
+      { type: "paragraph", content: [{ type: "text", text: "lead" }, { type: "hardBreak" }, { type: "text", text: "next" }] },
+      para("more"),
+      { type: "orderedList", attrs: { start: 4 }, content: [{ type: "listItem", content: [para("child")] }] },
+      para("tail"),
+    ] };
+    expect(docToMarkdownFidelity(doc({ type: "bulletList", content: [row] })))
+      .toBe("- lead  \n  next\n\n  more\n  4. child\n\n  tail");
+  });
+
   const nested = doc({
     type: "bulletList",
     content: [

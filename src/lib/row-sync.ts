@@ -1,6 +1,10 @@
-/** Page and discussion requests wait for cell writes already in flight. A
+/** Reads and reloads wait for cell and view writes already in flight. A
  * failure is reported by the initiating UI, never replayed by the assistant. */
 const writes = new Set<Promise<boolean>>();
+
+export function hasPendingRowWrites() {
+  return writes.size > 0;
+}
 
 export function trackRowWrite<T>(operation: Promise<T>): Promise<T> {
   const settled = operation.then(

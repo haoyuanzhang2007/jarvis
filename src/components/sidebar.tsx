@@ -5,17 +5,19 @@ import { getMeetingCreationOptions } from "@/components/meeting-preferences";
 import { desktopLabel } from "@/lib/desktop-locale";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import {
   useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
 } from "react";
 import {
+  Bookmark,
   Database,
   FileText,
   Inbox,
@@ -157,7 +159,16 @@ export function Sidebar({
     () => new Set(),
   );
   const [createOpen, setCreateOpen] = useState(false);
-  const { layout,tab,sample,activate,edit,guest,busy,customize,customizing,cancel,storageKey }=useSidebarEditor();
+  const shelfPath = '/w/' + workspace.slug + '/shelf';
+  const currentPath = usePathname();
+  // Keep the backing database and its rows in the workspace map for peeks,
+  // mentions and table views. Only omit its branch from the sidebar tree.
+  const shelfId = useMemo(() => tree.find(page => page.isShelf)?.id, [tree]);
+  const sidebarTree = useMemo(() => shelfId ? tree.filter(page =>
+    page.id !== shelfId && page.parentId !== shelfId) : tree, [tree, shelfId]);
+  const shelfActive = currentPath === shelfPath ||
+    (!!shelfId && currentPath === '/w/' + workspace.slug + '/' + shelfId);
+  const { local,layout,tab,sample,activate,edit,guest,busy,customize,customizing,cancel,storageKey }=useSidebarEditor();
   // Both the context-clicked row and the Customize button unmount on
   // entry. Give Escape and Tab a live target inside the editing surface.
   const editPanel = useRef<HTMLDivElement>(null);
@@ -237,7 +248,11 @@ export function Sidebar({
     if (type === "PAGE") preloadEditor();
     startTransition(async () => {
       const outcome = await safeAction(() =>
-        createPageAction({ workspaceId: workspace.id, parentId, type, emptyDatabase: type === "DATABASE", returnTreeEntry: type === "PAGE" && !!acceptPage }),
+        createPageAction({
+          workspaceId: workspace.id, parentId, type,
+          sourcePreset: type === "DATABASE" ? "empty" : undefined,
+          returnTreeEntry: type === "PAGE" && !!acceptPage,
+        }),
         { retries: 0 },
       );
       if (!outcome.ok) {
@@ -289,7 +304,16 @@ export function Sidebar({
             <DropdownMenuTrigger asChild id="sidebar-new">
               <button type="button" className="shell-icon focus-ring" aria-label={desktopLabel(locale, "New")} title={desktopLabel(locale, "New")} disabled={pending}><SquarePen /></button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent aria-labelledby="sidebar-new" align="end" className="w-56">
+            <DropdownMenuContent
+              aria-labelledby="sidebar-new" align="end" className="w-56"
+              onCloseAutoFocus={event => {
+                // A fast creation can focus the title or editor before the menu finishes exiting.
+                // Preserve that caret, while still restoring the trigger on Escape.
+                if (document.activeElement?.matches("textarea, input, [contenteditable=true]")) {
+                  event.preventDefault();
+                }
+              }}
+            >
               <DropdownMenuItem onSelect={() => addPage(null, "PAGE")}>
                 <FileText className="size-4" />{t(locale, "newPage")}
                 <Kbd className="ms-auto">{formatShortcut("new-page", { isMac })}</Kbd>
@@ -320,8 +344,8 @@ export function Sidebar({
               case "recents": case "subpages": return <SidebarReadingList key={item} recent={item==="recents"}/>;
               case "teamspaces": case "private": {
                 if(item==="private" && groupsTogether)return null;
-                if(item==="teamspaces"&&!groupsTogether&&!tree.some(p=>!p.parentId&&p.teamspaceId))return null;
-                return <PageTree key={item} pageGroup={groupsTogether?"all":item} tree={tree} teamspaces={teamspaces}
+                if(item==="teamspaces"&&!groupsTogether&&!sidebarTree.some(p=>!p.parentId&&p.teamspaceId))return null;
+                return <PageTree key={item} pageGroup={groupsTogether?"all":item} tree={sidebarTree} teamspaces={teamspaces}
                   projects={projects} workspace={workspace} locale={locale} expanded={expanded} setExpanded={setExpanded}
                   pending={pending} addPage={addPage} discuss={discuss} startTransition={startTransition}/>;
               }
@@ -388,7 +412,17 @@ export function Sidebar({
         ref={editPanel} data-sidebar-restored={restoredKey === branchesKey} tabIndex={customizing ? -1 : undefined}
         className="sidebar-panel scrollbar-thin outline-none">
         {customizing ? <SidebarTabEditor tab={tab} onChange={next=>edit(replaceSidebarTab(layout,next))}/>:
-          renderItems(items)}
+          <>
+            {local && workspace.role === "OWNER" && tab.id === "home" && (
+              <div className="shrink-0 px-2">
+                <Link prefetch={false} href={shelfPath} className="sidebar-action focus-ring u-colors"
+                  aria-current={shelfActive ? "page" : undefined}>
+                  <Bookmark size={16}/><span>{locale.startsWith("zh") ? "收藏库" : "Saved"}</span>
+                </Link>
+              </div>
+            )}
+            {renderItems(items)}
+          </>}
         {!customizing&&!items.length&&<button type="button" onClick={customize}
           className="focus-ring mx-3 mt-3 rounded-control border border-dashed border-border p-4 text-sm text-muted hover:bg-surface-2">
           {desktopLabel(locale,"Add shortcuts and sections")}

@@ -39,7 +39,7 @@ export async function prepareXPost(
             ...target.attrs,
             [kind === "avatar" ? "avatar" : "src"]: url,
           };
-          if (kind === "photo") target.attrs.id = "blk_" + randomUUID();
+          if (kind !== "avatar") target.attrs.id = "blk_" + randomUUID();
         }
         const doc = parsePageContent(
           JSON.stringify({ type: "doc", content: [block] }),

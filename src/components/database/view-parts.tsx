@@ -1,6 +1,7 @@
 "use client";
 
 import { TextCell } from "./text-cell";
+import { isCompositionKey, keepOpenDuringComposition } from "../editor/use-composed-input";
 import { PageGlyph } from "@/components/page-glyph";
 import { useRef, useState } from "react";
 import {
@@ -325,6 +326,7 @@ export function PropertyHeader({
         defaultValue={property.name}
         onBlur={(e) => onRename(property.id, e.target.value)}
         onKeyDown={(e) => {
+          if (isCompositionKey(e.nativeEvent)) { e.stopPropagation(); return; }
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           if (e.key === "Escape") setEditing(null);
         }}
@@ -349,18 +351,22 @@ export function PropertyHeader({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="db-column-menu db-column-actions" align="start"
+            onEscapeKeyDown={keepOpenDuringComposition}
             alignOffset={width ? 19 - width : 0} sideOffset={9} onCloseAutoFocus={event => { commitName(); afterMenuClose?.(event); }}>
             <div className="db-column-name">
               <span><PropertyGlyph type={property.type}/></span>
               <label>
                 <input aria-label={t(locale, "propertyName")} maxLength={80} defaultValue={property.name}
-                  onChange={event => { draftName.current = event.target.value; }}
+                  onChange={event => {
+                    if (!(event.nativeEvent as InputEvent).isComposing) draftName.current = event.target.value;
+                  }}
+                  onCompositionEnd={event => { draftName.current = event.currentTarget.value; }}
                   onBlur={event => {
                     commitName();
                     if (!event.target.value.trim()) event.target.value = property.name;
                   }}
                   onKeyDown={event => {
-                    if (event.nativeEvent.isComposing) { event.stopPropagation(); return; }
+                    if (isCompositionKey(event.nativeEvent)) { event.stopPropagation(); return; }
                     if (event.key === "Escape") {
                       draftName.current = null;
                       event.currentTarget.value = property.name;

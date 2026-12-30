@@ -1,5 +1,6 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
+import { documentFeatures } from "../document-features";
 import { collapseIndent } from "../indent-edit";
 
 export const IndentGroup = Node.create({
@@ -25,15 +26,11 @@ export const IndentGroup = Node.create({
       new Plugin({
         appendTransaction(transactions, _prev, state) {
           if (!transactions.some((t) => t.docChanged)) return null;
-          const positions: number[] = [];
-          state.doc.descendants((node, pos) => {
-            if (node.type.name === "indentGroup" && node.childCount === 1)
-              positions.push(pos);
-            return !node.isTextblock;
-          });
+          const positions = documentFeatures(state.doc).singleIndents;
           if (!positions.length) return null;
           const tr = state.tr;
-          for (const pos of positions.reverse()) {
+          for (let i = positions.length - 1; i >= 0; i--) {
+            const pos = positions[i];
             const group = tr.doc.nodeAt(pos);
             if (
               !group ||

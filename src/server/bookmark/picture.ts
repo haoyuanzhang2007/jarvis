@@ -67,6 +67,7 @@ export async function bookmarkPicture(
   kind: Kind,
   resolve: HostResolver,
   signal: AbortSignal,
+  rendition: "preview" | "article" = "preview",
 ) {
   const url = safeImageUrl(source);
   if (!url || url.length > 8192) return null;
@@ -108,7 +109,7 @@ export async function bookmarkPicture(
     const icon = kind === "icon";
     const thumbnail = await src
       .rotate()
-      .resize(icon ? 40 : 540, icon ? 40 : 320, { fit: "inside", withoutEnlargement: true })
+      .resize(icon ? 40 : rendition === "article" ? 1800 : 540, icon ? 40 : rendition === "article" ? 4096 : 320, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: icon ? 90 : 80 })
       .timeout({ seconds: 2 })
       .toBuffer();

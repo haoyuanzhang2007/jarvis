@@ -1,4 +1,9 @@
 import { BookmarkLink } from "./bookmark-link";
+import { ChatShareSource } from "./x-post/chat-share-source";
+import { XPostSource } from "./x-post/source";
+import { xPostLink } from "@/lib/x-post";
+import { chatAttribution, chatShareLink } from "@/lib/chat-import/share-link";
+import { textLinks } from "@/lib/text-links";
 import { listMarker,orderedStart } from "@/lib/list-markers";
 import { isTagHue } from "@/lib/design-tokens";
 import { hueSurface as tableSurface,hueInk as tableInk } from "@/lib/palette";
@@ -168,6 +173,21 @@ function renderInline(nodes: PMNode[] = []): ReactNode {
     if (node.type === "inlineMath")
       return <EquationNodeSurface key={key} kind="inline" latex={String(node.attrs?.latex ?? "")} />;
     const text = node.text ?? "";
+    if (!node.marks?.some(mark => mark.type === "link" || mark.type === "code")) {
+      const links = textLinks(text);
+      if (links.length) {
+        const parts: ReactNode[] = [];
+        let pos = 0;
+        for (const { start, end, href, text: label } of links) {
+          parts.push(text.slice(pos, start));
+          parts.push(<a key={start} href={href} className={docClasses("link")}
+            target="_blank" rel="noreferrer noopener">{label}</a>);
+          pos = end;
+        }
+        parts.push(text.slice(pos));
+        return <span key={key}>{applyMarks(node, parts, key)}</span>;
+      }
+    }
     return <span key={key}>{applyMarks(node, text, key)}</span>;
   });
 }
@@ -1233,6 +1253,33 @@ function renderBlock(
           </button>
           <span className="text-xs text-muted">{description}</span>
         </div>
+      );
+    }
+    case "chatShare": {
+      const source = chatAttribution(node.attrs);
+      const body = (node.content ?? []).map((child, i) => renderBlock(child, key + "." + i, locale, ctx));
+      // Public share pages have no workspace context. A personal /c/ link
+      // belongs to the workspace reader, even when the body has been shared.
+      if (!source || (!ctx.breadcrumb.workspaceSlug && !chatShareLink(source.url))) {
+        return <div key={key}>{body}</div>;
+      }
+      return (
+        <article key={key} className="x-post-card" data-chat-share="">
+          <ChatShareSource source={source} messages={node.attrs?.messages} zh={locale.startsWith("zh")} />
+          <div className="x-post-content">{body}</div>
+        </article>
+      );
+    }
+    case "xPost": {
+      const attrs = node.attrs ?? {};
+      const link = xPostLink(attrs.url);
+      const body = (node.content ?? []).map((child, i) => renderBlock(child, `${key}.${i}`, locale, ctx));
+      if (!link) return <div key={key}>{body}</div>;
+      return (
+        <article key={key} className="x-post-card" data-x-post={attrs.quoted === true ? "quote" : "post"}>
+          <XPostSource attrs={attrs} link={link} locale={locale} />
+          <div className="x-post-content" data-x-content="">{body}</div>
+        </article>
       );
     }
     case "bookmark": {

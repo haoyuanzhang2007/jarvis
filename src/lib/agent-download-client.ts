@@ -15,7 +15,7 @@ export function browserDownload(blob: Blob, name: string) {
 }
 
 export async function downloadResult(workspaceId: string, request: DownloadRequest) {
-  const native = isTauri() && /Mac/.test(navigator.platform);
+  const native = isTauri() && /^(Mac|Win)/i.test(navigator.platform);
   const result = await safeAction(() => downloadAgentFileAction(workspaceId, request, native), { retries: 0 });
   if (!result.ok) toast.error(result.error);
   else if ("error" in result.value) toast.error(result.value.error);

@@ -1,4 +1,5 @@
 "use client";
+import { shelfDiscussion } from "@/lib/shelf";
 import {hasAutofill} from "@/lib/property-autofill";
 
 import { createPortal } from "react-dom";
@@ -196,7 +197,7 @@ export function PeekTitle({ row, locale, editable, onRename, primaryId }: {
             } else if (event.key === "Enter") {
               event.preventDefault();
               event.currentTarget.blur();
-              focusPageBody();
+              focusPageBody(row.id);
             }
           }}
           onBlur={event => {
@@ -553,7 +554,8 @@ export function DatabasePeek({
     };
   }, [centered, visible]);
 
-  const layoutControl = onLayoutChange && editable
+  const saved = shelfDiscussion(properties, valueFor, row.title, editable && !row.locked);
+  const layoutControl = !saved && onLayoutChange && editable
     ? pagePropertyPlan(layout, properties, { widthBucket: "medium" }).baseLayout : null;
 
   const panel = (
@@ -605,7 +607,7 @@ export function DatabasePeek({
           <PeekTitle row={row} locale={locale} editable={editable && !row.locked}
             primaryId={primaryId} onRename={onRenamePrimary} />
         </div>
-        <PeekProperties
+        {!saved && <PeekProperties
           key={"grid-" + row.id} rowId={row.id} discussed={row.discussed}
           locale={locale}
           workspaceId={workspaceId}
@@ -619,7 +621,7 @@ export function DatabasePeek({
           layout={layout}
           onRunAi={onRunAi}
           onChange={onChange}
-        />
+        />}
         {(dependencySummary || dependencyEditor || subItemCount > 0 || mutualRelations > 0 ||
           nestTargetTitle || isNested || rollupText !== null) && (
           <details className="db-relations" open={!!dependencySummary || blockedByTitles.length > 0}>
@@ -686,7 +688,7 @@ export function DatabasePeek({
           </details>
         )}
         <section className="db-peek-content">
-          <PeekBody key={row.id} pageId={row.id} workspaceId={workspaceId}
+          <PeekBody saved={saved} key={row.id} pageId={row.id} workspaceId={workspaceId}
             workspaceSlug={workspaceSlug} locale={locale} editable={editable} onReady={setAccess} />
         </section>
       </aside>

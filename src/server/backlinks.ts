@@ -26,9 +26,7 @@ import { prisma } from "@/lib/db";
 import { directPageTarget } from "./page-targets";
 import { parseBlockDeepLink } from "@/lib/deep-links";
 import {
-  backlinkBlockText,
   extractPageLinks,
-  titleMentionPattern,
   type Block,
 } from "@/lib/backlinks";
 import type { RichNode } from "@/lib/blocks";
@@ -40,11 +38,11 @@ export type LinkedReference = {
   icon: string | null;
 };
 
-/** The two reference sections the panel can show for one page. */
+/** Keep the response shape compatible with older desktop clients. */
 export type PageReferences = {
   /** Pages that link the target (via a page mention, embed or internal link). */
   linked: LinkedReference[];
-  /** Pages that spell out the target's title as plain text without linking it. */
+  /** Always empty. Ordinary text is not a page reference. */
   unlinked: LinkedReference[];
 };
 
@@ -105,23 +103,6 @@ function inlinePageRefs(block: RichNode): PageRef[] {
   return refs;
 }
 
-/** Plain text of a block (including nested content), for the engine's text side. */
-function blockText(node: RichNode): string {
-  const parts: string[] = [];
-  const visit = (current: RichNode) => {
-    if (typeof current.text === "string") parts.push(current.text);
-    if (
-      current.type === "mention" &&
-      typeof current.attrs?.label === "string"
-    ) {
-      parts.push(current.attrs.label);
-    }
-    for (const child of current.content ?? []) visit(child);
-  };
-  visit(node);
-  return parts.join(" ").replace(/\s+/g, " ").trim();
-}
-
 /**
  * Adapt a stored ProseMirror document to the engine's `Block` forest.
  *
@@ -139,8 +120,6 @@ export function docToBlocks(doc: unknown): Block[] {
   const convert = (node: RichNode): Block => {
     const id = `b${seq++}`;
     const block: Block = { id, type: node.type ?? "node" };
-    const text = blockText(node);
-    if (text) block.text = text;
 
     const children: Block[] = [];
     inlinePageRefs(node).forEach((ref, index) => {
@@ -167,7 +146,6 @@ export function docToBlocks(doc: unknown): Block[] {
 // live in the Node process for the lifetime of an unrelated workspace.
 type Projection = {
   targets: Set<string>;
-  paragraphs: string[];
 };
 type Entry = Projection & { revision: number; cost: number };
 
@@ -180,13 +158,9 @@ function remember(key: string, revision: number, content: unknown): Entry {
   const targets = new Set(
     extractPageLinks("", blocks).links.map((link) => link.targetPageId),
   );
-  // Each top-level block already contains its descendants separated by a
-  // space, preserving the word boundaries used by unlinkedMentions.
-  const paragraphs = blocks.map(backlinkBlockText).filter(Boolean);
   let cost = key.length + 256;
-  for (const text of paragraphs) cost += text.length + 32;
   for (const target of targets) cost += target.length + 64;
-  const entry = { revision, cost, targets, paragraphs };
+  const entry = { revision, cost, targets };
   const previous = projections.get(key);
   if (previous) {
     units -= previous.cost;
@@ -204,11 +178,11 @@ function remember(key: string, revision: number, content: unknown): Entry {
   return entry;
 }
 
-// When a library outgrows the text cache, alternating between two pages
+// When a library outgrows the projection cache, alternating between two pages
 // used to re-read hundreds of documents on every visit. Keep only the
 // relation computed from a particular source revision and target, separate
 // from the (always freshly checked) display data and viewer permissions.
-type Relation = keyof PageReferences | null;
+type Relation = "linked" | null;
 type Relations = Map<string, { revision: number; relation: Relation }>;
 const recent = new Map<string, Relations>();
 const maxTargets = 8;
@@ -225,7 +199,7 @@ export async function getLinkedReferences(
 export async function getPageReferences(
   workspaceId: string,
   pageId: string,
-  title: string,
+  _title: string,
   visiblePageIds: ReadonlySet<string> | null = null,
   signal?: AbortSignal,
 ): Promise<PageReferences> {
@@ -255,9 +229,7 @@ export async function getPageReferences(
     select: fields,
   });
   signal?.throwIfAborted();
-  const target = title.trim();
-  const pattern = target ? titleMentionPattern(target) : null;
-  const key = createHash("sha256").update(JSON.stringify([workspaceId, pageId, target])).digest("hex");
+  const key = createHash("sha256").update(JSON.stringify([workspaceId, pageId])).digest("hex");
   const prior = recent.get(key);
   const matches: Relations = new Map();
   const missing: string[] = [];
@@ -268,8 +240,7 @@ export async function getPageReferences(
     if (revision < cutoff && matches.size < maxSources) matches.set(id, { revision, relation });
   }
   function classify(row: LinkedReference, entry: Entry) {
-    const relation = entry.targets.has(pageId) ? "linked" :
-      pattern && entry.paragraphs.some(text => pattern.test(text)) ? "unlinked" : null;
+    const relation = entry.targets.has(pageId) ? "linked" : null;
     add(row, entry.revision, relation);
   }
   for (const row of sources) {
@@ -307,6 +278,5 @@ export async function getPageReferences(
   if (recent.size > maxTargets) recent.delete(recent.keys().next().value!);
   const byId = (a: LinkedReference, b: LinkedReference) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   result.linked.sort(byId);
-  result.unlinked.sort(byId);
   return result;
 }

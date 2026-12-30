@@ -9,7 +9,8 @@ const settleMs = 260;
 const wordMs = 180;
 
 export function isFormatRange(selection: Selection) {
-  return !selection.empty && !(selection instanceof NodeSelection) && !(selection instanceof CellSelection);
+  return selection.visible !== false && !selection.empty &&
+    !(selection instanceof NodeSelection) && !(selection instanceof CellSelection);
 }
 
 /** A pause with the button held is still part of the gesture. Tiptap's own
@@ -33,7 +34,7 @@ export function watchSelectionMenu(editor: Editor, menu: HTMLElement) {
     cancel();
   }
   function eligible() {
-    return pointer === undefined && !menu.isConnected && !editor.isDestroyed &&
+    return pointer === undefined && !doc.body?.dataset.dragging && !menu.isConnected && !editor.isDestroyed &&
       isFormatRange(editor.state.selection) && editor.isEditable && editor.isFocused &&
       !editor.view.composing && editor.view.hasFocus();
   }

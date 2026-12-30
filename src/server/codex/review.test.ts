@@ -59,6 +59,12 @@ describe("optional fast review", () => {
     expect(options?.userId).toBe("owner");
     expect(config.decision?.level).toBe("standard");
   });
+  it("keeps both the reviewer and the chosen model on the cloud worker", async () => {
+    response("deep");
+    const result = await run({ ...config, executionTarget: "cloud" });
+    expect(vi.mocked(chatComplete).mock.calls[0][1].executionTarget).toBe("cloud");
+    expect(result.executionTarget).toBe("cloud");
+  });
   it("does not permit a weak review to downgrade a known edit", async () => {
     response("quick");
     const decision = routeCodex(policy, {

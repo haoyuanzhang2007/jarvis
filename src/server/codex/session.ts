@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   CODEX_DEFAULT_MODEL, CODEX_LIGHT, CODEX_EFFORTS, codexModelLabel, type CodexEffort,
   type CodexModel, type CodexStatus, type CodexWindow,
@@ -16,11 +17,22 @@ export type ToolImage = { mimeType: "image/jpeg" | "image/png"; data: string };
 export type ToolReply = { success: boolean; text: string; image?: ToolImage };
 export type CodexTools = {
   definitions: ToolDefinition[];
+  web?: import("../agent/web-search").WebSearch;
   call: (name: string, args: unknown, signal: AbortSignal) => Promise<ToolReply>;
 };
+export type ChatContinuity = {
+  key: string;
+  previous: string | null;
+  next: string;
+  scope: string;
+  frame: { open: string; close: string };
+  input: string;
+};
 export type CodexRequest = {
+  continuity?: ChatContinuity;
   model: string;
   effort?:CodexEffort;
+  onStage?: (stage: import("@/lib/agent-progress").LocalStage) => void;
   onAccepted?:()=>void;
   onProgress?:(event:import("@/lib/agent-progress").ProgressText)=>void;
   system: string;
@@ -79,7 +91,13 @@ function modelPage(cursor?: string) {
   return { modelProvider: "openai", includeHidden: false, limit: 100, cursor };
 }
 
-class Session {
+export class CodexSession {
+  private account = "";
+  get reusable() {
+    return !!this.account && this.completed && !this.signal.aborted && this.peer.alive?.() !== false;
+  }
+  private initialized = false;
+  private prepared?: { status: CodexStatus; at: number };
   private sequence = 0;
   private queued: RpcMessage[] = [];
   private threadId = "";
@@ -147,15 +165,26 @@ class Session {
       results.set(check.method, response.result);
       pending.delete(id);
     }
-    return { first: results.get("model/list")!, info: results.get("account/rateLimits/read")! };
+    const info = results.get("account/rateLimits/read")!;
+    const email = obj(results.get("account/read")?.account).email;
+    const account = email || info.accountId ? digest([email, info.accountId]) : "";
+    if (this.threadId && (!account || account !== this.account)) throw new CodexError("account");
+    this.account = account;
+    return { first: results.get("model/list")!, info };
   }
 
-  async inspect(): Promise<CodexStatus> {
+  private async initialize() {
+    if (this.initialized) return;
     await this.rpc("initialize", {
       clientInfo: { name: "jarvis_desktop", title: "Jarvis", version: "1.0.0" },
       capabilities: { experimentalApi: true },
     }, "capability");
     this.peer.write({ method: "initialized", params: {} });
+    this.initialized = true;
+  }
+
+  async inspect(): Promise<CodexStatus> {
+    await this.initialize();
     const { first, info } = await this.profile();
 
     const models: CodexModel[] = [];
@@ -211,6 +240,8 @@ class Session {
     if (typeof turnId !== "string" || !turnId) throw new CodexError("disconnected");
     this.turnId = turnId;
     request.onAccepted?.();
+    request.onStage?.({ phase: "accepted" });
+    let retries = 0;
     // Only public, display-oriented events have a path to the UI. Ignore
     // internal reasoning, raw message content and provider diagnostics.
     // Limits match the UI and the saved transcript. Count a final correction
@@ -247,6 +278,19 @@ class Session {
         continue;
       }
       const item = obj(params.item);
+      // Only a matching turn can report retries. The CLI owns reconnection:
+      // never replay an edit or forward raw network diagnostics.
+      if (message.method === "error" && params.turnId === turnId && params.willRetry === true) {
+        request.onStage?.({ phase: "retrying", attempt: ++retries });
+        continue;
+      }
+      if (retries && (message.method === "item/tool/call" ||
+          message.method === "item/agentMessage/delta" ||
+          message.method === "item/reasoning/summaryTextDelta" ||
+          (message.method === "item/started" && item.type !== "userMessage"))) {
+        retries = 0;
+        request.onStage?.({ phase: "resumed" });
+      }
       switch (message.method) {
         case "item/tool/call": {
           const tool = params.tool;
@@ -271,6 +315,7 @@ class Session {
           break;
         }
         case "item/started":
+          if (item.type === "reasoning") request.onStage?.({ phase: "thinking" });
           if (item.type === "agentMessage" && item.phase === "commentary") commentary.add(item.id);
           break;
         case "item/reasoning/summaryTextDelta":
@@ -321,6 +366,33 @@ class Session {
     }
   }
 
+  // A single-use worker starts empty. Never carry account metadata across
+  // turns, and refresh if the owner spends more time drafting than expected.
+  async prepare() {
+    this.prepared = { status: await this.inspect(), at: performance.now() };
+  }
+
+  async takeStatus() {
+    const prepared = this.prepared;
+    this.prepared = undefined;
+    return prepared && performance.now() - prepared.at < 12_000 ? prepared.status : this.inspect();
+  }
+
+  async *run(request: CodexRequest) {
+    request.onStage?.({ phase: "checking" });
+    const status = await this.takeStatus();
+    if (!status.available) throw new CodexError("limit");
+    const model = request.model || CODEX_DEFAULT_MODEL;
+    const effort=request.effort??CODEX_LIGHT;
+    if (!status.models.some(e => e.id === model&&e.efforts.includes(effort))) throw new CodexError("model");
+    request.onStage?.({ phase: "starting" });
+    if (!this.threadId) await this.start(model, request.system, request.tools?.definitions,effort);
+    this.turnId = "";
+    this.completed = false;
+    this.queued = [];
+    yield* this.generate({ ...request, model });
+  }
+
   close() {
     if (!this.completed && this.threadId && this.turnId) {
       try {
@@ -337,7 +409,7 @@ type ChannelFactory = typeof openChannel;
  * never starts a turn, including when the user reconnects or changes models. */
 export async function inspectCodex(model?: string, open: ChannelFactory = openChannel) {
   const signal = AbortSignal.timeout(20_000);
-  const session = new Session(await open(signal), signal);
+  const session = new CodexSession(await open(signal), signal);
   try {
     const result = await session.inspect();
     if (model) {
@@ -350,24 +422,80 @@ export async function inspectCodex(model?: string, open: ChannelFactory = openCh
   }
 }
 
+// Only idle, successfully completed local sidebar threads may be borrowed.
+// Never cache a request, a tool handler, a page snapshot or a request signal.
+const digest = (data: unknown) => createHash("sha256").update(JSON.stringify(data)).digest("hex");
+type SessionHandle = { session: CodexSession; lifetime: AbortController };
+type IdleSession = SessionHandle & {
+  last: string; signature: string; frame: ChatContinuity["frame"]; timer: NodeJS.Timeout;
+};
+const idle = new Map<string, IdleSession>();
+
+function takeIdle(key: string) {
+  const entry = idle.get(key);
+  if (entry) {
+    clearTimeout(entry.timer);
+    idle.delete(key);
+  }
+  return entry;
+}
+
+function park(handle: SessionHandle, chat: ChatContinuity, signature: string, frame: ChatContinuity["frame"]) {
+  takeIdle(chat.key)?.session.close();
+  if (idle.size >= 4) takeIdle(idle.keys().next().value!)?.session.close();
+  const key = chat.key;
+  const timer = setTimeout(() => takeIdle(key)?.session.close(), 30 * 60_000);
+  timer.unref();
+  idle.set(key, { session: handle.session, lifetime: handle.lifetime, frame, signature, last: chat.next, timer });
+}
+
+// The system names a random snapshot delimiter. Keep that thread's original
+// pair on follow-ups. The snapshot body has already had all such tags stripped.
+function withFrame(value: string, from: ChatContinuity["frame"], to: ChatContinuity["frame"]) {
+  return value.replace(from.open, to.open).replace(from.close, to.close);
+}
+
 export async function* codexStream(request: CodexRequest, open: ChannelFactory = openChannel) {
   const timeout = AbortSignal.timeout(request.tools ? 240_000 : 120_000);
-  const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+  // Bound connection setup separately. Once accepted, allow the full tool
+  // budget, even for long edits. Never start a second turn on timeout.
+  const setup = new AbortController();
+  const signal = AbortSignal.any([setup.signal, timeout, ...(request.signal ? [request.signal] : [])]);
   codexAbort(signal);
-  const session = new Session(await open(signal), signal);
+  const timer = setTimeout(() => setup.abort(new DOMException("Connection timeout", "TimeoutError")), 30_000);
+  const chat = request.continuity;
+  const signature = chat ? digest([chat.scope, request.model,
+    withFrame(request.system, chat.frame, {open:"<snapshot>",close:"</snapshot>"}),
+    request.tools?.definitions]) : "";
+  let cached = chat ? takeIdle(chat.key) : undefined;
+  if (cached && (!cached.session.reusable || cached.last !== chat?.previous || cached.signature !== signature)) {
+    cached.session.close();
+    cached = undefined;
+  }
+  const lifetime = cached?.lifetime ?? new AbortController();
+  const abort = () => lifetime.abort(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  let session = cached?.session;
+  let complete = false;
   try {
-    const status = await session.inspect();
-    if (!status.available) throw new CodexError("limit");
-    const model = request.model || CODEX_DEFAULT_MODEL;
-    const effort=request.effort??CODEX_LIGHT;
-    if (!status.models.some(e => e.id === model&&e.efforts.includes(effort))) throw new CodexError("model");
-    await session.start(model, request.system, request.tools?.definitions,effort);
-    yield* session.generate({ ...request, model });
+    session ??= new CodexSession(await open(lifetime.signal), lifetime.signal);
+    yield* session.run({ ...request,
+      input: cached && chat ? withFrame(chat.input, chat.frame, cached.frame) : request.input,
+      onAccepted() {
+        clearTimeout(timer);
+        request.onAccepted?.();
+      },
+    });
+    complete = true;
   } catch (error) {
     codexAbort(signal);
     if (error instanceof CodexError) throw error;
     throw new CodexError("disconnected");
   } finally {
-    session.close();
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+    if (chat && complete && session?.reusable) {
+      park({session, lifetime}, chat, signature, cached?.frame ?? chat.frame);
+    } else session?.close();
   }
 }

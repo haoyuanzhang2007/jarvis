@@ -110,7 +110,7 @@ export async function pngBlob(xml:string) {
 }
 
 export async function saveChart(blob:Blob, kind:"svg"|"png", title:string, databaseId:string, viewId:string) {
-  if (isTauri() && /Mac/.test(navigator.platform)) {
+  if (isTauri() && /^(Mac|Win)/i.test(navigator.platform)) {
     const form=new FormData();
     form.set("chart",blob,"chart."+kind);
     const result=await stageChartImageAction(databaseId,viewId,kind,form);

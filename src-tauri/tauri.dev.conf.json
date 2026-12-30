@@ -21,6 +21,7 @@
             "allow-open-page-window",
             "allow-desktop-notice",
             "allow-read-chat-share",
+            "allow-read-chat-conversation",
             "allow-window-chrome",
             "allow-desktop-search",
             "core:event:allow-listen",

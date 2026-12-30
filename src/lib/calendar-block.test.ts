@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CALENDAR_EVENT_LIMIT,
   addCalendarEvent,
   currentMonth,
   eventsForDay,
@@ -33,6 +34,8 @@ describe("calendar keys", () => {
     expect(moveMonth("2026-01", -1)).toBe("2025-12");
     expect(moveMonth("2026-12", 1)).toBe("2027-01");
     expect(moveMonth("bad", 1)).toBe(moveMonth(currentMonth(), 1));
+    expect(moveMonth("1970-01", -1)).toBe("1970-01");
+    expect(moveMonth("9999-12", 1)).toBe("9999-12");
   });
 });
 
@@ -55,6 +58,16 @@ describe("monthGrid", () => {
 });
 
 describe("calendar events", () => {
+  it("never drops a saved event when inserting an earlier one at capacity", () => {
+    const events = Array.from({ length: CALENDAR_EVENT_LIMIT }, (_, index) => ({
+      id: String(index), date: "2026-12-30", title: "已安排",
+    }));
+    expect(addCalendarEvent(events, newCalendarEvent("2026-12-01", "更早"))).toEqual(events);
+    const edited = addCalendarEvent(events, { ...events[0], title: "改期" });
+    expect(edited).toHaveLength(CALENDAR_EVENT_LIMIT);
+    expect(edited.find(({ id }) => id === "0")?.title).toBe("改期");
+  });
+
   it("parses only valid entries from JSON", () => {
     const events = parseCalendarEvents(
       JSON.stringify([

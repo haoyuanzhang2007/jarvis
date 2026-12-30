@@ -1,3 +1,5 @@
+import { windowsHost } from "@/lib/desktop-host";
+import { privateEntry, openPrivateFile } from "../desktop-files";
 import { createHash } from "node:crypto";
 import { AssetBatch } from "./asset-batch";
 import { checkDelimitedChange } from "./sheet-cells";
@@ -63,7 +65,10 @@ export type FilePatch = {
 function safePath(path: string, data: string) {
   check(
     isAbsolute(path) &&
-      !path.startsWith(data + sep) &&
+      (windowsHost()
+        ? /^[a-z]:\\/i.test(path) && !path.slice(2).includes(":") &&
+          !path.toLowerCase().startsWith(data.toLowerCase() + sep)
+        : !path.startsWith(data + sep)) &&
       !path.split(sep).some((part) => part.startsWith(".")),
     unsupported,
   );
@@ -81,7 +86,7 @@ function safePath(path: string, data: string) {
 function compare(stat: BigIntStats, target: FileIdentity, version?: Version) {
   check(
     stat.isFile() &&
-      stat.uid.toString() === String(process.getuid?.()) &&
+      (windowsHost() ? process.env.JARVIS_PRIVATE_FILES === "1" : stat.uid.toString() === String(process.getuid?.())) &&
       stat.nlink === BigInt(1) &&
       !(Number(stat.mode) & 0o7111) &&
       Number(stat.size) <= attachmentLimit(basename(target.path)),
@@ -133,15 +138,14 @@ export async function selectedDocuments(
     const found: LocalDocument[] = [];
     for (const id of input) {
       const grant = join(grants, id + ".grant");
-      const file = await open(grant, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+      const file = await openPrivateFile(grant);
       let entry: Args;
       try {
         const stat = await file.stat();
         check(
           stat.isFile() &&
             stat.nlink === 1 &&
-            stat.uid === process.getuid?.() &&
-            !(stat.mode & 0o077) &&
+            privateEntry(stat) &&
             stat.size < 16_384 &&
             Date.now() - stat.mtimeMs <= GRANT_LIFETIME &&
             stat.mtimeMs <= Date.now() + 1000,

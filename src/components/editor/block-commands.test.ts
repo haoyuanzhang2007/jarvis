@@ -8,7 +8,8 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { BlockIds, ensureBlockIds } from "./extensions/block-ids";
 import { highlightBlocks } from "./extensions/block-highlights";
-import { editBlocks, selectedBlocks, toggleCurrentBlock, type BlockAction } from "./block-commands";
+import { editBlocks, selectedBlocks, toggleCurrentBlock, toggleSelectedBlocks, type BlockAction } from "./block-commands";
+import { WholeBlockSelection, wholeBlockSelection } from "./whole-block-selection";
 
 const schema = getSchema([StarterKit, TaskList, TaskItem.configure({ nested: true }), BlockIds]);
 const p = (id: string, label: string = id) =>
@@ -31,6 +32,25 @@ const lastTask = schema.node("taskItem", { checked: false }, [p("last")]);
 const tasks = schema.node("taskList", { id: "tasks" }, [firstTask, lastTask]);
 
 describe("block editing commands", () => {
+  it("checks the selected task list together without changing children, selection or adjacent text", () => {
+    const start = stateFor([p("a1"), tasks, p("c")]);
+    const range = { anchorId: "tasks", headId: "a1" };
+    let state = start.apply(start.tr.setSelection(wholeBlockSelection(start, range)!));
+    const toggle = () => state.apply(toggleSelectedBlocks(state, selectedBlocks(state, range)!)!);
+    state = toggle();
+    expect(state.selection).toBeInstanceOf(WholeBlockSelection);
+    expect(state.doc.child(1).firstChild?.eq(firstTask)).toBe(true);
+    expect(state.doc.child(1).lastChild?.attrs.checked).toBe(true);
+    state = toggle();
+    expect(state.doc.child(1).firstChild?.attrs.checked).toBe(false);
+    expect(state.doc.child(1).lastChild?.attrs.checked).toBe(false);
+    expect(state.doc.child(1).firstChild?.lastChild?.eq(firstTask.lastChild!)).toBe(true);
+    expect(state.doc.textContent).toBe(start.doc.textContent);
+    expect(undo(state, tr => { state = state.apply(tr); })).toBe(true);
+    expect(state.doc.child(1).lastChild?.attrs.checked).toBe(true);
+    expect(toggleSelectedBlocks(start, selectedBlocks(start)!)).toBeNull();
+  });
+
   it("highlights exactly the selected top-level nodes without changing stored content", () => {
     const state = stateFor([p("a"), tasks, p("c")]);
     const original = state.doc.toJSON();

@@ -141,7 +141,7 @@ img.ProseMirror-separator {
   --link: #146fbe;
   --selection: #cde6fc;
   --editor-text-selection: #ccddf9;
-  --editor-block-selection: #e4ecfb;
+  --editor-block-selection: color-mix(in srgb, var(--block-marker) 14%, transparent);
   --selection-soft: rgba(47, 111, 159, 0.1);
   --selection-strong: rgba(47, 111, 159, 0.18);
   --highlight: #f4e6ad;
@@ -901,7 +901,7 @@ body {
    Bookmark
    --------------------------------------------------------------------------- */
 .latent-editor .ProseMirror .latent-bookmark {
-  margin: 6px 0;
+  margin: 14px 0;
 }
 .latent-bookmark-field:focus,
 .latent-embed-field:focus,
@@ -910,10 +910,6 @@ body {
 }
 .latent-bookmark-btn:hover {
   background: var(--surface-2);
-}
-.latent-bookmark-card:hover .latent-bookmark-actions,
-.latent-embed-frame:hover .latent-embed-actions {
-  opacity: 1;
 }
 .latent-bookmark-actions button,
 .latent-embed-actions button {

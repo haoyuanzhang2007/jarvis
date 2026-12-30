@@ -2,6 +2,7 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSidebar } from "@/components/sidebar/sidebar-context";
+import { ComposedInput, isCompositionKey } from "../editor/use-composed-input";
 import { FIND_PAGE_EVENT, isPageFindKey, pageFindAllowed } from "@/lib/editor-events";
 import { createPortal } from "react-dom";
 import { useWorkspacePages } from "../workspace-pages";
@@ -144,6 +145,7 @@ export function DatabaseViewToolbar({
     });
   });
   const settings = { viewType: activeView.type, locale, properties, config, editable, onChange, layout, onLayoutChange, onFitTable: fit };
+  const searchLabel = zh ? "搜索数据库" : "Search database";
   const stopSearch = () => {
     onQuery("");
     setSearching(false);
@@ -175,22 +177,22 @@ export function DatabaseViewToolbar({
           if (!query && !event.currentTarget.contains(event.relatedTarget)) setSearching(false);
         }}>
           <Search aria-hidden />
-          <input ref={field} type="text" autoFocus aria-label="Search database" value={query}
+          <ComposedInput ref={field} type="text" autoFocus aria-label={searchLabel} value={query}
             placeholder={zh ? "搜索…" : "Search…"}
-            onChange={event => onQuery(event.target.value)}
+            onCommit={onQuery}
             onKeyDown={event => {
-              if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+              if (event.key !== "Escape" || isCompositionKey(event.nativeEvent)) return;
               event.preventDefault();
               event.stopPropagation();
               stopSearch();
             }}
           />
           {query && <span aria-live="polite" className="text-xs tabular-nums text-muted">{matches}{moreRows && "+"}</span>}
-          <button type="button" className="focus-ring" aria-label="Close search" onClick={stopSearch}><X /></button>
+          <button type="button" className="focus-ring" aria-label={zh ? "关闭搜索" : "Close search"} onClick={stopSearch}><X /></button>
         </div>
       ) : (
-        <button type="button" className="db-tool focus-ring" ref={trigger} aria-label="Search database"
-          title="Search database" onClick={() => setSearching(true)}><Search /></button>
+        <button type="button" className="db-tool focus-ring" ref={trigger} aria-label={searchLabel}
+          title={searchLabel} onClick={() => setSearching(true)}><Search /></button>
       )}</>}
       <button type="button" ref={settingsButton} className={form && !open ? "sr-only" : "db-tool focus-ring"}
         tabIndex={form && !open ? -1 : undefined} aria-hidden={form && !open || undefined} aria-label={label}

@@ -1,4 +1,4 @@
-import { localMode } from "@/lib/local-mode";
+import { localMode, localRequest } from "@/lib/local-mode";
 import { agentSources } from "@/lib/agent-sources";
 import { chatPageIds } from "@/lib/chat-mentions";
 import { clampContextBudget } from "@/lib/conversation-history";
@@ -36,6 +36,14 @@ import {
 import { executeChatActionAction } from "@/server/actions/chat";
 
 export const runtime = "nodejs";
+
+// Compile the desktop dev route without a prompt, model or data access.
+export async function HEAD(request: Request) {
+  if (process.env.NODE_ENV !== "development" || !localMode() || !localRequest(request.headers))
+    return new Response(null, { status: 404 });
+  await import("@/server/agent/response");
+  return new Response(null, { status: 204 });
+}
 
 const STREAM_HEADERS = {
   "content-type": "text/plain; charset=utf-8",
@@ -103,12 +111,21 @@ export async function POST(request: Request) {
      *  so a crafted body cannot aim the call at another host. */
     model?: string | null;
     contextBudget?: number;
+    executionTarget?: unknown;
   };
   try {
     payload = await readJsonBody<typeof payload>(request, MAX_JSON_BODY_BYTES);
   } catch (error) {
     return bodyReadError(error, "Invalid JSON body");
   }
+
+  if (payload.executionTarget !== undefined && payload.executionTarget !== "local" && payload.executionTarget !== "cloud")
+    return Response.json({ error: "Unknown execution target." }, { status: 400 });
+  const cloud = payload.executionTarget === "cloud";
+  if (cloud && (payload.confirm || !localMode() ||
+      request.headers.get("content-type")?.split(";")[0] !== "application/json" ||
+      ![null,"same-origin"].includes(request.headers.get("sec-fetch-site"))))
+    return Response.json({ error: "Cloud Agent requires the local owner chat." }, { status: 403 });
 
   // --- Confirmation: apply a previously proposed action ---------------------
   // A confirmation names the proposal turn it confirms; the server applies the
@@ -173,7 +190,8 @@ export async function POST(request: Request) {
     await prisma.chatMessage.create({
       data: {
         threadId: thread.id, userId: user.id, role: "user", body: message,
-        ...(selectedPages?.length || attachments?.length || sources || skill ? { meta: {
+        ...(selectedPages?.length || attachments?.length || sources || skill || cloud ? { meta: {
+          ...(cloud ? { executionTarget: "cloud" } : {}),
           ...(skill?{skill}:{}),
           ...(meetingBlockId?{meetingBlockId}:{}),
           ...(sources ? { sources, activePageId:sources.followPage?activePageId:null,
@@ -199,6 +217,8 @@ export async function POST(request: Request) {
 
   // --- Chat actions: deterministic, no model, no blind execution ------------
   const desktop = localMode() ? await resolveAiConfig(thread.workspaceId) : undefined;
+  if (cloud && desktop?.provider !== "codex")
+    return Response.json({ error: "Enable Codex for this workspace to use Cloud Agent." }, { status: 403 });
   if((thread.agentId||sources || payload.skillPageId!==undefined || payload.selectionOnly===true) && desktop?.provider !== "codex"){
     return NextResponse.json({error:"Reconnect local Codex to use these sources."},{status:403});
   }
@@ -249,7 +269,7 @@ export async function POST(request: Request) {
     const assigned=thread.agentId?await (await import("@/server/agent/custom")).getCustomAgent(
       {workspaceId:thread.workspaceId,userId:user.id},thread.agentId,thread.id):null;
     if(thread.agentId&&!assigned)return Response.json({error:"Agent unavailable."},{status:409});
-    const routed=routedConfig({...config,sessionId:requestConfig.sessionId},chatHint({
+    const routed=routedConfig({...config,sessionId:requestConfig.sessionId, ...(cloud ? {executionTarget:"cloud"} : {})},chatHint({
       question:message,meetingBlockId,skillPageId:payload.skillPageId,selection:payload.selection,sourcePageIds:chatPageIds(payload.sourcePageIds),
       attachments:payload.attachments,databaseView:payload.databaseView,readOnly:payload.readOnly===true,
     }),payload.model??assigned?.model);

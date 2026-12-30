@@ -177,7 +177,7 @@ function blockText(block: Block): string {
     case "quote":
       return block.blocks.map(blockText).join("\n");
     case "list":
-      return block.items.map((item) => inlineText(item.content)).join("\n");
+      return block.items.flatMap(item => [inlineText(item.content), ...item.children.map(blockText)]).join("\n");
     case "table":
       return [block.header, ...block.rows].map((row) => row.map(inlineText).join(" | ")).join("\n");
     case "image":
@@ -409,6 +409,7 @@ function ListView({ list, slug }: { list: ListBlock; slug?: string }) {
   const Tag = list.ordered ? "ol" : "ul";
   return (
     <Tag
+      start={list.start}
       className={cn(
         markdownBlockClass("list"),
         isTask && "notion-markdown-tasks",
@@ -432,9 +433,10 @@ function ListItemView({ item, slug }: { item: ListItem; slug?: string }) {
         </span>
       )}
       {body}
-      {item.children.map((child, index) => (
-        <ListView key={index} list={child} slug={slug} />
-      ))}
+      {item.children.map((child, index) => child.type === "list"
+        ? <ListView key={index} list={child} slug={slug} />
+        : <p key={index} className={markdownBlockClass("paragraph")}>{renderInline(child.content, slug)}</p>
+      )}
     </li>
   );
 }

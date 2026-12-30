@@ -21,7 +21,7 @@ const CommentPanel = lazyClient(
   ),
 );
 
-export function DeferredCommentPanel(props: CommentPanelProps & {recordPage?:boolean; viewer?:import("./comment-panel").CommentAuthor}) {
+export function DeferredCommentPanel(props: CommentPanelProps & {saved?:import("@/lib/shelf").ShelfDiscussion;recordPage?:boolean; viewer?:import("./comment-panel").CommentAuthor}) {
   // Mount immediately rather than waiting for the viewport. The editor's
   // "Comment" action dispatches a window event that the panel must already be
   // listening for; a below-the-fold panel used to miss that event entirely and

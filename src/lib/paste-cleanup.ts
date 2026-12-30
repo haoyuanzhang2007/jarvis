@@ -1,3 +1,5 @@
+import { textLinks } from "./text-links";
+
 /**
  * Paste sanitisation engine (docs/FEATURE_MATRIX.md §2 "Paste with formatting",
  * "Paste without formatting").
@@ -14,7 +16,7 @@
  *    with a small tolerant parser (no DOM, no `DOMParser`), drops dangerous
  *    elements *with* their content, unwraps unknown wrappers while keeping their
  *    text, keeps only allowlisted tags/attributes, and neutralises every URL
- *    that is not `http:`, `https:` or `mailto:`.
+ *    outside the supported web, contact and workspace destinations.
  *  - {@link stripInlineStyles} / {@link normalizeNestedMarks} — the two smaller
  *    cleanup passes clipboard handlers run before insertion.
  *  - {@link detectSource} / {@link sourceCleanups} — source fingerprinting and
@@ -411,18 +413,15 @@ const URL_ATTRS: ReadonlySet<string> = new Set([
 ]);
 
 /** The only URL schemes a paste may introduce. */
-export const SAFE_URL_SCHEMES: readonly string[] = Object.freeze(["http:", "https:", "mailto:"]);
+export const SAFE_URL_SCHEMES: readonly string[] = Object.freeze(["http:", "https:", "mailto:", "tel:"]);
 
-/**
- * Return a safe URL for `value`, or `null` when it must be dropped. Control
- * characters and whitespace are removed before the scheme test so
- * `"java\nscript:"` cannot slip through.
- */
-function safeUrl(value: string): string | null {
-  const collapsed = value.replace(/[\u0000-\u0020\u007f]+/g, "");
-  if (collapsed.length === 0) return null;
-  const lower = collapsed.toLowerCase();
-  return SAFE_URL_SCHEMES.some((scheme) => lower.startsWith(scheme)) ? value.trim() : null;
+/** Only anchor hrefs may point to contacts, workspace pages and blocks. */
+function safeUrl(value: string, link = true): string | null {
+  const raw = value.trim();
+  if (/[\u0000-\u001f\u007f\\]/.test(raw)) return null;
+  if (link && /^(?:\/w\/|#)/.test(raw)) return raw;
+  if (!link && !/^https?:\/\//i.test(raw)) return null;
+  return SAFE_URL_SCHEMES.some((scheme) => raw.toLowerCase().startsWith(scheme)) ? raw : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -452,7 +451,7 @@ function sanitizeAttrs(
     if (/^on/i.test(attr.name)) continue;
     if (!allowedForTag.includes(attr.name)) continue;
     if (URL_ATTRS.has(attr.name)) {
-      const url = safeUrl(attr.value);
+      const url = safeUrl(attr.value, tag === "a" && attr.name === "href");
       if (url === null) continue;
       out.push({ name: attr.name, value: url });
       continue;
@@ -727,42 +726,24 @@ export function toPlainText(html: string): string {
 // linkifyText
 // ---------------------------------------------------------------------------
 
-const LINK_RE =
-  /\b(?:https?:\/\/|www\.)[^\s<>]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-
 function escapeTextForLink(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function trimTrailingPunctuation(candidate: string): { url: string; rest: string } {
-  const trailing = candidate.match(/[.,;:!?)\]]+$/);
-  if (trailing === null) return { url: candidate, rest: "" };
-  return { url: candidate.slice(0, candidate.length - trailing[0].length), rest: trailing[0] };
-}
-
 /** Escape plain text and turn bare URLs/emails into safe anchors. */
 export function linkifyText(text: string): string {
+  const emails = (value: string) => escapeTextForLink(value).replace(
+    /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+    address => '<a href="mailto:' + address + '">' + address + '</a>',
+  );
   let result = "";
   let last = 0;
-  LINK_RE.lastIndex = 0;
-  let match = LINK_RE.exec(text);
-  while (match !== null) {
-    const start = match.index;
-    result += escapeTextForLink(text.slice(last, start));
-    const { url, rest } = trimTrailingPunctuation(match[0]);
-    if (url.length === 0) {
-      result += escapeTextForLink(match[0]);
-    } else if (url.includes("@") && !/^https?:/i.test(url)) {
-      result += `<a href="mailto:${escapeAttr(url)}">${escapeTextForLink(url)}</a>`;
-    } else {
-      const href = url.startsWith("www.") ? `https://${url}` : url;
-      result += `<a href="${escapeAttr(href)}">${escapeTextForLink(url)}</a>`;
-    }
-    result += escapeTextForLink(rest);
-    last = start + match[0].length;
-    match = LINK_RE.exec(text);
+  for (const { start, end, text: label, href } of textLinks(text)) {
+    result += emails(text.slice(last, start));
+    result += '<a href="' + escapeAttr(href) + '">' + escapeTextForLink(label) + '</a>';
+    last = end;
   }
-  return result + escapeTextForLink(text.slice(last));
+  return result + emails(text.slice(last));
 }
 
 // ---------------------------------------------------------------------------

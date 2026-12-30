@@ -94,6 +94,7 @@ const BLOCK_TYPES = new Set([
   "columns",
   "column",
   "xPost",
+  "chatShare",
   "bookmark",
   "embed",
   "pageEmbed",
@@ -341,11 +342,12 @@ export function estimateBlockHeight(
       }
       return total||BLOCK_SPACING;
     }
+    case "chatShare":
     case "xPost":
     case "tabSet":
     case "tabPanel": {
       const contents = isObject(block) && Array.isArray(block.content) ? block.content : [];
-      let total = type === "tabPanel" || type === "xPost" ? LINE_HEIGHT + BLOCK_SPACING : 0;
+      let total = type === "tabPanel" || type === "xPost" || type === "chatShare" ? LINE_HEIGHT + BLOCK_SPACING : 0;
       for (const child of contents) total += estimateBlockHeight(child, options);
       return total || BLOCK_SPACING;
     }

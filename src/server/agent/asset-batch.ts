@@ -55,7 +55,7 @@ export class AssetBatch {
     const driver = storageDriver();
     check(
       driver.name === "local",
-      "Only local workspace storage supports attaching an original from this Mac.",
+      "Only local workspace storage supports attaching an original from this computer.",
     );
     const key =
       this.actor.workspaceId + "/agent_" + randomToken(24) + "." + ext;

@@ -1,5 +1,7 @@
 "use client";
 
+import { keepOpenDuringComposition } from "../use-composed-input";
+
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   NodeViewContent,
@@ -17,6 +19,7 @@ import { t } from "@/lib/i18n";
 import { OPEN_BLOCK_MENU } from "@/lib/editor-events";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CodeLanguageMenu } from "../code-language-menu";
+import { codeFencePlugin, codeReturn, immediateCodeFence, indentCode } from "../code-edit";
 import { CODE_CAPTION_EVENT, editCodeCaption } from "../code-caption";
 import { Button } from "@/components/ui/button";
 import { filterOptions, type SelectOption } from "@/components/ui/select";
@@ -212,9 +215,28 @@ export const CodeBlock = BaseCodeBlock.extend<CodeBlockOptions>({
       },
     };
   },
+  addInputRules() {
+    return [immediateCodeFence(), ...this.parent?.() ?? []];
+  },
+  addProseMirrorPlugins() {
+    return [codeFencePlugin(), ...this.parent?.() ?? []];
+  },
   addKeyboardShortcuts(){
+    const edit = (key: "Enter" | "Tab" | "Shift-Tab") => {
+      const { view } = this.editor;
+      if (!view.editable || view.composing || (key !== "Enter" && !this.options.enableTabIndentation))
+        return false;
+      const tr = key === "Enter" ? codeReturn(view.state) :
+        indentCode(view.state, key === "Shift-Tab", this.options.tabSize ?? 4);
+      if (!tr) return false;
+      if (tr.docChanged) view.dispatch(tr);
+      return true;
+    };
     return {
       ...this.parent?.(),
+      Enter: () => edit("Enter"),
+      Tab: () => edit("Tab"),
+      "Shift-Tab": () => edit("Shift-Tab"),
       "Mod-Alt-m":()=>{
         const {$from,from}=this.editor.state.selection;
         if($from.parent.type===this.type)return editCodeCaption(this.editor,$from.before());
@@ -302,6 +324,7 @@ export function CodeBlockChrome({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="code-language-menu" sideOffset={6} align="start"
+              onEscapeKeyDown={keepOpenDuringComposition}
               onCloseAutoFocus={event=>event.preventDefault()} collisionPadding={9}>
               <CodeLanguageMenu language={language} locale={locale} onChange={value=>onLanguageChange?.(value)}/>
             </DropdownMenuContent>

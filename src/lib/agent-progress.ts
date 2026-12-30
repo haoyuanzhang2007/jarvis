@@ -1,6 +1,11 @@
 import { isAgentVerb } from "./agent-verbs";
 import type { ActivityMeasure, AgentActivity } from "./agent-changes";
 
+/** Transient transport state. Never include provider messages, IDs or tool arguments. */
+export type LocalStage =
+  | { phase: "checking" | "starting" | "accepted" | "thinking" | "resumed" }
+  | { phase: "retrying"; attempt: number };
+
 export const MAX_PROGRESS_PARTS = 16;
 export const MAX_PROGRESS_TEXT = 2000;
 

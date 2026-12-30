@@ -57,15 +57,16 @@ export async function checkChatImport(browser, url) {
     await page.evaluate(() => {
       const api = window.__TAURI_INTERNALS__;
       const invoke = api.invoke.bind(api);
-      api.invoke = (name, args) => name === "read_chat_share" ? window.fixtureShare(args) : invoke(name, args);
+      api.invoke = (name, args) => name === "read_chat_share" ? window.fixtureShare(args) : name === "read_chat_conversation" ? null : invoke(name, args);
     });
     const editor = page.locator('[data-editor-page="' + importPageId + '"] .ProseMirror').first();
     const dialog = page.locator(".transcript-dialog");
     const button = name => dialog.getByRole("button", { name, exact: true });
     const openDialog = async () => {
-      const end = editor.locator(":scope > p").last();
-      await end.click({ position: { x: 240, y: 10 } });
-      await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
+      // The last paragraph can end in the attachment's external link.
+      // Place the caret after it without navigating away through that link.
+      await editor.evaluate(el => el.editor.commands.focus("end"));
+      await expect(editor).toBeFocused();
       await page.keyboard.press("Enter");
       await page.keyboard.type("/chatgpt", { delay: 35 });
       await page.locator('.slash-palette [data-command="Import from ChatGPT"]').click();
@@ -84,7 +85,7 @@ export async function checkChatImport(browser, url) {
     await expect(dialog.locator("textarea")).toBeFocused();
     await expect(button("Create page")).toHaveCount(0);
     await preview(link.replace("chatgpt.com", "chat.openai.com") + "?tracking=ignored#fragment");
-    await expect(dialog.locator(".transcript-count")).toContainText("32 messages");
+    await expect(dialog.locator(".transcript-count")).toContainText("33 messages");
     await expect(dialog.locator(".transcript-note")).toContainText("1 item");
     await expect(dialog.locator(".transcript-title")).toHaveValue("Field trip");
     await expect(dialog.locator(".transcript-preview > div")).toHaveCount(4);
@@ -97,16 +98,18 @@ export async function checkChatImport(browser, url) {
     await expect(dialog).toHaveCount(0);
     const verify = async root => {
       await expect(root).toContainText("Answer 31", { timeout: 12000 });
-      await expect(root.locator("h2").filter({ hasText: /^(You|ChatGPT)$/ })).toHaveCount(32);
+      await expect(root.locator("h2").filter({ hasText: /^(You|ChatGPT)$/ })).toHaveCount(33);
       await expect(root.locator("a").filter({ hasText: "Shared ChatGPT conversation" })).toHaveAttribute("href", link);
       await expect(root.locator("strong").filter({ hasText: "Answer 17" })).toBeVisible();
+      await expect(root).toContainText("Preview unavailable");
+      await expect(root).not.toContainText("example.invalid");
       await expect(root).not.toContainText("hidden note");
     };
     await verify(editor);
     await expect(page.locator("span.sr-only").filter({ hasText: /^Saved$/ }).first()).toBeAttached();
     await openDialog();
     await preview(link);
-    await expect(dialog.locator(".transcript-count")).toContainText("32 messages");
+    await expect(dialog.locator(".transcript-count")).toContainText("33 messages");
     await button("Back").click();
     const field = dialog.locator("textarea");
     await expect(field).toBeFocused();
@@ -132,7 +135,7 @@ export async function checkChatImport(browser, url) {
     assert.deepEqual(errors, []);
     assert.equal(unexpected, 0);
     return {
-      messages: 32, skipped: 1, privateRejected: true, unavailableRejected: true,
+      messages: 33, attachmentPlaceholders: 1, privateRejected: true, unavailableRejected: true,
       reopened: ["current", "new"], externalRequests: unexpected,
     };
   } finally {

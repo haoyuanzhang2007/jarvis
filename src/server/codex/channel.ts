@@ -1,3 +1,6 @@
+import { windowsHost } from "@/lib/desktop-host";
+import { codexExecutables } from "./windows";
+import { currentDesktopProxy, readDesktopProxy, type DesktopProxy } from "../desktop-proxy";
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, mkdtemp, rm } from "node:fs/promises";
@@ -13,14 +16,17 @@ const binaries = [
 ];
 
 const safeEnvironment = [
+  "SystemRoot", "WINDIR", "USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA",
+  "TEMP", "TMP", "ProgramFiles", "ProgramData", "ComSpec", "PATHEXT",
   "HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "PATH", "CODEX_HOME", "LC_ALL",
+  "CODEX_SQLITE_HOME", "TOKIO_WORKER_THREADS", "RAYON_NUM_THREADS",
   "XDG_CONFIG_HOME", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "ALL_PROXY",
   "https_proxy", "http_proxy", "no_proxy", "all_proxy",
 ];
 
 export const codexErrors = {
-  missing: "Install or update the Codex app on this Mac, then reconnect.",
-  account: "Sign in to Codex with ChatGPT on this Mac. API key login is unavailable here.",
+  missing: "Install or update Codex on this computer, then reconnect.",
+  account: "Sign in to Codex with ChatGPT on this computer. API key login is unavailable here.",
   model: "This model or reasoning level is unavailable. Check Settings → AI.",
   capability: "This Codex version cannot isolate workspace tools. Update Codex and reconnect.",
   limit: "Your Codex usage limit has been reached. Check Settings → AI for the reset time.",
@@ -48,6 +54,7 @@ export type RpcMessage = {
 };
 
 export type CodexChannel = {
+  alive?: () => boolean;
   cwd: string;
   write: (message: RpcMessage) => void;
   next: () => Promise<RpcMessage>;
@@ -60,17 +67,20 @@ export function codexAbort(signal: AbortSignal) {
   throw new DOMException("Cancelled", "AbortError");
 }
 
-/** Start one private stdio peer per turn. Its login stays with the CLI.
- * No API keys, database URL, session tokens or app secrets enter the child. */
 export async function openChannel(signal: AbortSignal): Promise<CodexChannel> {
   let binary: string | undefined;
-  for (const candidate of binaries) {
+  for (const candidate of windowsHost() ? codexExecutables(process.env, process.arch) : binaries) {
     if (await access(candidate, constants.X_OK).then(() => true, () => false)) {
       binary = candidate;
       break;
     }
   }
   if (!binary) throw new CodexError("missing");
+  return openBinary(signal, binary, currentDesktopProxy() ?? await readDesktopProxy().catch(() => undefined));
+}
+
+/** The cloud worker has exactly one packaged CLI, independent of the Mac list. */
+export async function openBinary(signal: AbortSignal, binary: string, proxy?: DesktopProxy): Promise<CodexChannel> {
   codexAbort(signal);
   const cwd = await mkdtemp(join(tmpdir(), "latent-codex-"));
   const cleanup = () => void rm(cwd, { recursive: true, force: true }).catch(() => undefined);
@@ -78,10 +88,15 @@ export async function openChannel(signal: AbortSignal): Promise<CodexChannel> {
   for (const key of safeEnvironment) {
     if (process.env[key]) env[key] = process.env[key];
   }
+  if (proxy) {
+    for (const key of Object.keys(env)) if (/^(https?|no|all)_proxy$/i.test(key)) delete env[key];
+    Object.assign(env, proxy);
+  }
+  const systemProxy = currentDesktopProxy();
   const child = (() => {
     try {
       return spawn(binary, ["app-server", "--stdio", "--forced-login-method", "chatgpt", "--log-dir", cwd],
-        { cwd, env, stdio: ["pipe", "pipe", "ignore"], shell: false });
+        { cwd, env, stdio: ["pipe", "pipe", "ignore"], shell: false, windowsHide: true });
     } catch {
       cleanup();
       throw new CodexError("missing");
@@ -122,6 +137,8 @@ export async function openChannel(signal: AbortSignal): Promise<CodexChannel> {
   signal.addEventListener("abort", abort, { once: true });
   return {
     cwd,
+    alive: () => !closing && child.exitCode === null && child.signalCode === null &&
+      currentDesktopProxy() === systemProxy,
     write(message) {
       if (closing || !child.stdin.writable) throw new CodexError("disconnected");
       child.stdin.write(JSON.stringify(message) + "\n");

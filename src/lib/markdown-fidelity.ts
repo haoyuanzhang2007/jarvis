@@ -1,3 +1,4 @@
+import { chatMarkdown } from "./chat-import/share-link";
 import { calloutIconMarkdown } from "./callout-decoration";
 import { customEmojiMarkdown } from "./custom-emoji";
 import { tabHeading } from "./article-tabs";
@@ -12,9 +13,8 @@ import { toggleContent } from "./toggle-content";
  * Nested-content Markdown export fidelity (docs/MISSING_FEATURES.md §12
  * "Export Markdown — nested content partial").
  *
- * `blocks.ts`'s `docToMarkdown` is intentionally minimal: it flattens nested
- * lists, drops fence options, invents a placeholder for column layouts and
- * silently loses marks it does not know. This module is the fidelity-focused
+ * `blocks.ts`'s `docToMarkdown` uses the same list semantics as this
+ * exporter. Additional options here cover GFM, front matter and media. This module is the fidelity-focused
  * sibling — it serialises the SAME editor block JSON (`RichNode`) to Markdown
  * that survives a re-import, and it is honest about what it cannot preserve.
  *
@@ -52,7 +52,7 @@ import { toggleContent } from "./toggle-content";
  */
 
 import { codeFenceOptions, formatCaption } from "./code-block";
-import { safeHref } from "./markdown";
+import { listToMarkdown, safeHref } from "./markdown";
 import { DEFAULT_PULL_QUOTE_SIZE, isPullQuoteSize } from "./pull-quote";
 import type { RichNode } from "./blocks";
 
@@ -98,6 +98,7 @@ const LIST_TYPES = new Set(["bulletList", "orderedList", "taskList"]);
 const CONTAINER_TYPES = new Set([
   ...LIST_TYPES,
   "xPost",
+  "chatShare",
   "toggle",
   "indentGroup",
   "blockquote",
@@ -358,38 +359,6 @@ function toggleMarkdown(node: RichNode, ctx: Ctx): string {
   return inner ? `${head}\n\n${inner}\n\n</details>` : `${head}\n</details>`;
 }
 
-function listItemMarker(list: RichNode, item: RichNode, index: number, ctx: Ctx): string {
-  if (list.type === "orderedList") {
-    const start = Number(list.attrs?.start ?? 1);
-    return `${(Number.isFinite(start) ? start : 1) + index}.`;
-  }
-  const checked = item.attrs?.checked;
-  if (ctx.gfm && typeof checked === "boolean") return `- [${checked ? "x" : " "}]`;
-  return "-";
-}
-
-function listToMarkdown(list: RichNode, ctx: Ctx): string {
-  const lines: string[] = [];
-  (list.content ?? []).forEach((item, index) => {
-    if (!item || typeof item !== "object") return;
-    const marker = listItemMarker(list, item, index, ctx);
-    const kids = (item.content ?? []).filter(Boolean);
-    const head = inlineToMarkdown(
-      kids.filter((kid) => !CONTAINER_TYPES.has(kid.type ?? "")),
-      ctx,
-    );
-    const headLines = head.split("\n");
-    lines.push(head ? `${marker} ${headLines[0] ?? ""}` : marker);
-    for (const continuation of headLines.slice(1)) lines.push(`${INDENT}${continuation}`);
-    for (const kid of kids) {
-      if (!CONTAINER_TYPES.has(kid.type ?? "")) continue;
-      const nested = blockToMarkdown(kid, ctx);
-      if (nested !== "") lines.push(indentNested(nested, 1));
-    }
-  });
-  return lines.join("\n");
-}
-
 /** Split one escaped pipe row into its cell strings (a `\|` stays a pipe). */
 function countTableCells(row: string): number {
   const trimmed = row.trim().replace(/^\|/, "").replace(/\|$/, "");
@@ -463,7 +432,10 @@ function blockToMarkdown(node: RichNode, ctx: Ctx): string {
     case "bulletList":
     case "orderedList":
     case "taskList":
-      return listToMarkdown(node, ctx);
+      return listToMarkdown(node, nodes => inlineToMarkdown(nodes, ctx), {
+        gfm: ctx.gfm,
+        renderBlock: child => blockToMarkdown(child, ctx),
+      });
     case "indentGroup":return indentMarkdown((node.content??[]).map(n=>blockToMarkdown(n,ctx)));
     case "toggle":
       return toggleMarkdown(node, ctx);
@@ -473,6 +445,8 @@ function blockToMarkdown(node: RichNode, ctx: Ctx): string {
     case "pdfPreview":
     case "image":
       return imageMarkdown(node, ctx);
+    case "chatShare":
+      return [chatMarkdown(node.attrs), containerMarkdown(node, ctx)].filter(Boolean).join("\n\n");
     case "xPost": {
       const body = [xPostMarkdown(node.attrs), containerMarkdown(node, ctx)].filter(Boolean).join("\n\n");
       return node.attrs?.quoted ? quoteLines(body) : body;

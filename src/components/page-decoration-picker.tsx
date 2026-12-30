@@ -1,5 +1,6 @@
 "use client";
 
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { emojiTones, withEmojiTone, type EmojiTone } from "@/lib/emoji-tone";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { desktopLabel } from "@/lib/desktop-locale";
@@ -265,6 +266,7 @@ function CustomPicture({ workspaceId, icon, locale, tab, select, localOnly }: {
       if (alive.current) setBusy(false);
     }
   };
+  const appleKeys = useIsMac();
   const zh=locale.startsWith("zh");
   const paste = useRef(upload);
   useEffect(() => { paste.current = upload; });
@@ -290,7 +292,7 @@ function CustomPicture({ workspaceId, icon, locale, tab, select, localOnly }: {
       <button type="button" className="decoration-primary" disabled={busy} onClick={() => input.current?.click()}>
         {busy ? t(locale, "uploading") : icon ? desktopLabel(locale, "Upload an image") : (zh ? "上传文件" : "Upload file")}
       </button>
-      <p>{zh ? "或按 ⌘+V 粘贴图片" : "or ⌘+V to paste an image"}</p>
+      <p>{shortcutText(zh ? "或按 ⌘+V 粘贴图片" : "or ⌘+V to paste an image",appleKeys)}</p>
       {!icon && <p>{zh ? "宽度超过 1500 像素的图片效果更好" : "Images wider than 1500 pixels work best."}</p>}
     </div>}
     {!localOnly && (icon || tab !== "Upload") && <form onSubmit={event => { event.preventDefault(); apply(draft); }}>

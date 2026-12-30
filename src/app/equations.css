@@ -715,3 +715,10 @@
 .tex-layer:not([data-large]) [data-equation-kind=block] .tex-input-wrap textarea { min-height:60px; }
 .tex-layer:not([data-large]) .tex-input-wrap textarea::placeholder { color:color-mix(in srgb,var(--muted) 75%,var(--surface)); }
 .tex-layer:not([data-large]) .tex-input-side { box-shadow:0 0 0 1px var(--border),0 10px 26px -6px rgb(0 0 0 / 12%),0 3px 7px -3px rgb(0 0 0 / 7%); }
+
+/* Keep an already measured, distant inline atom on its exact baseline.
+   Nearby formulas retain the natural grid and original KaTeX layout. */
+@media screen {
+  .latent-math-inline .latent-math-render[data-measured-math] { display: inline-block; }
+  .latent-math-render[data-measured-math] > .katex { display: none; }
+}

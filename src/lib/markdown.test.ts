@@ -93,6 +93,16 @@ describe("parseInline", () => {
 });
 
 describe("parseMarkdown blocks", () => {
+  it("uses the complete URL in Chinese prose without marking code or nesting links inside labels", () => {
+    const target = "https://example.org/wiki/Topic_(notes)?q=鱼#title";
+    const parts = parseInline("见" + target + "。再看www.example.org/目录，下一句");
+    expect(parts.flatMap(part => part.type === "link" ? [part.href] : []))
+      .toEqual([target, "https://www.example.org/目录"]);
+    expect(parseInline("[" + target + "](https://example.org/other)")).toEqual([
+      { type: "link", href: "https://example.org/other", children: [{ type: "text", value: target }] },
+    ]);
+  });
+
   it("parses headings, paragraphs and rules", () => {
     const blocks = parseMarkdown("# Title\n\nBody text.\n\n---");
     expect(blocks.map((block) => block.type)).toEqual(["heading", "paragraph", "hr"]);
@@ -111,7 +121,9 @@ describe("parseMarkdown blocks", () => {
     if (list.type !== "list") return;
     expect(list.ordered).toBe(false);
     expect(list.items).toHaveLength(2);
-    expect(list.items[1].children[0].items[0].content[0]).toMatchObject({ value: "nested" });
+    const sublist = list.items[1].children[0];
+    if (sublist.type !== "list") throw new Error("expected a sublist");
+    expect(sublist.items[0].content[0]).toMatchObject({ value: "nested" });
     expect(ordered).toMatchObject({ type: "list", ordered: true });
   });
 
@@ -158,7 +170,9 @@ describe("parseMarkdown blocks", () => {
     expect(list.items).toHaveLength(2);
     // The indented milestone nests inside "Demo" rather than starting a new list.
     expect(list.items[0].children).toHaveLength(1);
-    expect(list.items[0].children[0].items[0].content.map((node) => (node.type === "text" ? node.value : ""))).toEqual([
+    const sublist = list.items[0].children[0];
+    if (sublist.type !== "list") throw new Error("expected a sublist");
+    expect(sublist.items[0].content.map((node) => (node.type === "text" ? node.value : ""))).toEqual([
       "milestone: Ship the beta",
     ]);
   });
@@ -306,6 +320,15 @@ describe("matchMarkdownShortcut", () => {
  * `splitTableRow` export B18 landed for the table input rule.
  */
 describe("parseMarkdown tables (B37)", () => {
+  it("does not shift empty cells to the left during copy or export", () => {
+    const md = "| A |  | C |\n| --- | --- | --- |\n|  | 2 |  |";
+    expect(blocksToMarkdown(markdownToTipTap(md))).toBe(md);
+  });
+
+  it("keeps subheadings past level three when inserted into a note", () => {
+    expect(markdownToTipTap("#### Four\n##### Five\n###### Six").map(n => n.attrs?.level)).toEqual([4,5,6]);
+  });
+
   it("keeps escaped pipes and inline formatting inside cells", () => {
     const [table] = parseMarkdown("| **A** | a \\| b |\n| :---: | --- |\n| `x` | y |");
     expect(table.type).toBe("table");
@@ -362,6 +385,49 @@ describe("parseMarkdown tables (B37)", () => {
 });
 
 describe("markdownToTipTap nested lists (B37)", () => {
+  it("keeps soft wraps, hard breaks and paragraphs distinct even after a nested list", () => {
+    const source = "- lead\n  wrapped  \n  **next**\n\n  more\n  4. child  \n    still child\n\n  after child\n- tail";
+    const blocks = markdownToTipTap(source);
+    const body = blocks[0].content![0].content!;
+    expect(body.map((node) => node.type)).toEqual(["paragraph", "paragraph", "orderedList", "paragraph"]);
+    expect(body[0].content).toEqual([
+      { type: "text", text: "lead wrapped" },
+      { type: "hardBreak" },
+      { type: "text", text: "next", marks: [{ type: "bold" }] },
+    ]);
+    expect(blocksToMarkdown(blocks)).toBe(source.replace("lead\n  wrapped", "lead wrapped"));
+    expect(markdownToText(source)).toContain("after child");
+  });
+
+  it("keeps a literal marker on a continuation line from becoming a new nested row", () => {
+    const doc = markdownToTipTap("- [x] task  \n  \\- literal  \n  7\\. number\n  - child");
+    expect(doc[0].content?.[0].content?.[0].content?.filter((n) => n.type === "hardBreak")).toHaveLength(2);
+    expect(markdownToTipTap(blocksToMarkdown(doc))).toEqual(doc);
+  });
+
+  it("preserves leading, trailing and repeated Shift+Enter without introducing extra list items", () => {
+    const br = { type: "hardBreak" };
+    const content = [br, { type: "text", text: "A" }, br, br, { type: "text", text: "B" }, br];
+    const blocks = [{ type: "bulletList", content: [
+      { type: "listItem", content: [{ type: "paragraph", content }] },
+    ] }];
+    expect(markdownToTipTap(blocksToMarkdown(blocks))).toEqual(blocks);
+    expect(parseInline("`<br>`")).toEqual([{ type: "code", value: "<br>" }]);
+  });
+
+  it("includes child titles when flattening lists for search", () => {
+    expect(markdownToText("- Outer\n  - **Child**\n    - End")).toBe("- Outer\n  - Child\n    - End");
+  });
+
+  it("round-trips adjacent task runs, empty rows and non-default numbering at every depth", () => {
+    const source = "4. root\n  - one\n  - [ ]\n  - [x] done\n  - two\n    9. nine\n5. next";
+    const blocks = markdownToTipTap(source);
+    const children = blocks[0].content![0].content!;
+    expect(children.map(node => node.type)).toEqual(["paragraph", "bulletList", "taskList", "bulletList"]);
+    expect(children[2].content!.every(node => node.type === "taskItem")).toBe(true);
+    expect(blocksToMarkdown(blocks)).toBe(source);
+  });
+
   it("nests an ordered list (and a deeper bullet) inside a bullet item", () => {
     const nodes = markdownToTipTap("- outer\n  1. one\n  2. two\n     - deep\n- second");
     expect(nodes).toEqual([

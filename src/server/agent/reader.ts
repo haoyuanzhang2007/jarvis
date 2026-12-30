@@ -91,6 +91,9 @@ export function runReader(kind: string, input: Buffer, signal?: AbortSignal) {
     "--allow-fs-read=" + program,
     "--allow-fs-read=" + join(dirname(program), "agent-office.mjs"),
     "--allow-fs-read=" + join(root, "node_modules", "unpdf"),
+    ...(kind === "pdf" || kind === "pages-pdf"
+      ? ["--allow-fs-read=" + join(root, "public", "vendor", "pdfjs", "cmaps")]
+      : []),
     "--allow-fs-read=" + join(root, "node_modules", "sax"),
     program,
     kind,

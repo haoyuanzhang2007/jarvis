@@ -1,5 +1,7 @@
 "use client";
 
+import { isCompositionKey, keepOpenDuringComposition } from "./use-composed-input";
+
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Editor } from "@tiptap/core";
@@ -35,6 +37,7 @@ export function MoveBlocksDialog({ editor, pageId, workspaceId, workspaceSlug, l
   const zh = locale.startsWith("zh");
 
   useEffect(() => {
+    if (editor.isDestroyed) return;
     const root = editor.view.dom;
     const show = (event: Event) => {
       const captured = (event as CustomEvent<CapturedBlocks>).detail;
@@ -52,10 +55,11 @@ export function MoveBlocksDialog({ editor, pageId, workspaceId, workspaceSlug, l
   // Inside a contenteditable ProseMirror normally owns undo. A cross-page
   // move has two coupled revisions and must undo through their shared command.
   useEffect(() => {
+    if (editor.isDestroyed) return;
     const root = editor.view.dom;
     const onKey = (event: KeyboardEvent) => {
       const direction = shortcutFor(event);
-      if (!direction || event.isComposing || event.defaultPrevented || editor.isDestroyed) return;
+      if (!direction || isCompositionKey(event) || event.defaultPrevented || editor.isDestroyed) return;
       const entry = direction === "undo"
         ? undo.history.findLast(item => item.applied && !item.remote)
         : undo.history.find(item => !item.applied && !item.remote);
@@ -128,6 +132,7 @@ export function MoveBlocksDialog({ editor, pageId, workspaceId, workspaceSlug, l
   return (
     <Dialog open={open} onOpenChange={next => { if (!pending) setOpen(next); }}>
       <DialogContent className="move-blocks"
+        onEscapeKeyDown={keepOpenDuringComposition}
         onOpenAutoFocus={event => { event.preventDefault(); field.current?.focus(); }}
         onCloseAutoFocus={event => {
           event.preventDefault();

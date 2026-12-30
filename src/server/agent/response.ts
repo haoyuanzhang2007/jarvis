@@ -82,6 +82,15 @@ async function generate(
   log: ReturnType<typeof progressLog>,
 ) {
   const { threadId, question, userId } = input;
+  const cloud = input.config.executionTarget === "cloud";
+  const connection = (text: string) => emit({ type: "progress", event: {
+    kind: "update", id: "jarvis-cloud", text, replace: true,
+  } });
+  const zh = /[一-鿿]/u.test(question);
+  if (cloud) {
+    agent.run.executionTarget = "cloud";
+    connection(zh ? "正在连接云 Agent…" : "Connecting to Cloud Agent…");
+  }
   const config = await reviewRoute(
     input.config,
     question,
@@ -106,9 +115,12 @@ async function generate(
         userId,
         tools,
         onAccepted(decision) {
+          if (cloud) connection(zh ? "云 Agent 已接收任务" : "Cloud Agent accepted the request");
           run.decision = decision;
           emit({ type: "model", decision, messageId:run.messageId });
         },
+        continuity: agent.continuity,
+        onStage(stage) { emit({ type: "stage", stage }); },
         onProgress(event) {
           emit({ type: "progress", event });
         },
@@ -123,6 +135,7 @@ async function generate(
     }
   } catch (error) {
     if (!signal.aborted) {
+      if (cloud && !run.decision) connection(zh ? "云 Agent 未能启动" : "Cloud Agent could not start");
       failure = providerClass(error, providerAttribution(config));
       emit({ type: "error", error: failure });
     }
@@ -140,6 +153,7 @@ async function generate(
         ? { requestedModel: model }
         : { model }),
     provider: "codex",
+    ...(cloud ? { executionTarget: "cloud" } : {}),
     ...(input.discussion?{discussionComplete:!signal.aborted&&!failure}:{}),
     ...log.saved(),
     ...(run.web?.results.length ? { webSources: run.web.results } : {}),
@@ -217,7 +231,7 @@ export async function agentResponse(
   };
   let agent: Prepared;
   try {
-    agent = await prepareAgent(input, emit);
+    agent = await prepareAgent({ ...input, continuousChat: input.config.executionTarget !== "cloud" }, emit);
   } catch (error) {
     return Response.json(
       {

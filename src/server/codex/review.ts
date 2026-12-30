@@ -36,7 +36,8 @@ export async function reviewRoute(
   )
     return config;
   let reviewedBy: Target | undefined;
-  const timeout = AbortSignal.timeout(4800);
+  // A remote review includes SSH setup and a cold, CPU-limited CLI.
+  const timeout = AbortSignal.timeout(config.executionTarget === "cloud" ? 80_000 : 4800);
   const reviewing = {
     ...reviewer,
     task: local.task,

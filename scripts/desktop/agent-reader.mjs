@@ -2,6 +2,19 @@
 // descriptor on stdin. No path, workspace, inherited environment or API key.
 // Office XML entries are decompressed under hard byte limits by the parent.
 import { stdin, stdout } from "node:process";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+// This is a data-only loader for the packaged Adobe maps. It accepts no
+// document-provided URL or path, and cannot fetch fonts or remote resources.
+class LocalCharacterMaps {
+  async fetch({ kind, filename }) {
+    if (kind !== "cMapUrl" || typeof filename !== "string" ||
+        !/^[A-Za-z0-9_-]{1,80}\.bcmap$/.test(filename)) throw new Error("invalid");
+    const bytes = await readFile(join("public", "vendor", "pdfjs", "cmaps", filename));
+    return new Uint8Array(bytes);
+  }
+}
 
 const MAX_TEXT = 1024 * 1024;
 const limit = () => {
@@ -17,6 +30,9 @@ async function readPdf(buffer, sections = false) {
   const pdf = await getDocumentProxy(new Uint8Array(buffer), {
     isEvalSupported: false,
     useWasm: false,
+    useWorkerFetch: false,
+    cMapPacked: true,
+    BinaryDataFactory: LocalCharacterMaps,
     useSystemFonts: false,
     disableFontFace: true,
     enableXfa: false,

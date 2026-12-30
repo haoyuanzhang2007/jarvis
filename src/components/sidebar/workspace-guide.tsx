@@ -1,4 +1,5 @@
 "use client";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import {useState} from "react";
 import Link from "next/link";
 import {Title} from "@radix-ui/react-dialog";
@@ -43,6 +44,7 @@ export function WorkspaceGuide({initial,base,locale,close,member,canSchedule}:{
  initial:Topic;base:string;locale:string;close:()=>void;member:boolean;canSchedule:boolean
 }){
  const [topic,show]=useState<Topic>(initial);
+  const appleKeys = useIsMac();
  const zh=locale.startsWith("zh");
  const t=(s:string)=>desktopLabel(locale,s);
  const item=topics.find(a=>a.id===topic);
@@ -58,7 +60,7 @@ export function WorkspaceGuide({initial,base,locale,close,member,canSchedule}:{
    <Icon/>
    <Title>{t(item?.title??"What’s new?")}</Title>
    {item?<article>
-     {item[zh?"zh":"en"].map(text=><p key={text}>{text}</p>)}
+     {item[zh?"zh":"en"].map(text=><p key={text}>{shortcutText(text,appleKeys)}</p>)}
      {canOpen&&<Link className="focus-ring" onClick={close} href={base+item.href}>{t(item.action)}<ArrowUpRight/></Link>}
     </article>:releases.map(entry=><button className="guide-topic focus-ring" key={entry.id} onClick={()=>show(entry.id)}>
       <entry.icon/><span><b>{t(entry.title)}</b><small>{entry[zh?"zh":"en"][0]}</small></span>

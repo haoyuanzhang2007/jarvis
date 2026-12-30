@@ -12,7 +12,9 @@ import { fileNameOf, mediaKindAttr, mediaKindOf } from "@/lib/media-kind";
 export { fileNameOf, mediaKindAttr, mediaKindOf, type MediaKind } from "@/lib/media-kind";
 import { MediaControls } from "../media-controls";
 import { MediaViewer } from "../media-viewer";
+import { ComposedInput, isCompositionKey } from "../use-composed-input";
 import {
+  PREVIEW_IMAGE,
   requestMediaReplacement,
   type AttachmentKind,
   type MediaRequest,
@@ -176,6 +178,20 @@ function dragResizePercent(input: {
   return clampImageWidthPercent((bounded.w / containerWidth) * 100);
 }
 
+// A document with hundreds of attachments needs a single resize delivery.
+// Only write the two flags used by the existing controls, without reading layout.
+let mediaSizes: ResizeObserver | undefined;
+function watchMediaSize(element: HTMLElement) {
+  mediaSizes ??= new ResizeObserver(entries => {
+    for (const { target, contentRect: { width, height } } of entries) {
+      target.toggleAttribute("data-small-media", width < 164 || height < 68);
+      target.toggleAttribute("data-tiny-media", width < 66);
+    }
+  });
+  mediaSizes.observe(element);
+  return () => mediaSizes?.unobserve(element);
+}
+
 /**
  * The node view of the media block. Exported so the rendered markup (the
  * media "file" link in particular) can be asserted without a DOM.
@@ -197,21 +213,12 @@ export function ImageView({
   useEffect(()=>{
     const element=figureRef.current;
     if(!element||typeof ResizeObserver==="undefined")return;
-    const observer=new ResizeObserver(entries=>{
-      const rect=entries[0]?.contentRect;
-      if(rect){
-        element.toggleAttribute("data-small-media",rect.width<164||rect.height<68);
-        element.toggleAttribute("data-tiny-media",rect.width<66);
-      }
-    });
-    observer.observe(element);
-    return ()=>observer.disconnect();
+    return watchMediaSize(element);
   },[]);
   const captionRef = useRef<HTMLInputElement>(null);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [viewer, setViewer] = useState<"preview" | "crop" | null>(null);
   const [broken, setBroken] = useState<string>();
-  const captionFocused = useRef(false);
   const editable = editor.isEditable;
   // Imported photos have an anchor of their own. Leave all other images
   // under the editor's normal block and margin controls.
@@ -239,10 +246,6 @@ export function ImageView({
     mediaType: unknown;
   };
   const caption = String(attrs.caption ?? "");
-  const [captionDraft, setCaptionDraft] = useState(caption);
-  useEffect(() => {
-    if (!captionFocused.current) setCaptionDraft(caption);
-  }, [caption]);
   useEffect(() => {
     if (captionOpen) captionRef.current?.focus();
   }, [captionOpen]);
@@ -280,6 +283,13 @@ export function ImageView({
         );
       }
     : undefined;
+  useEffect(() => {
+    const figure = figureRef.current;
+    if (!figure || kind !== "image") return;
+    const preview = () => setViewer("preview");
+    figure.addEventListener(PREVIEW_IMAGE, preview);
+    return () => figure.removeEventListener(PREVIEW_IMAGE, preview);
+  }, [kind]);
   useEffect(() => {
     if (!selected || kind !== "image" || viewer) return;
     const target = editor.view.dom;
@@ -334,6 +344,7 @@ export function ImageView({
     <img
       ref={imgRef}
       src={attrs.src}
+      decoding="async"
       referrerPolicy="no-referrer"
       alt={alt}
       title={attrs.title ?? undefined}
@@ -341,7 +352,7 @@ export function ImageView({
       draggable={false}
       style={styles?.image}
       onError={() => setBroken(attrs.src)}
-      onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
+      onLoad={crop ? (e) => setNatural(e.currentTarget.naturalWidth) : undefined}
       onDoubleClick={() => setViewer("preview")}
     />
   );
@@ -608,30 +619,20 @@ export function ImageView({
           />
         )}
       </div>
-      {editable && (captionOpen || captionDraft) ? (
+      {editable && (captionOpen || caption) ? (
         <div className="latent-image-meta" contentEditable={false}>
-          <input
+          <ComposedInput
             ref={captionRef}
             className="latent-image-caption"
-            value={captionDraft}
+            value={caption}
             placeholder={t(locale, "imageCaptionPlaceholder")}
             aria-label={t(locale, "imageCaptionAria")}
-            onFocus={() => {
-              captionFocused.current = true;
-              setCaptionOpen(true);
-            }}
-            onChange={(event) => {
-              const value = event.target.value;
-              setCaptionDraft(value);
-              updateAttributes({ caption: value });
-            }}
-            onBlur={() => {
-              captionFocused.current = false;
-              setCaptionOpen(false);
-            }}
+            onFocus={() => setCaptionOpen(true)}
+            onCommit={(value) => updateAttributes({ caption: value })}
+            onBlur={() => setCaptionOpen(false)}
             onKeyDown={(event) => {
               if (
-                !event.nativeEvent.isComposing &&
+                !isCompositionKey(event.nativeEvent) &&
                 ["Enter", "Escape"].includes(event.key)
               ) {
                 event.preventDefault();
@@ -661,6 +662,9 @@ export function ImageView({
               : undefined
           }
           onClose={() => setViewer(null)}
+          returnFocus={editable ? () => {
+            if (!editor.isDestroyed && editor.view.dom.isConnected) editor.view.focus();
+          } : undefined}
         />
       )}
     </NodeViewWrapper>

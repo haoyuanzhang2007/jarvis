@@ -6,9 +6,9 @@
  * literal fallback keeps a version well-formed when neither is present.
  *
  * The version is also part of the product's own user agent: a provider that
- * sees `jarvis/1.0.0` knows which build is talking to it, which a bare
+ * sees `jarvis/1.5.0` knows which build is talking to it, which a bare
  * `jarvis` would not tell it.
  */
 export function serverAppVersion(): string {
-  return process.env.APP_VERSION ?? process.env.npm_package_version ?? "1.0.0";
+  return process.env.APP_VERSION ?? process.env.npm_package_version ?? "1.5.0";
 }

@@ -21,13 +21,23 @@ function failure(error: unknown) {
     error:
       error instanceof CodexError
         ? error.message
-        : "Could not reach Codex on this Mac.",
+        : "Could not reach Codex on this computer.",
   };
 }
 
-export async function codexStatusAction(workspaceId: string): Promise<Reply> {
+export async function codexStatusAction(workspaceId: string, target: "local" | "cloud" = "local", signal?: AbortSignal): Promise<Reply> {
   try {
     if (!(await codexOwner(workspaceId))) throw new CodexError("denied");
+    if (target === "cloud") {
+      const { inspectCloud, CloudError, forWorkspace } = await import("@/server/codex/cloud/client");
+      try {
+        return { ok: true, status: await inspectCloud(forWorkspace(workspaceId), signal) };
+      } catch (error) {
+        return { ok: false, error: error instanceof CloudError || error instanceof CodexError
+          ? error.message : "Could not reach Cloud Agent." };
+      }
+    }
+    if (target !== "local") throw new CodexError("denied");
     return { ok: true, status: await inspectCodex() };
   } catch (error) {
     return failure(error);

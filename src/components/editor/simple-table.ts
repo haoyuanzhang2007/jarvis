@@ -7,6 +7,7 @@ import {
   rowIsHeader, type TableRect,
 } from "@tiptap/pm/tables";
 import { sizedTable } from "./fitted-table";
+import { separateEdit } from "./edit-history";
 
 // Table cells have their own band handles. Keep the editor's block handle
 // attached to the table, including over rich content inside its cells.
@@ -22,10 +23,13 @@ export const nestedBlockDrag: NestedOptions = {
       return 0;
     },
   },{
-    id: "tableContents",
+    id: "unitContents",
     evaluate: ({ $pos, depth }) => {
       for (let d = depth - 1; d > 0; d--) {
-        if ($pos.node(d).type.spec.tableRole === "table") return 1000;
+        // Imported posts and conversation cards contain editable paragraphs,
+        // but their grip, like the table grip, belongs to the outer unit.
+        const type = $pos.node(d).type;
+        if (type.spec.tableRole === "table" || type.name === "xPost" || type.name === "chatShare") return 1000;
       }
       return 0;
     },
@@ -124,11 +128,72 @@ export function canReorder(node:PMNode){
 }
 
 function copyNode(node:PMNode):PMNode {
-  if(node.isText)return node;
+  // Inline IDs (notably page mentions) are destinations, not block IDs.
+  if (node.isInline) {
+    return node.type.name === "mention" && node.attrs.mentionKey
+      ? node.type.create({ ...node.attrs, mentionKey: null }, node.content, node.marks)
+      : node;
+  }
   const attrs={...node.attrs};
   // A duplicated block is a new comment/AI target.
   for(const key of ["id","blockId"])if(key in attrs)attrs[key]=null;
   return node.type.create(attrs,Fragment.fromArray(node.content.content.map(copyNode)),node.marks);
+}
+
+/** Repeat the top row or the leftmost column into the selected rectangle.
+ * Cell presentation belongs to the destination. The source owns only the
+ * rich content. Replace one contiguous band per row, from bottom to top. */
+export function fillTableSelection(state: EditorState, direction: "down" | "right") {
+  const selection = state.selection;
+  if (!(selection instanceof CellSelection)) return null;
+  const here = currentCell(state);
+  if (!here) return null;
+  const { pos, box } = here;
+  const original = liveTable(state.doc, pos);
+  if (!original) return null;
+  const { top, left, bottom, right } = box;
+  const down = direction === "down";
+  const yStart = down ? top + 1 : top;
+  const xStart = down ? left : left + 1;
+  if (yStart >= bottom || xStart >= right) return null;
+
+  // A merged cell can also start outside this rectangle. Do not split it
+  // or overwrite its hidden neighbours. Other parts of the table may merge.
+  const cells: PMNode[][] = [];
+  for (let y = top; y < bottom; y++) {
+    const row: PMNode[] = [];
+    for (let x = left; x < right; x++) {
+      const cell = state.doc.nodeAt(cellAt(original, y, x));
+      if (!cell || cell.attrs.rowspan !== 1 || cell.attrs.colspan !== 1) return null;
+      row.push(cell);
+    }
+    cells.push(row);
+  }
+  const tr = separateEdit(state.tr);
+  for (let y = bottom - 1; y >= yStart; y--) {
+    const row = cells[y - top];
+    let changed = false;
+    const replacement: PMNode[] = [];
+    for (let x = xStart; x < right; x++) {
+      const target = row[x - left];
+      const source = down ? cells[0][x - left] : row[0];
+      const content = Fragment.fromArray(source.content.content.map(copyNode));
+      if (!target.type.validContent(content)) return null;
+      const same = target.content.eq(content);
+      if (!same) changed = true;
+      replacement.push(same ? target : target.copy(content));
+    }
+    if (changed) {
+      const end = cellAt(original, y, right - 1) + row[row.length - 1].nodeSize;
+      tr.replaceWith(cellAt(original, y, xStart), end, Fragment.fromArray(replacement));
+    }
+  }
+  if (!tr.docChanged) return null;
+  const next = liveTable(tr.doc, pos);
+  if (!next) return null;
+  const anchor = original.map.findCell(selection.$anchorCell.pos - original.tableStart);
+  return tr.setSelection(CellSelection.create(tr.doc,
+    cellAt(next, anchor.top, anchor.left), cellAt(next, here.head.top, here.head.left)));
 }
 
 function reordered(table:PMNode,axis:Axis,index:number,moveTo:number|null) {

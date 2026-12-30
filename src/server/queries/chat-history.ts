@@ -39,7 +39,40 @@ function selectThread(userId: string, before?: string) {
 type HistoryRow = Prisma.ChatThreadGetPayload<{
   select: ReturnType<typeof selectThread>;
 }>;
-function present({ pins, markers, _count, messages, ...thread }: HistoryRow) {
+function savedId(meta: Prisma.JsonValue) {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
+  return typeof meta.savedPageId === "string" ? meta.savedPageId : undefined;
+}
+
+/** A page can be renamed or trashed independently of the conversation.
+ * Look up all references together, only for windows containing a saved note. */
+async function savedNotes(viewer: HistoryViewer, threads: HistoryRow[]) {
+  const ids = new Set<string>();
+  for (const thread of threads) for (const message of thread.messages) {
+    const id = savedId(message.meta);
+    if (id) ids.add(id);
+  }
+  if (!ids.size) return new Map<string, string>();
+  const pages = await prisma.page.findMany({
+    where: { workspaceId: viewer.workspaceId, deletedAt: null, id: { in: [...ids] } },
+    select: { id: true, title: true },
+  });
+  return new Map(pages.map(page => [page.id, page.title]));
+}
+
+function currentMeta(meta: Prisma.JsonValue, notes: Map<string, string>): Prisma.JsonValue {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta) || !("savedPageId" in meta)) return meta;
+  const current = { ...meta };
+  const id = savedId(meta);
+  if (id && notes.has(id)) current.savedPageTitle = notes.get(id);
+  else {
+    delete current.savedPageId;
+    delete current.savedPageTitle;
+  }
+  return current;
+}
+
+function present({ pins, markers, _count, messages, ...thread }: HistoryRow, notes: Map<string, string>) {
   return {
     ...thread,
     unread:markers?.[0]?.unread===true,archivedAt:markers?.[0]?.archivedAt??null,
@@ -47,6 +80,7 @@ function present({ pins, markers, _count, messages, ...thread }: HistoryRow) {
     messageCount: _count?.messages ?? messages.length,
     messages: messages.map(({ feedback, ...message }) => ({
       ...message,
+      meta: currentMeta(message.meta, notes),
       helpful: feedback?.[0]?.helpful ?? null,
     })),
   };
@@ -70,11 +104,10 @@ export async function recentHistory(viewer: HistoryViewer, take: number) {
         })
       : [],
   ]);
-  return [
-    ...new Map(
-      [...pinned, ...recent].map((row) => [row.id, present(row)]),
-    ).values(),
-  ].sort((a, b) => (b.pinnedAt?.getTime() ?? 0) - (a.pinnedAt?.getTime() ?? 0));
+  const rows = [...new Map([...pinned, ...recent].map(row => [row.id, row])).values()];
+  const notes = await savedNotes(viewer, rows);
+  return rows.map(row => present(row, notes))
+    .sort((a, b) => (b.pinnedAt?.getTime() ?? 0) - (a.pinnedAt?.getTime() ?? 0));
 }
 
 /** The history chooser searches titles and message bodies on the server.
@@ -150,7 +183,7 @@ export async function historyWindow(
     where,
     select: selectThread(viewer.userId, before),
   });
-  return thread ? present(thread) : null;
+  return thread ? present(thread, await savedNotes(viewer, [thread])) : null;
 }
 
 export async function setPin(

@@ -46,15 +46,19 @@
     byId("launch-label").textContent = stageLabels[step];
   }
 
-  function start() {
+  function offerOptionsIfSlow() {
     clearTimeout(slow);
+    slow = setTimeout(() => { byId("trouble").hidden = false; }, 8000);
+  }
+
+  function start() {
+    offerOptionsIfSlow();
     root.dataset.state = "starting";
     byId("trouble").hidden = true;
     byId("recovery").hidden = true;
     detail.textContent = "";
     launch.dataset.step = "0";
     progress(dev ? 3 : 0);
-    slow = setTimeout(() => { byId("trouble").hidden = false; }, 8000);
   }
 
   function showOptions(message, waiting = false) {
@@ -86,8 +90,9 @@
         url.username || url.password || url.origin !== info.api_base) {
       throw new Error(zh ? "无法确认本地应用地址。" : "Invalid local server address.");
     }
-    clearTimeout(slow);
-    byId("trouble").hidden = true;
+    // A ready sidecar doesn't guarantee that the workspace will respond.
+    // Keep recovery available until the new document actually takes over.
+    offerOptionsIfSlow();
     byId("recovery").hidden = true;
     root.dataset.state = "ready";
     progress(4);
@@ -118,18 +123,22 @@
       detail.textContent = zh ? "请先填写连接地址。" : "Enter a connection string first.";
       return;
     }
+    const retryNavigation = opening;
+    if (retryNavigation) window.stop();
+    opening = false;
     start();
     try {
       if (changeDatabase) {
         field.value = "";
         await invoke("set_database_url", { url });
-      } else if (!dev) {
+      } else if (!dev && !retryNavigation) {
         await invoke("restart_server");
       }
       await snapshot();
     } catch (error) { showOptions(String(error)); }
   }
   byId("retry").addEventListener("click", () => restart(false));
+  window.addEventListener("pagehide", () => clearTimeout(slow), { once: true });
   byId("save").addEventListener("click", () => restart(true));
   byId("trouble").addEventListener("click", () => {
     showOptions("", true);

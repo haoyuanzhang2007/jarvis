@@ -1,4 +1,5 @@
 "use client";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
@@ -131,6 +132,7 @@ export function RecordMenu({
   open: (row: DBRow) => void;
   remove?: (id: string) => void;
 }) {
+  const appleKeys = useIsMac();
   const [target, choose] = useState<Target>();
   const restore = useRef(true);
   useEffect(() => {
@@ -309,7 +311,7 @@ export function RecordMenu({
         >
           <MessageSquare />
           {zh ? "评论" : "Comment"}
-          <span className="ms-auto text-xs text-muted">⇧⌘M</span>
+          <span className="ms-auto text-xs text-muted">{shortcutText("⇧⌘M", appleKeys)}</span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void copy()}>
           <Link2 />

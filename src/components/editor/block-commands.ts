@@ -1,12 +1,26 @@
 import { toggleOpen } from "./toggle-edit";
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
-import { closeHistory } from "@tiptap/pm/history";
+import { separateEdit } from "./edit-history";
 import { type BlockRange } from "@/lib/block-selection";
 import { topLevelBlockIds } from "./page-editor-blockrefs";
 import { nodeAtOffset } from "./block-target";
 
 export type BlockAction = "duplicate" | "delete" | "up" | "down";
+export const rowMotion = "jarvis:moved-rows";
+export type RowMotion = { from: number; to: number }[];
+
+export function recordRowMotion(tr: Transaction, run: BlockRun, destination: number) {
+  const shifts: RowMotion = [];
+  let from = run.from;
+  for (const node of run.nodes) {
+    shifts.push({ from, to: destination + from - run.from });
+    from += node.nodeSize;
+    if (shifts.length === 48) break;
+  }
+  tr.setMeta(rowMotion, shifts);
+  return shifts;
+}
 export type BlockRun = {
   parent: PMNode;
   first: number;
@@ -77,14 +91,18 @@ export function selectedBlocks(state: EditorState, range?: BlockRange | null, at
   return { parent, first, last, from: start.posAtIndex(first, depth), to: start.posAtIndex(last + 1, depth), nodes };
 }
 
-function copyBlock(node: PMNode): PMNode {
-  // Only the outer block is assigned a new anchor. Keep mention targets,
-  // marks, checkbox state, media and synced block references untouched.
-  if (!node.attrs.id) return node;
-  return node.type.create({ ...node.attrs, id: null }, node.content, node.marks);
+export function copyBlock(node: PMNode): PMNode {
+  // The outer row and separately addressable X photos get fresh anchors.
+  // Mention targets, checkbox state and synced block references stay intact.
+  const content = node.type.name === "xPost"
+    ? Fragment.fromArray(node.content.content.map(child =>
+        child.type.name === "image" || child.type.name === "xPost" ? copyBlock(child) : child))
+    : node.content;
+  if (!node.attrs.id && content === node.content) return node;
+  return node.type.create({ ...node.attrs, id: null }, content, node.marks);
 }
 
-function placeCaret(state: EditorState, tr: Transaction, run: BlockRun, destination: number) {
+export function placeCaret(state: EditorState, tr: Transaction, run: BlockRun, destination: number) {
   const current = visibleBlockSelection(state.selection);
   const offset = destination - run.from;
   if (current.from >= run.from && current.to <= run.to) {
@@ -101,7 +119,7 @@ export function editBlocks(state: EditorState, run: BlockRun, action: BlockActio
   const { nodes, parent, first, last, from, to } = run;
   if (nodes.some((node, i) => parent.maybeChild(first + i) !== node) ||
       state.doc.nodeAt(from) !== nodes[0] || state.doc.resolve(from).parent !== parent) return null;
-  const tr = closeHistory(state.tr);
+  const tr = separateEdit(state.tr);
   let destination = from;
   if (action === "duplicate") {
     const fragment = Fragment.fromArray(nodes.map(copyBlock));
@@ -125,9 +143,40 @@ export function editBlocks(state: EditorState, run: BlockRun, action: BlockActio
     const width = sibling.nodeSize;
     tr.replaceWith(up ? from - width : from, up ? to : to + width, fragment);
     destination += up ? -width : width;
+    if (parent !== state.doc) {
+      recordRowMotion(tr, run, destination).push({
+        from: up ? from - width : to,
+        to: up ? to - width : from,
+      });
+    }
   }
   if (action !== "delete") tr.setSelection(placeCaret(state, tr, run, destination));
   return { transaction: tr.scrollIntoView(), destination };
+}
+
+/** Block mode selects the complete list. Treat its direct tasks as a group,
+ * leaving nested checkboxes and the contents of collapsed toggles alone. */
+export function toggleSelectedBlocks(state: EditorState, run: BlockRun) {
+  const tasks: { node: PMNode; pos: number }[] = [];
+  const toggles: { node: PMNode; pos: number }[] = [];
+  let pos = run.from;
+  for (const node of run.nodes) {
+    if (node.type.name === "toggle") toggles.push({ node, pos });
+    if (node.type.name === "taskItem") tasks.push({ node, pos });
+    if (node.type.name === "taskList") {
+      node.forEach((task, offset) => tasks.push({ node: task, pos: pos + 1 + offset }));
+    }
+    pos += node.nodeSize;
+  }
+  if (!tasks.length && !toggles.length) return null;
+  const tr = separateEdit(state.tr);
+  const checked = tasks.some(item => !item.node.attrs.checked);
+  const open = toggles.some(item => !item.node.attrs.open);
+  for (const { node, pos } of tasks) {
+    if (node.attrs.checked !== checked) tr.setNodeAttribute(pos, "checked", checked);
+  }
+  for (const { pos } of toggles) toggleOpen(tr, pos, open);
+  return tr;
 }
 
 /** Toggle one current to-do/toggle, or the entire document's toggle list. */
@@ -152,9 +201,9 @@ export function toggleCurrentBlock(state: EditorState, all = false, forceExpand?
   }
   if (!targets.length) return null;
   const expand = forceExpand ?? targets.some(item => !item.node.attrs.open);
-  const tr = closeHistory(state.tr).setMeta("latent-toggle-expanded", expand);
+  const tr = separateEdit(state.tr).setMeta("latent-toggle-expanded", expand);
   for (const { node, pos } of targets) {
-    if (node.type.name === "taskItem") tr.setNodeMarkup(pos, undefined, {...node.attrs, checked:!node.attrs.checked});
+    if (node.type.name === "taskItem") tr.setNodeAttribute(pos, "checked", !node.attrs.checked);
     else toggleOpen(tr,pos,expand);
   }
   return tr;

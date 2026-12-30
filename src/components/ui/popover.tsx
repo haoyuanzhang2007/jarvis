@@ -36,6 +36,14 @@ export function PopoverContentImpl({
         className,
       )}
       style={{ zIndex: Z.popover, ...style }}
+      // Radix restores the trigger on a timer after the exit animation. A
+      // newer editor can already have the caret by then. Keep explicit
+      // caller policies (below) and the normal Escape return to the trigger.
+      onCloseAutoFocus={(event) => {
+        if (document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) {
+          event.preventDefault();
+        }
+      }}
       {...props}
     />
   );

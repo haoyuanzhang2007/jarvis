@@ -10,6 +10,7 @@ import {
   toBreadcrumb,
 } from "@/lib/error-tracking";
 import { reportClientErrorAction } from "@/server/actions/diagnostics";
+import { whenPageActive } from "@/lib/page-departure";
 
 type Props = {
   error: Error & { digest?: string };
@@ -57,7 +58,7 @@ export default function RouteError({ error, reset }: Props) {
       timestamp,
     });
 
-    void reportClientErrorAction({
+    const report = {
       id: `${breadcrumb.data.fingerprint}:${timestamp}`,
       error: {
         name: normalized.name,
@@ -70,6 +71,12 @@ export default function RouteError({ error, reset }: Props) {
       action: REPORT_ACTION,
       timestamp,
       fingerprint: breadcrumb.data.fingerprint,
+    };
+    return whenPageActive(() => {
+      void reportClientErrorAction(report).catch(() => {
+        // Keep the original error and retry control, without a second rejection.
+        console.warn("Could not send client error report", errorFingerprint);
+      });
     });
   }, [error]);
 

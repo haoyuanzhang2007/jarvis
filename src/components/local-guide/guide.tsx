@@ -1,11 +1,13 @@
 "use client";
 
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Title, Description } from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
   Check,
   ChevronDown,
+  Cloud,
   Compass,
   FilePlus2,
   FileUp,
@@ -35,6 +37,7 @@ import "./guide.css";
 
 type Props = {
   first: GuideStep | null;
+  canSyncOneDrive: boolean;
   workspace: { id: string; name: string; slug: string };
   name: string;
   locale: string;
@@ -42,7 +45,7 @@ type Props = {
   onClose: () => void;
 };
 
-export type Destination = "tour" | "page" | "import" | "meetings";
+export type Destination = "tour" | "page" | "import" | "meetings" | "onedrive";
 type Target = Destination | "settings" | "dismiss";
 
 function Tip({ icon: Icon, title, children }: { icon: typeof Search; title: ReactNode; children: ReactNode }) {
@@ -57,7 +60,7 @@ function Tip({ icon: Icon, title, children }: { icon: typeof Search; title: Reac
   );
 }
 
-export function LocalGuide({ first, workspace, name, locale, model, onClose }: Props) {
+export function LocalGuide({ first, canSyncOneDrive, workspace, name, locale, model, onClose }: Props) {
   const router = useRouter();
   const { theme, systemTheme, setTheme } = useTheme();
   const [open, setOpen] = useState(true);
@@ -75,6 +78,7 @@ export function LocalGuide({ first, workspace, name, locale, model, onClose }: P
   const heading = useRef<HTMLHeadingElement>(null);
   const finished = useRef(false);
   const nextRoute = useRef<string | null>(null);
+  const appleKeys = useIsMac();
   const zh = draft.locale.startsWith("zh");
   const base = "/w/" + workspace.slug;
   const index = guideSteps.indexOf(step);
@@ -149,6 +153,7 @@ export function LocalGuide({ first, workspace, name, locale, model, onClose }: P
           );
         }
       } else if (target === "import") nextRoute.current = base + "/settings/import";
+      else if (target === "onedrive" && canSyncOneDrive) nextRoute.current = base + "/settings?section=onedrive";
       else if (target === "meetings") nextRoute.current = base + "/meetings";
       else if (target === "settings") nextRoute.current = base + "/settings?section=ai";
       finished.current = true;
@@ -181,6 +186,7 @@ export function LocalGuide({ first, workspace, name, locale, model, onClose }: P
       page: zh ? "新建页面" : "Create page",
       import: zh ? "打开导入" : "Open import",
       meetings: zh ? "打开会议" : "Open meetings",
+      onedrive: zh ? "打开同步设置" : "Open sync settings",
     }[destination],
   ][index];
   const choices = [
@@ -207,6 +213,12 @@ export function LocalGuide({ first, workspace, name, locale, model, onClose }: P
       Mic,
       zh ? "记录一次会议" : "Take meeting notes",
       zh ? "选择语言和音频来源，手动开始转写。" : "Choose a language and source before recording.",
+    ],
+    [
+      "onedrive",
+      Cloud,
+      zh ? "用 OneDrive 同步" : "Sync with OneDrive",
+      zh ? "同步这台电脑，或连接已有工作区。" : "Set up this computer or join a workspace.",
     ],
   ] as const;
 
@@ -306,15 +318,19 @@ export function LocalGuide({ first, workspace, name, locale, model, onClose }: P
                 <Description>
                   {
                     [
-                      zh
-                        ? "笔记和附件保存在这台 Mac 上。先给你的工作区取个名字。"
-                        : "Notes and files stay on this Mac. Give your workspace a name to get started.",
+                      canSyncOneDrive
+                        ? zh
+                          ? "笔记和附件默认保存在这台电脑上。最后一步可以选择用 OneDrive 同步。"
+                          : "Notes and files are saved on this computer. You can choose OneDrive sync in the last step."
+                        : zh
+                          ? "笔记和附件保存在本机。先给你的工作区取个名字。"
+                          : "Notes and files stay on this device. Give your workspace a name to get started.",
                       zh
                         ? "每段文字、图片和待办都是独立的区块。你可以在练习页试一试，不会改动笔记。"
                         : "Text, images and to-dos are blocks. Try the practice page without changing your notes.",
                       zh
-                        ? "点右下角的头像讨论整篇笔记。也可以选中文字，按 ⌘ ⇧ M 添加批注，再输入 @jarvis。"
-                        : "Open chat from the bottom right. Or select text, press ⌘ ⇧ M to comment and mention @jarvis.",
+                        ? shortcutText("点右下角的头像讨论整篇笔记。也可以选中文字，按 ⌘ ⇧ M 添加批注，再输入 @jarvis。", appleKeys)
+                        : shortcutText("Open chat from the bottom right. Or select text, press ⌘ ⇧ M to comment and mention @jarvis.", appleKeys),
                       zh
                         ? "以后随时可以从侧边栏左下角的「？」重新打开新手引导。"
                         : "Replay setup anytime from the question mark at the bottom of the sidebar.",
@@ -428,7 +444,7 @@ export function LocalGuide({ first, workspace, name, locale, model, onClose }: P
                         ? "把指针移到段落左边，按住手柄调整顺序。"
                         : "Hover over the left edge of a block and drag its handle to reorder it."}
                     </Tip>
-                    <Tip icon={Search} title={zh ? "按 ⌘ K 查找内容" : "Press ⌘ K to search"}>
+                    <Tip icon={Search} title={zh ? shortcutText("按 ⌘ K 查找内容", appleKeys) : shortcutText("Press ⌘ K to search", appleKeys)}>
                       {zh
                         ? "搜索页面或笔记内容。还可以用子页面整理课程与项目。"
                         : "Find a page quickly. Nest pages in the sidebar to organize a course or project."}
@@ -463,7 +479,7 @@ export function LocalGuide({ first, workspace, name, locale, model, onClose }: P
                 {step === "start" && (
                   <fieldset className="guide-choices" disabled={busy}>
                     <legend className="sr-only">{zh ? "选择下一步" : "Next step"}</legend>
-                    {choices.map(([value, Icon, title, text]) => (
+                    {choices.filter(([value]) => value !== "onedrive" || canSyncOneDrive).map(([value, Icon, title, text]) => (
                       <label key={value} data-selected={destination === value || undefined}>
                         <input
                           type="radio"

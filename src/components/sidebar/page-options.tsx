@@ -1,4 +1,5 @@
 "use client";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 
 import { useEffect, useState } from "react";
 import {
@@ -144,7 +145,8 @@ export function PageOptions({
   const Trigger = context ? ContextMenuSubTrigger : DropdownMenuSubTrigger;
   const Content = context ? ContextMenuSubContent : DropdownMenuSubContent;
   const l = (value: string) => desktopLabel(locale, value);
-  const key = (combo: string) => <kbd aria-hidden>{combo}</kbd>;
+  const appleKeys = useIsMac();
+  const key = (combo: string) => <kbd aria-hidden>{shortcutText(combo, appleKeys)}</kbd>;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(
@@ -170,7 +172,7 @@ export function PageOptions({
           <Separator />
           <div
             className="tree-page-local"
-            title={l("Pages on this Mac are always available offline")}
+            title={l("Pages on this computer are always available offline")}
           >
             <CircleArrowDown />
             {l("Available offline")}

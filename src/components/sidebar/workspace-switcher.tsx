@@ -352,8 +352,8 @@ export function WorkspaceSwitcher({
               "u-interactive u-colors focus-ring hover:bg-surface-2",
             )}
           >
-            <WorkspaceGlyph workspace={workspace} size={20} />
-            <span className="truncate text-sm font-medium">{workspace.name}</span>
+            <WorkspaceGlyph workspace={workspace} size={24} />
+            <span className="truncate text-base font-medium">{workspace.name}</span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
           </button>
         </DropdownMenuTrigger>

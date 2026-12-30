@@ -1,11 +1,17 @@
 .latent-editor .ProseMirror .tableWrapper { margin:14px 0 29px; scrollbar-width:thin; overscroll-behavior-x:contain; }
+.latent-editor .ProseMirror :is(h1,h2,h3,h4) + .tableWrapper { margin-top:22px; }
+/* Match the reader's 14px table text at the default body size. Respect
+   page sizing and leave the saved column widths and database grids alone. */
+.latent-editor .ProseMirror .tableWrapper > table:not(.db-grid) {
+  font-size:max(0.8125rem, 0.875em);
+}
 .tableWrapper[data-fit-width] > table :is(td,th) { overflow-wrap:anywhere; }
 /* A wide table may use the right page margin before it needs to scroll. */
 .document-column .latent-editor .ProseMirror > .tableWrapper:not([data-fit-width]):has(>table[style^="width:"]) {
   width:fit-content; min-width:100%; max-width:max(100%,calc(50% + 50cqi - 46px));
 }
 .latent-editor .ProseMirror .tableWrapper table :is(td,th) {
-  vertical-align:top; padding:5px 9px; border:1px solid var(--border); line-height:24px;
+  vertical-align:top; padding:5px 9px; border:1px solid var(--border); line-height:max(24px, 1.5em);
 }
 .latent-editor .ProseMirror .tableWrapper table th { font-weight:500; background-color:var(--surface); }
 .latent-editor .ProseMirror .tableWrapper table :is(td,th)>p { margin-block:0; padding:0; }
@@ -17,6 +23,11 @@
 .latent-editor .ProseMirror .tableWrapper .column-resize-dragging .column-resize-handle { opacity:1; }
 .latent-editor .ProseMirror .tableWrapper table .selectedCell::after { background:transparent; }
 .latent-editor .ProseMirror .tableWrapper.ProseMirror-selectednode table { background:var(--selection-soft); }
+/* Match the grid itself, including header cells, without colouring the
+   unused part of a narrow table's scroll wrapper. */
+.latent-editor .ProseMirror .tableWrapper.latent-block-selected > table > :is(thead, tbody) > tr > :is(td, th) {
+  background-image: linear-gradient(var(--editor-block-selection), var(--editor-block-selection));
+}
 [data-simple-table-tools] {
   position:fixed; inset:0; pointer-events:none; user-select:none;
   color:var(--muted);
@@ -39,9 +50,9 @@
 [data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) {
   box-shadow:0 0 0 1px var(--border); background:var(--bg);
 }
-[data-table-grip]:is([data-dragging],[aria-expanded=true]) { background:#2383e2; color:white; }
-[data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) .table-grip-mark::before { opacity:0; }
-[data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) svg { opacity:1; }
+[data-table-grip]:is([data-dragging],[data-selected],[aria-expanded=true]) { background:#2383e2; color:white; }
+[data-table-grip]:is(:hover,:focus-visible,[data-dragging],[data-selected],[aria-expanded=true]) .table-grip-mark::before { opacity:0; }
+[data-table-grip]:is(:hover,:focus-visible,[data-dragging],[data-selected],[aria-expanded=true]) svg { opacity:1; }
 [data-simple-table-tools][inert] > * { pointer-events:none; opacity:0; }
 @media (prefers-reduced-motion: no-preference) {
   [data-table-grip], [data-table-add], [data-table-drag-grip] {
@@ -50,7 +61,7 @@
   }
   [data-simple-table-tools][inert] > * { animation:none; }
   .table-grip-mark::before, .table-grip-mark svg { transition: opacity var(--dur-control), scale var(--dur-control) var(--ease-smooth); }
-  [data-table-grip]:not(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) svg { scale:.77; }
+  [data-table-grip]:not(:hover,:focus-visible,[data-dragging],[data-selected],[aria-expanded=true]) svg { scale:.77; }
   [data-table-grip]:is(:hover,:focus-visible,[data-dragging],[aria-expanded=true]) .table-grip-mark::before { scale:.7; }
   [data-table-grip][data-dragging], [data-table-grip][data-dragging] * { transition:none; animation:none; }
 }

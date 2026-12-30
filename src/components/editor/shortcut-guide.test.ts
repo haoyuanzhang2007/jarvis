@@ -11,6 +11,16 @@ import {
 const rows = (list: GuideSection[]) =>
   list.flatMap((s) => s.groups.flatMap((g) => g.rows));
 describe("Keyboard shortcuts guide", () => {
+  it("documents selection-specific shortcuts in both languages", () => {
+    const zh = shortcutGuide("zh-CN", true, true);
+    expect(rows(filterGuide(zh, "向右填充"))[0]).toMatchObject({
+      label: "选中多格后向右填充", keys: ["Cmd", "R"],
+    });
+    expect(rows(filterGuide(shortcutGuide("en", false, true), "Fill selected cells down"))[0].keys)
+      .toEqual(["Ctrl", "D"]);
+    expect(rows(filterGuide(shortcutGuide("en", false, false), "Fill selected cells"))).toHaveLength(0);
+  });
+
   const guide = shortcutGuide("en", true, true);
   it("shows each category and uses macOS key names", () => {
     expect(guide.map((s) => s.id)).toEqual(categories);

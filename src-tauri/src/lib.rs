@@ -17,25 +17,33 @@ fn hot_dev(app: &tauri::AppHandle) -> bool {
     cfg!(dev) && app.config().identifier == "app.latent.desktop.dev"
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod agent_files;
 #[cfg(mac_share)]
 mod chat_share;
-#[cfg(target_os = "macos")]
+#[cfg(any(mac_share, windows))]
+mod chat_source;
+#[cfg(windows)]
+mod windows_chat;
+#[cfg(any(target_os = "macos", windows))]
 mod command_search;
 pub mod commands;
 pub mod logging;
 #[cfg(target_os = "macos")]
 mod macos_titlebar;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod meeting;
 pub mod navigation;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod notices;
 pub mod secrets;
 pub mod shell;
 pub mod sidecar;
 pub mod state;
+#[cfg(windows)]
+mod windows_accounts;
+#[cfg(windows)]
+mod windows_files;
 
 use std::path::PathBuf;
 
@@ -137,6 +145,7 @@ pub fn run() {
             commands::open_page_window,
             commands::desktop_notice,
             commands::read_chat_share,
+            commands::read_chat_conversation,
             commands::desktop_search,
             commands::window_chrome,
             commands::restart_server,
@@ -195,7 +204,7 @@ pub fn run() {
             app.set_menu(menu)?;
             #[cfg(not(target_os = "macos"))]
             shell::build_tray(&handle)?;
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             command_search::setup(&handle);
             app.on_menu_event(|app, event| shell::on_shell_command(app, event.id().as_ref()));
 
@@ -208,6 +217,8 @@ pub fn run() {
             let window = app
                 .get_webview_window("main")
                 .ok_or("the main window is missing from tauri.conf.json")?;
+
+            shell::restore_zoom(&window);
 
             #[cfg(target_os = "macos")]
             if app.config().app.windows.iter().any(|config| {
@@ -279,7 +290,7 @@ pub fn run() {
     let builder = builder.on_window_event(|window, event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             shell::release_zoom(window);
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             meeting::release_window(window.label());
         }
     });

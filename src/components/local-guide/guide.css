@@ -195,6 +195,8 @@
   color: var(--fg);
   cursor: pointer;
 }
+.guide-choices:has([value="onedrive"]) label { min-height: 52px; padding-block: 5px; }
+.guide-main:has(.guide-choices [value="onedrive"]) .guide-copy > p { margin-bottom: 13px; }
 .guide-choices label:hover { background-color: var(--surface); }
 .guide-choices label[data-selected] { background-color: var(--action-soft); }
 .guide-choices input { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
@@ -323,6 +325,13 @@
 .guide-preview > svg { width: 35px; height: 35px; margin: 9px 0 12px; }
 .guide-preview > span { display: flex; align-items: center; gap: 8px; padding-block: 6px; }
 .guide-preview > p { color: var(--muted); }
+.guide-paper-body:has(.guide-drive) { padding: 21px 25px 24px; }
+.guide-drive > svg { width: 36px; height: 36px; color: var(--accent); fill: var(--action-soft); }
+.guide-drive h3 { margin: 6px 0 16px; }
+.guide-drive dt { display: flex; gap: 9px; align-items: center; font-size: 14px; font-weight: 590; }
+.guide-drive dt svg { color: var(--muted); }
+.guide-drive dd { margin: 4px 0 0 26px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.guide-drive dd + dt { margin-top: 14px; }
 .guide-wave { display: flex; gap: 4px; height: 64px; align-items: center; }
 .guide-wave i { width: 3px; background: var(--accent); border-radius: 2px; }
 

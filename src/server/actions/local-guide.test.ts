@@ -1,3 +1,4 @@
+import { supportsDesktopServices } from "@/lib/desktop-host";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { runAsActor } from "@/lib/actor-context";
 import { localGuidePage } from "@/lib/local-guide-page";
@@ -117,6 +118,7 @@ describe("setup server boundary", () => {
           OR: [
             { content: { equals: localGuidePage("en").content } },
             { content: { equals: localGuidePage("en", true).content } },
+            ...(supportsDesktopServices() ? [{ content: { equals: localGuidePage("en", "beforeSync").content } }] : []),
           ],
         }),
         data: expect.objectContaining({ title: "开始使用 Jarvis" }),

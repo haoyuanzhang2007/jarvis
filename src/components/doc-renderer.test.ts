@@ -20,6 +20,91 @@ const render = (doc: unknown): string =>
 const hrefsOf = (html: string): string[] =>
   [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
 
+it("makes old text URLs clickable but preserves code and the author's link target", () => {
+  const url = "https://example.org/a(b)";
+  const text = { type: "text", text: url };
+  const html = render({ type: "doc", content: [{ type: "paragraph", content: [
+    { ...text, text: "看" + url + "，然后继续", marks: [{ type: "bold" }] },
+    { ...text, marks: [{ type: "code" }] },
+    { ...text, marks: [{ type: "link", attrs: { href: "https://example.org/explicit" } }] },
+  ] }] });
+  expect(hrefsOf(html)).toEqual([url, "https://example.org/explicit"]);
+  expect(html).toContain("，然后继续");
+});
+
+describe("saved conversations in read-only pages", () => {
+  const id = "12345678-1234-1234-1234-123456789abc";
+  const conversation = (url: string) => ({ type: "doc", content: [{
+    type: "chatShare", attrs: { url, title: "Saved conversation" },
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Saved answer" }] }],
+  }] });
+
+  it("keeps a canonical share link and the answer, even with tracking parameters", () => {
+    const html = render(conversation("https://chat.openai.com/share/" + id + "?utm_source=copy"));
+    expect(hrefsOf(html)).toEqual(["https://chatgpt.com/share/" + id]);
+    expect(html).toContain("Saved answer");
+    expect(html).toContain("Saved conversation");
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("keeps conversation attribution and the transcript inside a single post frame", () => {
+    const source = "https://chatgpt.com/share/" + id;
+    const doc = conversation(source);
+    const block = doc.content[0];
+    const html = renderToStaticMarkup(createElement(DocRenderer, {
+      locale: "zh",
+      doc: { type: "doc", content: [{
+        ...block, attrs: { ...block.attrs, messages: 4 },
+      }] },
+    }));
+    expect(html.match(/class="x-post-card"/g)).toHaveLength(1);
+    const frames = html.match(/<article[^>]*data-chat-share[^>]*>[\s\S]*?<\/article>/g);
+    expect(frames).toHaveLength(1);
+    expect(frames?.[0]).toContain("Saved conversation");
+    expect(frames?.[0]).toContain("4 条消息");
+    expect(frames?.[0]).toContain("查看原对话");
+    expect(frames?.[0]).toContain("Saved answer");
+    expect(hrefsOf(html)).toEqual([source]);
+  });
+
+  it("keeps private source identifiers out of the public reader and rejects lookalikes", () => {
+    const url = "https://chatgpt.com/c/" + id;
+    const doc = conversation(url);
+    expect(render(doc)).not.toContain(id);
+    expect(render(doc)).toContain("Saved answer");
+    const mirror = (body: unknown) =>
+      renderToStaticMarkup(createElement(DocRenderer, { doc: body, locale: "zh", workspaceSlug: "notes" }));
+    expect(hrefsOf(mirror(doc))).toEqual([url]);
+    expect(mirror(doc)).toContain("查看原对话");
+    expect(hrefsOf(mirror(conversation("https://chatgpt.com.example/share/" + id)))).toEqual([]);
+  });
+});
+
+describe("X post sources in read-only pages", () => {
+  it("keeps a separate canonical destination for each quoted post", () => {
+    const html = render({ type: "doc", content: [{
+      type: "xPost", attrs: { url: "https://twitter.com/main/status/98?s=20" },
+      content: [{
+        type: "xPost", attrs: { quoted: true, url: "https://x.com/quote/status/12/photo/1" },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "quoted body" }] }],
+      }],
+    }] });
+    expect(hrefsOf(html)).toEqual(["https://x.com/main/status/98", "https://x.com/quote/status/12"]);
+    expect(html).toContain('data-x-post="quote"');
+    expect(html).toContain("quoted body");
+    expect(html.match(/aria-label="View original post on X"/g)).toHaveLength(2);
+  });
+
+  it("keeps the text without making an invalid source clickable", () => {
+    const html = render({ type: "doc", content: [{
+      type: "xPost", attrs: { url: "https://x.com.example/main/status/98" },
+      content: [{ type: "paragraph", content: [{ type: "text", text: "saved words" }] }],
+    }] });
+    expect(hrefsOf(html)).toEqual([]);
+    expect(html).toContain("saved words");
+  });
+});
+
 const mathDoc = (type: "inlineMath" | "blockMath", latex: string) => ({
   type: "doc",
   content: [

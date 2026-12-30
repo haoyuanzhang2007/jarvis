@@ -71,7 +71,10 @@ describe("toggle list editing", () => {
     expect(unwrapToggle(tr)).toBe(true);
     expect(tr.doc.eq(before)).toBe(true);
   });
-  it("opens the body, exits a trailing blank and lifts the last child by one level", () => {
+  it("opens new empty toggles, keeps blank lines and lifts a trailing child only once", () => {
+    const empty = init("").tr;
+    wrapToggle(empty);
+    expect(empty.doc.firstChild?.attrs.open).toBe(true);
     const tr = init("Test").tr;
     wrapToggle(tr);
     expect(toggleKey(tr, "Enter")).toBe(true);
@@ -80,11 +83,39 @@ describe("toggle list editing", () => {
     expect(toggleKey(tr, "Shift-Tab")).toBe(true);
     expect(tr.doc.lastChild?.textContent).toBe("Entry");
     expect(tr.selection.$from.parent.textContent).toBe("Entry");
+    expect(tr.selection.$from.parentOffset).toBe(5);
     expect(focusToggleBody(tr, 0)).toBe(true);
+    expect(toggleKey(tr, "Backspace")).toBe(false);
     expect(toggleKey(tr, "Enter")).toBe(true);
+    expect(toggleKey(tr, "Enter")).toBe(true);
+    expect(tr.doc.firstChild?.childCount).toBe(4);
+    expect(tr.selection.$from.depth).toBe(2);
+    expect(toggleKey(tr, "Backspace")).toBe(true);
     expect(tr.selection.$from.depth).toBe(1);
     expect(tr.doc.childCount).toBe(3);
     tr.doc.check();
+  });
+  it("outdents at the start of the final body paragraph, preserving marks and undo", () => {
+    const doc = schema.node("doc", null, [
+      schema.node("toggle", { titleFirst: true }, [p("T"), p("A"), p("尾行", true)]),
+      p("Next"),
+    ]);
+    let state = EditorState.create({ doc, plugins: [history()] });
+    const tr = state.tr;
+    tr.setSelection(TextSelection.create(tr.doc, 5));
+    expect(toggleKey(tr, "Backspace")).toBe(false);
+    tr.setSelection(TextSelection.create(tr.doc, 9));
+    expect(toggleKey(tr, "Backspace")).toBe(false);
+    tr.setSelection(TextSelection.create(tr.doc, 8));
+    expect(toggleKey(tr, "Backspace")).toBe(true);
+    expect(tr.doc.child(1).eq(doc.child(0).child(2))).toBe(true);
+    expect(tr.doc.child(2).textContent).toBe("Next");
+    expect(tr.selection.$from.parentOffset).toBe(0);
+    state = state.apply(tr);
+    undo(state, next => { state = state.apply(next); });
+    expect(state.doc.eq(doc)).toBe(true);
+    redo(state, next => { state = state.apply(next); });
+    expect(state.doc.eq(tr.doc)).toBe(true);
   });
   it("closes onto the title and creates a sibling instead of typing invisibly", () => {
     const tr = init("Test").tr;

@@ -56,6 +56,7 @@ export type AgentFile = {
 };
 
 export type AgentStreamEvent =
+  | { type: "stage"; stage: import("./agent-progress").LocalStage }
   | { type:"review"; reviewer:import("./codex-routing").Target }
   | { type:"model"; messageId?:string; decision: import("./codex-routing").CodexDecision }
   | { type:"progress"; event: import("./agent-progress").ProgressText }

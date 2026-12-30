@@ -1,12 +1,13 @@
 "use client";
 
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { desktopLabel } from "@/lib/desktop-locale";
 import type { ComponentType, ReactNode } from "react";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FilePlus2, Link2, MessageSquarePlus, Quote, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { regenerateChatAnswerAction, saveChatAnswerAction } from "@/server/actions/chat";
+import { saveChatAnswerAction } from "@/server/actions/chat";
 import { safeAction } from "@/lib/actions-client";
 import { markdownToText } from "@/lib/markdown";
 import { t } from "@/lib/i18n";
@@ -76,6 +77,7 @@ function ActionRow({
   icon: ReactNode;
   label: ReactNode;
 }) {
+  const appleKeys = useIsMac();
   const tag = answerActionTag(id);
   return (
     <span className="flex w-full min-w-0 items-center gap-2">
@@ -85,7 +87,7 @@ function ActionRow({
       <span className="truncate">{label}</span>
       {tag ? (
         <Tag size="sm" hue={tag.hue} className="ms-auto shrink-0">
-          {tag.hint}
+          {shortcutText(tag.hint, appleKeys)}
         </Tag>
       ) : null}
     </span>
@@ -104,7 +106,7 @@ export function ChatAnswerItems({
   message,
   slug,
   locale,
-  threadId,
+  onRegenerate,
   onFollowUp,
   onSaved,
 }: {
@@ -113,15 +115,14 @@ export function ChatAnswerItems({
   message: ChatAnswerTarget;
   slug: string;
   locale: string;
-  /** Conversation id — enables Regenerate. */
-  threadId?: string | null;
+  /** Use the same target, model and source restrictions as the answer toolbar. */
+  onRegenerate?: () => void;
   onFollowUp: (prompt: string) => void;
   onSaved: (pageId: string, title: string) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [savedId, setSavedId] = useState<string | undefined>(message.savedPageId);
-  const [savedTitle, setSavedTitle] = useState<string | undefined>(message.savedPageTitle);
+  const { savedPageId: savedId, savedPageTitle: savedTitle } = message;
 
   const copy = async (text: string, label: string) => {
     try {
@@ -140,8 +141,6 @@ export function ChatAnswerItems({
         toast.error(value.error);
         return;
       }
-      setSavedId(value.pageId);
-      setSavedTitle(value.title);
       onSaved(value.pageId, value.title);
       toast.success(locale.startsWith("zh") ? "已保存到「" + value.title + "」" : `Saved to “${value.title}”`);
       router.refresh();
@@ -194,22 +193,8 @@ export function ChatAnswerItems({
           label={t(locale, "chatFollowUp")}
         />
       </Item>
-      {threadId && (
-        <Item
-          onSelect={() =>
-            startTransition(async () => {
-              const outcome = await safeAction(() => regenerateChatAnswerAction(threadId));
-              const value = outcome.ok ? outcome.value : { error: outcome.error };
-              if ("error" in value) {
-                toast.error(value.error);
-                return;
-              }
-              toast.success(desktopLabel(locale, "Answer regenerated"));
-              router.refresh();
-            })
-          }
-          disabled={pending}
-        >
+      {onRegenerate && (
+        <Item onSelect={onRegenerate} disabled={pending}>
           <ActionRow
             id="regenerate"
             icon={<RefreshCw className="h-4 w-4 text-muted" />}

@@ -13,7 +13,7 @@ export function webLink(raw: unknown) {
     for (const key of [...url.searchParams.keys()]) {
       if (/^utm_/i.test(key)) url.searchParams.delete(key);
     }
-    return url.toString().replaceAll(")", "%29");
+    return url.toString().replaceAll("(", "%28").replaceAll(")", "%29");
   } catch {
     return null;
   }

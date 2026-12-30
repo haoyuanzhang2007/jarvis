@@ -5,6 +5,9 @@ import { expect } from "@playwright/test";
 // database, no credentials and no other workspaces. All writes are disposable.
 export async function checkGuide(browser, url) {
   const errors = [];
+  const syncActions = [];
+  const desktop = ["darwin", "win32"].includes(process.platform);
+  const fixture = /^OneDrive-Fixture(?: · [a-f0-9]{12})?$/;
   let modelCalls = 0;
   const context = await browser.newContext({
     viewport: { width: 1240, height: 780 },
@@ -13,6 +16,11 @@ export async function checkGuide(browser, url) {
   });
   await context.route("**/*", (route) => {
     const target = new URL(route.request().url());
+    if (target.origin === url && target.pathname === "/api/desktop/onedrive") {
+      const { action, mount } = route.request().postDataJSON();
+      syncActions.push(action);
+      if (action === "connect" && !fixture.test(mount)) return route.abort();
+    }
     if (target.pathname === "/api/chat/stream") {
       modelCalls++;
       return route.abort();
@@ -79,6 +87,11 @@ export async function checkGuide(browser, url) {
       .locator(".guide-choices label")
       .filter({ has: page.locator('input[value="' + value + '"]') })
       .click();
+    if (value === "onedrive") {
+      await expect(sheet.locator(".guide-drive")).toContainText("recovery code");
+      await expect(primary).toHaveText("Open sync settings");
+      await expect(primary).toBeInViewport();
+    }
     await primary.click();
     await expect(sheet).toHaveCount(0);
   };
@@ -86,6 +99,7 @@ export async function checkGuide(browser, url) {
     await visit();
     await step("profile");
     await expect(sheet.getByRole("heading")).toHaveText("欢迎使用 Jarvis");
+    if (desktop) await expect(sheet).toContainText("OneDrive");
     await expect.poll(() => page.evaluate(() => window.guideMotion.includes("guide-steam"))).toBe(true);
     await sheet.locator("input[name=name]").fill("  ");
     await primary.click();
@@ -173,6 +187,32 @@ export async function checkGuide(browser, url) {
     await expect(sheet).toHaveCount(0);
     await visit();
     await expect(sheet).toHaveCount(0);
+    if (desktop) {
+      await choose("onedrive");
+      await expect(page).toHaveURL(/\/settings\?section=onedrive$/);
+      const panel = page.locator('[data-pane="onedrive"]');
+      await expect(panel.getByRole("combobox")).toHaveValue(fixture);
+      assert.ok(syncActions.every(action => ["status", "accounts"].includes(action)));
+      await panel.getByRole("button", { name: "Set up sync" }).click();
+      const enable = panel.getByRole("button", { name: "Enable sync" });
+      await expect(enable).toBeDisabled();
+      await panel.getByRole("checkbox").check();
+      await enable.click();
+      await expect(panel.getByText("Saved to OneDrive folder", { exact: true })).toBeVisible({timeout: 15000});
+      await ready();
+      await page.reload({ waitUntil: "networkidle" });
+      await expect(panel.getByText("Saved to OneDrive folder", { exact: true })).toBeVisible();
+      await panel.getByRole("button", { name: "Disconnect", exact: true }).click();
+      await panel.getByRole("button", { name: "Confirm disconnect" }).click();
+      await expect(panel.getByRole("button", { name: "Set up sync" })).toBeVisible();
+      await visit();
+    } else {
+      await replay();
+      for (const next of ["editor", "assistant", "start"]) await advance(next);
+      await expect(sheet.locator('input[value="onedrive"]')).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+    }
     await choose("import");
     await expect(page).toHaveURL(/\/settings\/import$/);
     await expect(page.locator(".imports-page")).toBeVisible();
@@ -198,7 +238,7 @@ export async function checkGuide(browser, url) {
       undo: true,
       tourStops: anchors.length,
       reducedMotion: true,
-      destinations: ["import", "meetings", "page"],
+      destinations: [...(desktop ? ["onedrive"] : []), "import", "meetings", "page"],
       modelCalls,
     };
   } finally {

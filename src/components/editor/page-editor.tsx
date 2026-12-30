@@ -4,26 +4,35 @@ import { savedRow } from "@/lib/autofill-rules";
 
 import { blockTypeDigit } from "@/lib/block-type-keys";
 import { desktopLabel } from "@/lib/desktop-locale";
+import { ChatShare } from "./extensions/chat-share";
 import { XPost, importPastedPost } from "./extensions/x-post";
+import { conversationLink } from "@/lib/chat-import/share-link";
 import { xPostLink } from "@/lib/x-post";
-import { pasteLink,type PasteTarget } from "./paste-link";
+import { clipboardAddress, pastedHref, pasteLink, type PasteTarget } from "./paste-link";
 import { PasteLinkMenu } from "./paste-link-menu";
+import { separateEdit, separateInsertion } from "./edit-history";
 import { linkSelection } from "./link-actions";
+import { editorLinkOptions, preserveClipboardMarks } from "./extensions/text-links";
 import { commentSelection } from "./comment-selection";
 import { blockIdsPluginKey } from "./extensions/block-ids";
-import { syncPointerSelection } from "./live-selection";
+import { clipboardSelectionHandlers, selectionBeforeKey, syncNativeSelection, type PendingSelection } from "./live-selection";
 import { selectionMenuKey, selectionReference, selectionShortcut } from "./selection-actions";
 import { selectionPaintRule, watchTextSelection } from "./text-selection-paint";
 import { isFormatRange, watchSelectionMenu } from "./selection-menu-timing";
 import { currentLine,turnIntoPage } from "./turn-page";
 import { applyBlockType } from "./turn-block";
 import { toggleKey } from "./toggle-edit";
-import { indentBlocks,exitIndent } from "./indent-edit";
+import { indentBlocks, exitIndent, listTab } from "./indent-edit";
+import { retainPasteAnchor } from "./list-paste";
+import { literalPaste, pasteTextLines } from "./literal-paste";
+import { pasteClipboardText } from "./clipboard-text";
+import { pasteShortcut, takeTextPasteMode } from "./plain-paste-intent";
+import { pasteTable } from "./table-clipboard";
 import { IndentGroup } from "./extensions/indent-group";
 import { TabSet } from "./extensions/tabs";
 import { dropIntoPanel } from "./tab-edit";
 import { moveInColumns } from "./column-edit";
-import { lazyClient } from "@/components/ui/lazy-client";
+import { editorTool, EditorTools } from "./tool-recovery";
 import { createPortal } from "react-dom";
 import { useDiscussionDocument } from "@/components/discussions/document";
 import { useRouter } from "next/navigation";
@@ -36,10 +45,17 @@ import {
   useRef,
   useState
 } from "react";
-import { nodeAtOffset } from "./block-target";
-import { handleBlockKey } from "./block-command-keys";
+import { nodeAtOffset, replacesBlocks } from "./block-target";
+import { handleBlockKey, retainBlockSelection } from "./block-command-keys";
+import { selectedItem } from "./list-selection";
+import { WholeBlockSelection, wholeBlockSelection, replaceSelectedBlocks, resumeAfterBookmark } from "./whole-block-selection";
+import { createdBookmarkId } from "./bookmark-preview";
+import { copySelectedBlocks, hasUnloadedRows, pasteLocalBlocks } from "./block-clipboard";
 import { AgentEdits, externalEdit } from "./extensions/agent-edits";
-import { BlockHighlights, blockHighlightsKey } from "./extensions/block-highlights";
+import { BlockHighlights } from "./extensions/block-highlights";
+import { BlockComposition, committedDocument } from "./block-composition";
+import { compositionSave } from "./composition-save";
+import { compositionContentGuard } from "./composition-content";
 import { FindHighlights } from "@/components/editor/extensions/find-highlights";
 import { PageFind } from "@/components/editor/page-find";
 import { useSkills } from "@/components/skill-context";
@@ -49,21 +65,28 @@ import { InlineWriter } from "@/components/editor/inline-writer";
 import { shouldOpenWriter, writingSession, type WritingSession } from "@/components/editor/writing-session";
 import { MentionView } from "@/components/editor/mention-view";
 import { followBlock, revealBlock, useBlockNavigation } from "./block-navigation";
-import { parseBlockDeepLink } from "@/lib/deep-links";
+import { clickEditorLink } from "./editor-links";
 import { trackReadingPosition } from "./reading-position";
 import { PageOutline } from "./page-outline";
 import { PageRowPreview } from "./page-row-preview";
 import { isDesktop } from "@/lib/runtime-mode";
+import { documentFeatures } from "./document-features";
+import { MIN_WINDOW_BLOCKS } from "@/lib/document-chunks";
+import { createBlockWindow } from "./block-window";
 import { DocumentContent, prepareDocumentView } from "./document-content";
 import { ReactNodeViewRenderer, useEditor, type Editor } from "@tiptap/react";
 import { Extension, type JSONContent } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/react/menus";
+import { blockMarquee } from "./block-marquee";
+import { MarqueeRows, marqueeKey } from "./marquee-rows";
+import { handleDrags } from "./handle-drag";
 import { followDocumentMargins, inDocumentMargin, rowHandleKey } from "./block-gutter";
 import { nestedBlockDrag, TABLE_WIDTH_CHANGE } from "./simple-table";
+import { createdTableId, editingSimpleCell, tableInputCursor, tableKeySelection } from "./table-navigation";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
-import TaskItem from "@tiptap/extension-task-item";
+import { taskItem } from "./extensions/task-item";
 import {
   ImageBlock,
 } from "@/components/editor/extensions/image-block";
@@ -94,7 +117,7 @@ import { toast } from "sonner";
 import { scheduleChanged } from "../database/local-template-clock";
 import { contentHashOf } from "@/lib/page-snapshots";
 import { SELECTION_CHANGED, notifyPageEdits } from "@/lib/live-pages";
-import { reconcileVisualInputs } from "@/lib/visuals/reconcile";
+import { conflictEdit } from "./conflict-edit";
 import { pageSelection } from "@/lib/agent-selection";
 import { registerTransferEditor } from "./transfer-editor";
 import { MoveBlocksDialog } from "./move-blocks-dialog";
@@ -106,14 +129,20 @@ import {
   COMMENT_JUMP_READY,
   EQUATION_EVENT,
   FOCUS_PAGE_BODY_EVENT,
+  MATERIALIZE_BLOCK_EVENT,
   OPEN_BLOCK_PICKER,
   OPEN_BLOCK_MENU,
+  OPEN_PAGE_SOURCE_EVENT,
+  pageCommandAllowed,
   readAutocorrectPreference,
   type CommentAnchorStateRequest,
   type CommentJumpRequest,
 } from "@/lib/editor-events";
-const PageSourceDialog = lazyClient(
+const PageSourceDialog = editorTool(
   () => import("@/components/editor/source-dialog").then(mod => mod.PageSourceDialog),
+);
+const SaveReviewDialog = editorTool(
+  () => import("./save-review-dialog").then(mod => mod.SaveReviewDialog),
 );
 import { useUndoRedo } from "@/components/providers/undo-redo-provider";
 import {
@@ -133,7 +162,6 @@ import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import {
   type EditorState,
   Plugin,
-  PluginKey,
   Selection,
   type SelectionBookmark,
 } from "@tiptap/pm/state";
@@ -141,7 +169,8 @@ import { dropCursor } from "@tiptap/pm/dropcursor";
 import type { EditorView } from "@tiptap/pm/view";
 import { normalizePasteHtml, pastePlan } from "@/lib/paste";
 import { analyzeBlockDrop, dropZone } from "@/lib/drag-indent";
-import { FLIP_ID_ATTRIBUTE, nearViewport, useFlipList } from "@/lib/layout-shift";
+import { trackDocumentMotion } from "./document-motion";
+import { FLIP_ID_ATTRIBUTE, nearViewport } from "@/lib/layout-shift";
 import { dropVerdict } from "@/components/editor/drop-rejection";
 import {
   resolveRange,
@@ -184,13 +213,16 @@ const editEquation = (node: { type: { name: string }; attrs: { latex?: string } 
 };
 import { actionError, safeAction } from "@/lib/actions-client";
 import {
-  clearDraft,
+  clearMatchingDraft,
+  keepLocalVersion,
+  localVersions,
   readDraft,
   writeDraft,
   type RecoverableDraft,
   type DraftSnapshot,
 } from "@/lib/draft-store";
-import { documentSnapshot, editingDocument } from "./document-snapshot";
+import { addressImportedDocument, DocumentParts } from "./document-parts";
+import { documentSnapshot, editingDocument, writableEndBlocks } from "./document-snapshot";
 import type { DesktopViewType as ViewType } from "@/lib/dashboard";
 import { readDesktopDocument, saveDesktopDocument } from "@/lib/desktop-document";
 import { PAGE_SAVE_CONFLICT, pageSaveSnapshot, saveInOrder, staleDesktopPage, waitForPageSave } from "@/lib/page-save";
@@ -208,6 +240,7 @@ import {
   TableOfContents,
   Toggle,
   animateTaskTick,
+  toggleHeadingPluginKey,
 } from "@/components/editor/extensions/custom-blocks";
 import { InlineEmoji } from "./extensions/inline-emoji";
 import { InlinePicker } from "./inline-picker";
@@ -241,9 +274,6 @@ import {
   blockMotionOptions,
   dragActiveClass,
   dropIndicatorOptions,
-  dropLiftStyle,
-  dropSettleFrames,
-  dropSettleOptions,
 } from "@/components/editor/page-editor-motion";
 import {
   cleanClipboardHtml,
@@ -272,7 +302,7 @@ const bubblePlacement = {
   hide: true,
 };
 
-type SaveState = "idle" | "saving" | "saved" | "error";
+type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
 /** How many document snapshots the shadow history retains (F8). */
 const SNAPSHOT_HISTORY_LIMIT = 50;
@@ -397,12 +427,7 @@ function topLevelBlocks(doc: PMNode): Array<{ id: string; pos: number }> {
  */
 function animateBlockMotion(view: EditorView, prevDoc: PMNode): void {
   const doc = view.state.doc;
-  if (prevDoc.childCount === doc.childCount) {
-    let i = 0;
-    while (i < doc.childCount && prevDoc.child(i).attrs.id === doc.child(i).attrs.id) i++;
-    if (i === doc.childCount) return;
-  }
-  if (prefersReducedMotion()) return;
+  const caret = view.state.selection.empty ? view.state.selection.$from.index(0) : -1;
   const before = topLevelBlocks(prevDoc);
   const after = topLevelBlocks(doc);
   const beforeIds = new Set(before.map((block) => block.id));
@@ -415,6 +440,8 @@ function animateBlockMotion(view: EditorView, prevDoc: PMNode): void {
   // Batch reads before writes. Large pastes should only animate near the
   // viewport. Most single inserts don't even require a geometry read.
   for (const block of inserted) {
+    const atCaret = after[caret] === block;
+    if (atCaret && !doc.child(caret).content.size) continue;
     const el = view.nodeDOM(block.pos);
     if (!(el instanceof HTMLElement) || typeof el.animate !== "function") continue;
     const tracked = el.hasAttribute(FLIP_ID_ATTRIBUTE);
@@ -422,7 +449,10 @@ function animateBlockMotion(view: EditorView, prevDoc: PMNode): void {
     if (box && viewport && !nearViewport(box, viewport)) continue;
     // Zero-height React views and lazy charts need to retain their intrinsic
     // size so their visibility observer can start loading them.
-    const frames = (box && box.height < 1) || el.classList.contains("node-interactiveVisual")
+    // A split can leave the first few characters of the new line under the
+    // caret. Keep them readable immediately, including at the first frame.
+    const frames = atCaret ? [{ opacity: 0.9 }, { opacity: 1 }]
+      : (box && box.height < 1) || el.classList.contains("node-interactiveVisual")
       ? [{ opacity: 0 }, { opacity: 1 }]
       : blockMotionFrames("insert", tracked ? "reveal" : box?.height ?? 0);
     pending.push({ el, frames });
@@ -434,10 +464,10 @@ function animateBlockMotion(view: EditorView, prevDoc: PMNode): void {
   const removed = before.find((block) => !afterIds.has(block.id));
   if (!removed) return;
   const survivor = after.find((block) => block.pos >= removed.pos) ?? after[after.length - 1];
-  if (!survivor || !beforeIds.has(survivor.id)) return;
+  if (!survivor || after[caret] === survivor || !beforeIds.has(survivor.id)) return;
   const el = view.nodeDOM(survivor.pos);
   if (!(el instanceof HTMLElement) || typeof el.animate !== "function") return;
-  el.animate([{ opacity: 0.35 }, { opacity: 1 }], { ...options, id: blockMotionClass("remove") });
+  el.animate([{ opacity: 0.9 }, { opacity: 1 }], { ...options, id: blockMotionClass("remove") });
 }
 
 /** Drop indicator: a 2px accent line at the drag destination. */
@@ -446,26 +476,6 @@ const DropIndicator = Extension.create({
   addProseMirrorPlugins() {
     const { color, width, class: className } = dropIndicatorOptions();
     return [dropCursor({ color, width, class: className })];
-  },
-});
-
-/** Block enter/leave motion driven by document diffs. */
-const BlockMotion = Extension.create({
-  name: "blockMotion",
-  addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        key: new PluginKey("blockMotion"),
-        view() {
-          return {
-            update(view, prevState) {
-              if (prevState.doc.eq(view.state.doc)) return;
-              animateBlockMotion(view, prevState.doc);
-            },
-          };
-        },
-      }),
-    ];
   },
 });
 
@@ -482,22 +492,25 @@ export function restrictMathLatex(latex: string): string {
 const MathSafety = Extension.create({
   name: "mathSafety",
   addProseMirrorPlugins() {
+    // Cache only successful checks of this exact node and source. Pasting,
+    // editing or replacing an equation must still run the complete guard.
+    const checked = new WeakMap<PMNode, string>();
     return [
       new Plugin({
         appendTransaction: (transactions, _oldState, newState) => {
           if (!transactions.some((transaction) => transaction.docChanged)) return null;
           const tr = newState.tr;
           let changed = false;
-          newState.doc.descendants((node, pos) => {
-            if (node.type.name !== "inlineMath" && node.type.name !== "blockMath") return true;
+          for (const { node, pos } of documentFeatures(newState.doc).equations) {
             const latex = typeof node.attrs.latex === "string" ? node.attrs.latex : "";
+            if (checked.get(node) === latex) continue;
             const next = restrictMathLatex(latex);
-            if (next !== latex) {
+            if (next === latex) checked.set(node, latex);
+            else {
               tr.setNodeMarkup(pos, undefined, { ...node.attrs, latex: next });
               changed = true;
             }
-            return false;
-          });
+          }
           return changed ? tr : null;
         },
       }),
@@ -505,25 +518,25 @@ const MathSafety = Extension.create({
   },
 });
 
-const DragHandle = lazyClient(
+const DragHandle = editorTool(
   () => import("@tiptap/extension-drag-handle-react").then(mod => mod.DragHandle),
 );
-const BubbleToolbar = lazyClient(
+const BubbleToolbar = editorTool(
   () => import("@/components/editor/bubble-toolbar").then(mod => mod.BubbleToolbar),
 );
-const SlashMenu = lazyClient(
+const SlashMenu = editorTool(
   () => import("@/components/editor/slash-menu").then(mod => mod.SlashMenu),
 );
-const MentionMenu = lazyClient(
+const MentionMenu = editorTool(
   () => import("@/components/editor/mention-menu").then(mod => mod.MentionMenu),
 );
-const EquationEditor = lazyClient(
+const EquationEditor = editorTool(
   () => import("@/components/editor/equation-editor").then(mod => mod.EquationEditor),
 );
-const HistoryControls = lazyClient(
+const HistoryControls = editorTool(
   () => import("@/components/editor/history-controls").then(mod => mod.HistoryControls),
 );
-const SuggestionsControls = lazyClient(
+const SuggestionsControls = editorTool(
   () => import("@/components/editor/suggestions-controls").then(mod => mod.SuggestionsControls),
 );
 
@@ -546,6 +559,10 @@ export type PageEditorProps = {
   workspaceSlug: string;
   breadcrumbTrail?: BreadcrumbCrumb[];
   initialContent: unknown;
+  /** Same server value, reused only while this exact seed is current. */
+  sourceJson?: string;
+  directoryJson?: string;
+  pageVersion?: string;
   /** Read timestamp for this local owner document only. */
   desktopReadAt?: number;
   /** Owner-only desktop snapshot with no pending suggestion session. */
@@ -591,8 +608,13 @@ function EditorRetry({ locale, retry }: { locale: string; retry: () => void }) {
 export function PageEditor(props: PageEditorProps) {
   const url = props.onTemplateUpdate ? null : collaborationUrl();
   if (url) return <CollaborativePageEditor {...props} url={url} />;
-  if (props.desktopReadAt !== undefined)
+  if (props.desktopReadAt !== undefined) {
+    // The server snapshot is the lead, with the same initial anchors.
+    // Interactive extensions and undo snapshots belong to the client.
+    if (typeof window === "undefined")
+      return <DocumentLead content={props.initialContent} anchors={props.commentAnchors} />;
     return <DesktopPageEditor key={props.pageId} {...props} readAt={props.desktopReadAt} />;
+  }
   return <PageEditorBody {...props} collab={null} />;
 }
 
@@ -623,7 +645,7 @@ function DesktopPageEditor({ readAt, ...props }: PageEditorProps & { readAt: num
   if (!stale) return <PageEditorBody {...props} collab={null} />;
   if (failed) return <EditorRetry locale={locale} retry={() => { setFailed(false); setAttempt(value => value + 1); }} />;
   if (!fresh) return <EditorLoading />;
-  return <PageEditorBody {...props} collab={null} initialContent={fresh.content} editable={props.editable !== false && fresh.editable} />;
+  return <PageEditorBody {...props} collab={null} pageVersion={undefined} initialContent={fresh.content} sourceJson={undefined} directoryJson={undefined} editable={props.editable !== false && fresh.editable} />;
 }
 
 function CollaborativePageEditor({
@@ -670,6 +692,9 @@ function PageEditorBody({
   breadcrumbTrail = EMPTY_BREADCRUMBS,
   /** Localised empty-paragraph hint. */
   initialContent,
+  sourceJson,
+  directoryJson,
+  pageVersion,
   desktopReadAt,
   emptyReviewAt,
   commentAnchors: initialAnchors = EMPTY_COMMENT_ANCHORS,
@@ -681,6 +706,8 @@ function PageEditorBody({
   const commentAnchors = documentDiscussions?.snapshot?.commentAnchors ?? initialAnchors;
   const isSkillPage=useSkills().skills.some(skill=>skill.pageId===pageId);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [review, setReview] = useState<"conflict" | "versions" | "recovery" | null>(null);
+  const [hasVersions, setHasVersions] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const undoRedo = useUndoRedo();
   const undoRedoRef = useRef(undoRedo);
@@ -690,6 +717,7 @@ function PageEditorBody({
   const [recoverableDraft, setRecoverableDraft] =
     useState<RecoverableDraft | null>(null);
   const draftCheckedRef = useRef(false);
+  const offeredDraft = useRef<RecoverableDraft | null>(null);
   const [writing, setWriting] = useState<WritingSession | null>(null);
   const [bubblePanelOpen, setBubblePanelOpen] = useState(false);
   // Tiptap dispatches an options transaction from a React effect whenever
@@ -722,12 +750,13 @@ function PageEditorBody({
   );
   const [snapshotDepth, setSnapshotDepth] = useState({ undoable: 0, redoable: 0 });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [composition] = useState(compositionSave);
+  const [compositionContent] = useState(compositionContentGuard);
   const editorRef = useRef<Editor | null>(null);
   const bubbleAnchor = useCallback(() => selectionReference(editorRef.current), []);
   const [pastedLink,setPastedLink]=useState<PasteTarget|null>(null);
   const dismissLink=useCallback(()=>setPastedLink(null),[]);
-  const plainPaste=useRef(0);
-  const pointerSelection = useRef<EditorView["state"]["selection"] | null>(null);
+  const pendingSelection = useRef<PendingSelection | null>(null);
   const writeHere = useCallback(() => {
     const editor = editorRef.current;
     if (editor && !editor.isDestroyed && editor.isEditable) {
@@ -735,15 +764,18 @@ function PageEditorBody({
       setWriting(writingSession(editor.state));
     }
   }, []);
+  const [parts] = useState(() => directoryJson
+    ? new DocumentParts(workspaceId, pageId, initialContent as JSONContent, JSON.parse(directoryJson))
+    : undefined);
   const initialBodyJson = useMemo(
-    () =>
+    () => parts ? "" : sourceJson ??
       JSON.stringify(
         (initialContent as object) ?? {
           type: "doc",
           content: [{ type: "paragraph" }],
         },
       ),
-    [initialContent],
+    [initialContent, sourceJson, parts],
   );
   /**
    * Global history bridge. The topbar undo/history surfaces use the app-wide
@@ -752,6 +784,7 @@ function PageEditorBody({
    * restores the exact before/after document from the topbar.
    */
   const historyBaseRef = useRef(initialBodyJson);
+  const historyGeneration = useRef(0);
   const historyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const historyApplyingRef = useRef(false);
   const historySeqRef = useRef(0);
@@ -768,6 +801,7 @@ function PageEditorBody({
   );
   /** Editor instance whose initial state was already seeded into the stack. */
   const seededEditorRef = useRef<Editor | null>(null);
+  const historySeed = useRef<PMNode | null>(null);
   /** Pointer X where the drag handle drag started, for indent-by-offset. */
   const dragStartXRef = useRef<number | null>(null);
   /** Row-chrome visibility (⋮⋮ + add) for the block the DragHandle targets. */
@@ -781,13 +815,10 @@ function PageEditorBody({
   /** Document position of the block the DragHandle currently targets. */
   const chromePosRef = useRef<number | null>(null);
   /** DOM element lifted during a drag, restored (with a spring settle) on drop. */
-  const dragTargetRef = useRef<HTMLElement | null>(null);
+
   /** The dragged top-level block's id, plus its subtree (invalid-drop guard). */
   const draggingIdRef = useRef<string | null>(null);
   const draggingDescendantsRef = useRef<string[]>([]);
-  /** Block-list root the FLIP hook measures, and the ordered ids it watches. */
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const [flipRevision, setFlipRevision] = useState(0);
   /** Viewport point for the danger-tinted invalid-drop indicator, or `null`. */
   const [dropRejection, setDropRejection] = useState<{ x: number; y: number } | null>(null);
   /** Signature of the rejected target, so re-renders happen per target not per px. */
@@ -807,6 +838,7 @@ function PageEditorBody({
   const [mediaRequest, setMediaRequest] = useState<MediaRequest|null>(null);
   const closeMedia=useCallback(()=>setMediaRequest(null),[]);
   const lastSavedRef = useRef(initialBodyJson);
+  const awaitingComparison = useRef(false);
   /** Latest document payload not yet acknowledged by the server. */
   const pendingPayloadRef = useRef<string | null>(null);
   /** Local buffer of writes made while offline; replayed once back online. */
@@ -836,12 +868,42 @@ function PageEditorBody({
   );
 
   const localSave = desktopReadAt !== undefined && !collab && !onTemplateUpdate && !inPeek;
+  // Keep a first edit immutable while its versioned baseline arrives. The
+  // route-leave flush joins this same work, including very rapid tab changes.
+  const waitingEdit = useRef<(() => void) | null>(null);
+  const baselineRead = useRef<Promise<boolean> | null>(null);
+  const finishEdit = useCallback(() => {
+    if (baselineRead.current) return baselineRead.current;
+    if (!parts || parts.ready) {
+      waitingEdit.current?.();
+      waitingEdit.current = null;
+      return Promise.resolve(true);
+    }
+    setSaveState("saving");
+    return baselineRead.current = Promise.resolve(parts.load()).then(() => {
+      waitingEdit.current?.();
+      waitingEdit.current = null;
+      return true;
+    }).catch(() => {
+      setSaveState("error");
+      toast.error(t(locale, "saveFailed"));
+      return false;
+    }).finally(() => { baselineRead.current = null; });
+  }, [locale, parts]);
   const runSave = useCallback(() => saveInOrder(pageId, async () => {
     // A route change alone must never write a stale or read-only document.
     // onUpdate captures the JSON while the editor is still mounted.
     flushVisuals(editorRef.current);
+    composition.flush();
+    if (waitingEdit.current && !await finishEdit()) return false;
     let payload = pendingPayloadRef.current;
-    if (payload === null) return true;
+    if (payload === null) return !composition.pending();
+    // Undoing back to the local seed does not prove the server is still
+    // showing that seed. Do not retry the same rejected revision on each key.
+    if (awaitingComparison.current) {
+      setSaveState("conflict");
+      return false;
+    }
     if (collab && isOffline()) {
       bufferSave(payload);
       return false;
@@ -866,27 +928,26 @@ function PageEditorBody({
       };
       const original = lastSavedRef.current;
       let failure = await write(snapshot.payload, original);
-      if (failure === PAGE_SAVE_CONFLICT && !collab && original.includes('"interactiveVisual"')) {
+      if (failure === PAGE_SAVE_CONFLICT && !collab && (!parts || original.includes('"interactiveVisual"'))) {
         // Different WebViews cannot share a BroadcastChannel. Retry once on
         // the exact fresh revision, keeping unrelated edits and draft recovery.
-        const latest = await safeAction(() => getPageContentAction(pageId), { retries: 0 });
+        const latest = await safeAction(() => getPageContentAction(pageId, false, workspaceId), { retries: 0 });
         const instance = editorRef.current;
         if (latest.ok && !("error" in latest.value) && latest.value.editable && latest.value.content &&
-            instance && !instance.isDestroyed && original === lastSavedRef.current &&
+            instance && !instance.isDestroyed && !instance.view.composing && !composition.pending() &&
+            !hasPendingVisual(instance) && original === lastSavedRef.current &&
             payload === pendingPayloadRef.current) {
           const fresh = latest.value.content;
-          const base = instance.schema.nodeFromJSON(JSON.parse(original)).toJSON();
-          const merged = reconcileVisualInputs(
-            {type:"doc",content:base.content}, JSON.parse(snapshot.payload), fresh as JSONContent,
-          );
-          if (merged) {
-            const next = instance.schema.nodeFromJSON(merged);
-            const tr = externalEdit(instance.state, next, false);
-            if (tr) instance.view.dispatch(tr);
+          const tr = conflictEdit(instance.state, original, snapshot.payload, fresh);
+          if (tr) {
+            instance.view.dispatch(tr);
+            parts?.replaceBase();
             if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+            historyTimerRef.current = null;
+            historyGeneration.current++;
             lastSavedRef.current = JSON.stringify(fresh);
             historyBaseRef.current = JSON.stringify(instance.getJSON());
-            const draft = JSON.stringify(merged);
+            const draft = historyBaseRef.current;
             pendingPayloadRef.current = draft;
             try {
               if (readDraft(window.localStorage,pageId)?.payload === payload)
@@ -908,10 +969,21 @@ function PageEditorBody({
             maxAttempts: OFFLINE_MAX_ATTEMPTS,
           });
         }
-        setSaveState("error");
-        toast.error(locale.startsWith("zh") && failure === PAGE_SAVE_CONFLICT
-          ? "此页面已在其他地方更改。本地草稿已保留，请查看最新内容后再保存。"
-          : failure || t(locale, "saveFailed"));
+        if (failure === PAGE_SAVE_CONFLICT && !collab) {
+          awaitingComparison.current = true;
+          setSaveState("conflict");
+          const zh = locale.startsWith("zh");
+          const instance = editorRef.current;
+          if (instance && !instance.isDestroyed) {
+            toast.error(zh ? "此页在别处更新了。你的修改尚未保存。" : "This page changed elsewhere. Your edits haven’t been saved.", {
+              id: "save-conflict-" + pageId,
+              action: { label: zh ? "查看差异" : "Compare", onClick: () => setReview("conflict") },
+            });
+          }
+        } else {
+          setSaveState("error");
+          toast.error(failure || t(locale, "saveFailed"));
+        }
         return false;
       }
       lastSavedRef.current = snapshot.payload;
@@ -927,15 +999,14 @@ function PageEditorBody({
     if (pendingPayloadRef.current !== payload) return false;
     pendingPayloadRef.current = null;
     try {
-      if (readDraft(window.localStorage, pageId)?.payload === payload) {
-        clearDraft(window.localStorage, pageId);
-      }
+      clearMatchingDraft(window.localStorage, pageId, payload);
     } catch {
       // Storage unavailable.
     }
-    setSaveState("saved");
-    return true;
-  }), [pageId, workspaceId, bufferSave, collab, locale, localSave]);
+    const complete = !composition.pending();
+    setSaveState(complete ? "saved" : "idle");
+    return complete;
+  }), [pageId, workspaceId, bufferSave, collab, locale, localSave, finishEdit, composition, parts]);
 
   const flushOffline = useCallback(() => {
     if (offlineRef.current.length && !isOffline()) void runSave();
@@ -945,18 +1016,33 @@ function PageEditorBody({
     (snapshot: string | DraftSnapshot, commitNow = false) => {
       pendingPayloadRef.current = typeof snapshot === "string" ? snapshot : snapshot.payload;
       try {
-        writeDraft(window.localStorage, pageId, snapshot);
+        // Typing while a recovered draft is still offered must not consume
+        // the only copy of that draft in the shared autosave slot.
+        const offered = offeredDraft.current;
+        if (offered && offered.payload !== pendingPayloadRef.current &&
+            keepLocalVersion(window.localStorage, workspaceId, pageId, offered.payload)) {
+          offeredDraft.current = null;
+          setHasVersions(true);
+          setRecoverableDraft(null);
+        }
+        if (!offeredDraft.current || offered?.payload === pendingPayloadRef.current) {
+          writeDraft(window.localStorage, pageId, snapshot);
+        }
       } catch {
         // storage unavailable
       }
       if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (awaitingComparison.current) {
+        setSaveState("conflict");
+        return;
+      }
       setSaveState("saving");
       saveTimer.current = setTimeout(() => {
         saveTimer.current = null;
         void runSave();
       }, commitNow ? 0 : 600);
     },
-    [pageId, runSave],
+    [pageId, runSave, workspaceId],
   );
 
   /**
@@ -966,6 +1052,12 @@ function PageEditorBody({
    * depth reaches React state, and only when it actually moves.
    */
   const recordSnapshot = useCallback((json: string) => {
+    // Preserve the exact normalized ProseMirror baseline. A read-only
+    // visit never needs to serialize a second copy for shadow history.
+    if (historySeed.current) {
+      snapshotsRef.current = pushSnapshot(snapshotsRef.current, documentSnapshot(parts ? parts.complete(historySeed.current) : historySeed.current).payload);
+      historySeed.current = null;
+    }
     const next = pushSnapshot(snapshotsRef.current, json, {
       coalesceKey: "edit",
       coalesceWindowMs: SNAPSHOT_COALESCE_MS,
@@ -977,7 +1069,7 @@ function PageEditorBody({
     setSnapshotDepth((prev) =>
       prev.undoable === undoable && prev.redoable === redoable ? prev : { undoable, redoable },
     );
-  }, []);
+  }, [parts]);
 
   /**
    * Record the body's next state into the global undo stack after a typing
@@ -993,7 +1085,10 @@ function PageEditorBody({
         historyTimerRef.current = null;
         const before = historyBaseRef.current;
         if (before === after) return;
+        const generation = historyGeneration.current;
         const restore = (payload: string) => {
+          // An old full-document snapshot cannot undo a newer external edit.
+          if (generation !== historyGeneration.current) return;
           if (historyTimerRef.current) {
             clearTimeout(historyTimerRef.current);
             historyTimerRef.current = null;
@@ -1014,7 +1109,7 @@ function PageEditorBody({
           label: "Edit page body",
           apply: (state) => ({ ...state, [`body:${pageId}`]: after }),
           invert: (state) => ({ ...state, [`body:${pageId}`]: before }),
-          coalesceKey: `body:${pageId}`,
+          coalesceKey: `body:${pageId}:${generation}`,
           at: Date.now(),
           onUndo: () => restore(before),
           onRedo: () => restore(after),
@@ -1159,22 +1254,31 @@ function PageEditorBody({
    * mirror its size onto `blockSelected`. The ids come from the editor's global
    * `id` attribute (the `BlockIds` extension), rendered as `data-block-id`.
    */
-  const paintBlockRange = useCallback((range: SelectionRange | null) => {
+  const paintBlockRange = useCallback((range: SelectionRange | null, justInserted = false) => {
     const changed = !!range || !!blockRangeRef.current;
-    blockRangeRef.current = range;
     const editor = editorRef.current;
     if (!editor || !editor.view) {
+      blockRangeRef.current = range;
       setBlockSelected(range ? 1 : 0);
       return;
     }
-    const ids = range ? resolveRange(topLevelBlockIds(editor.state.doc), range) : [];
-    const highlights = blockHighlightsKey.getState(editor.state);
-    if (ids.length || highlights?.find().length) {
-      editor.view.dispatch(editor.state.tr.setMeta(blockHighlightsKey, ids).setMeta("addToHistory", false));
+    let blocks = range && wholeBlockSelection(editor.state, range, justInserted);
+    if (parts && range && blocks && hasUnloadedRows(blocks, parts)) {
+      editor.view.dom.dispatchEvent(new Event(MATERIALIZE_BLOCK_EVENT));
+      blocks = wholeBlockSelection(editor.state, range, justInserted);
+      if (blocks && hasUnloadedRows(blocks, parts)) return;
     }
-    setBlockSelected(ids.length);
+    const { state } = editor;
+    blockRangeRef.current = blocks ? range : null;
+    if (blocks || state.selection instanceof WholeBlockSelection) {
+      const tr = state.tr.setMeta("addToHistory", false);
+      if (blocks) tr.setSelection(blocks).setMeta(selectionMenuKey, "hide");
+      else if (state.selection instanceof WholeBlockSelection) tr.setSelection(state.selection.resume);
+      editor.view.dispatch(tr);
+    }
+    setBlockSelected(blocks ? blocks.$to.index() - blocks.$from.index() : 0);
     if (changed) window.dispatchEvent(new CustomEvent(SELECTION_CHANGED, { detail: pageId }));
-  }, [pageId]);
+  }, [pageId, parts]);
 
   /**
    * Raise or clear the body-level drag flag the FLIP hook reads. A live drag
@@ -1186,11 +1290,6 @@ function PageEditorBody({
     else delete document.body.dataset.dragging;
   }, []);
 
-  /**
-   * Lift the block under the cursor while it is being dragged: shadow-2 + a
-   * slight scale, and drop transitions so the drag tracks the pointer 1:1
-   * (DESIGN_SYSTEM §6).
-   */
   const beginBlockDrag = useCallback(() => {
     setDragging(true);
     setDraggingFlag(true);
@@ -1208,16 +1307,9 @@ function PageEditorBody({
     draggingDescendantsRef.current = blockId
       ? descendantBlockIds(editor.state.doc, blockId)
       : [];
-    const el = editor.view.nodeDOM(pos);
-    if (!(el instanceof HTMLElement)) return;
-    dragTargetRef.current = el;
-    el.classList.add("latent-block-dragging", "u-no-transition");
-    const lift = dropLiftStyle();
-    el.style.boxShadow = lift.boxShadow;
-    el.style.transform = lift.transform;
+    if (bubbleElement.current?.isConnected) editor.commands.setMeta(selectionMenuKey, "hide");
   }, [setDraggingFlag]);
 
-  /** Drop the lift and let the block spring back into place (spring ease). */
   const endBlockDrag = useCallback(() => {
     setDragging(false);
     setDraggingFlag(false);
@@ -1225,16 +1317,6 @@ function PageEditorBody({
     setDropRejection(null);
     draggingIdRef.current = null;
     draggingDescendantsRef.current = [];
-    const el = dragTargetRef.current;
-    dragTargetRef.current = null;
-    if (!el) return;
-    el.classList.remove("latent-block-dragging");
-    el.style.removeProperty("box-shadow");
-    el.style.removeProperty("transform");
-    el.classList.remove("u-no-transition");
-    if (prefersReducedMotion() || typeof el.animate !== "function") return;
-    const settle = el.animate(dropSettleFrames(), dropSettleOptions());
-    settle.addEventListener("finish", () => settle.cancel());
   }, [setDraggingFlag]);
 
   const showBlockMenu = useCallback((anchor: DOMRect) => {
@@ -1283,7 +1365,7 @@ function PageEditorBody({
         }
         return createPageAction({
           workspaceId, parentId: link ? link.parentId : pageId, type,
-          emptyDatabase: type === "DATABASE", title: link?.title, initialView,customPage,
+          sourcePreset: type === "DATABASE" ? "empty" : undefined, title: link?.title, initialView,customPage,
         });
       },
       { retries: 0, locale },
@@ -1302,10 +1384,10 @@ function PageEditorBody({
       });
       return;
     }
-    const label = link?.title || (type === "DATABASE" ? "New database" : t(locale, "untitled"));
+    const label = link?.title || t(locale, type === "DATABASE" ? "newDatabase" : "untitled");
     const mention = { type: "mention", attrs: { type: "page", id, label } };
     if (link) {
-      current.chain().focus().insertContentAt({ from: link.from, to: link.to },
+      current.chain().focus().command(separateInsertion).insertContentAt({ from: link.from, to: link.to },
         [mention, { type: "text", text: " " }]).run();
     } else {
       current.commands.insertContent(mention);
@@ -1416,16 +1498,30 @@ function PageEditorBody({
     if (editable) void DragHandle.preload();
   }, [editable]);
 
-  const seed = useMemo(() => collab && initialContent
-    ? initialContent as object : editingDocument(initialContent), [collab, initialContent]);
-  const desktopView = !collab && !onTemplateUpdate && isDesktop();
+  const desktopView = !collab && !onTemplateUpdate && (isDesktop() || !!parts);
+  const seed = useMemo(() => {
+    if (collab && initialContent) return initialContent as object;
+    const content = parts?.seed ?? (desktopView && desktopReadAt !== undefined
+      ? addressImportedDocument(pageId, initialContent) : initialContent);
+    return editingDocument(content);
+  }, [collab, desktopReadAt, desktopView, initialContent, pageId, parts]);
+  // Keep the same view controller across title-only refreshes. A stale
+  // remount uses the ordinary view until the current body is available.
+  const [blockWindow] = useState(() => desktopView && desktopReadAt !== undefined &&
+    Array.isArray((seed as {content?:unknown[]}).content) &&
+    (seed as {content:unknown[]}).content.length >= MIN_WINDOW_BLOCKS
+    ? createBlockWindow(pageVersion ? [workspaceId,pageId,parts?.directory.revision ?? pageVersion].join("/") : "", parts)
+    : undefined);
   // Keep configured extensions local to this document. Mounting the view,
   // updating its toolbar and saving should not rebuild every block type.
   const extensions = useMemo(
     () => [
+      ...(blockWindow ? [blockWindow.extension] : []),
       StarterKit.configure({
+        ...(blockWindow ? { paragraph: false as const } : {}),
+        trailingNode: { notAfter: writableEndBlocks },
         heading: { levels: [1, 2, 3, 4, 5, 6] },
-        link: { openOnClick: false, autolink: true },
+        link: editorLinkOptions,
         // The lowlight-backed code block below replaces the stock one.
         codeBlock: false,
         // TipTap v3 renamed the StarterKit option: `history` was a no-op, so
@@ -1435,7 +1531,7 @@ function PageEditorBody({
         // doc-level snapshot restore (canUndoViaHistory) in collaborative mode.
         ...(collab ? { undoRedo: false } : {}),
       }),
-      CodeBlock.configure({ locale }),
+      CodeBlock.configure({ locale, enableTabIndentation: true }),
       Placeholder.configure({
         placeholder: ({ node }) => {
           if (node.type.name === "heading") {
@@ -1448,7 +1544,7 @@ function PageEditorBody({
         emptyEditorClass: "is-editor-empty animate-fade",
       }),
       TaskList,
-      TaskItem.configure({ nested: true }),
+      taskItem(locale),
       Autocorrect,
       CalendarBlock.configure({ locale }),
       InteractiveVisual.configure({locale}),
@@ -1468,6 +1564,7 @@ function PageEditorBody({
       // Share instant math, local typesetting and localized errors.
       Mathematics.configure({
         locale,
+        direct: desktopView,
         inlineOptions: { onClick: editEquation },
         blockOptions: { onClick: editEquation },
       }),
@@ -1482,6 +1579,7 @@ function PageEditorBody({
         addOptions: () => ({ workspaceSlug, pageId, inPeek }),
         addNodeView: () => ReactNodeViewRenderer(MentionView, { as: "span" }),
       }),
+      ChatShare.configure({locale, pageId, workspaceId}),
       XPost.configure({locale, workspaceId, pageId}),
       Bookmark.configure({ locale, destination: desktopView ? { workspaceId, pageId } : undefined }),
       Embed.configure({ locale,upload:requestMedia }),
@@ -1501,26 +1599,42 @@ function PageEditorBody({
       // Math engine guard: strips banned TeX commands from every equation node.
       MathSafety,
       // Presentation: block enter/leave motion + a 2px accent drop indicator.
-      BlockMotion,
       DropIndicator,
       FindHighlights,
       BlockHighlights,
+      // A temporary input position must never enter a shared Yjs document.
+      ...(!collab ? [BlockComposition] : []),
       AgentEdits,
       // Inline comment ranges, projected from persisted anchors as
       // decorations (never document marks).
       CommentHighlights.configure({ anchors: commentAnchors }),
       ...(collab?.extensions ?? []),
     ],
-    [breadcrumbTrail, collab, commentAnchors, desktopView, editorPlaceholder, inPeek, locale, pageId, requestMedia, workspaceId, workspaceSlug],
+    [blockWindow, breadcrumbTrail, collab, commentAnchors, desktopView, editorPlaceholder, inPeek, locale, pageId, requestMedia, workspaceId, workspaceSlug],
   );
   const editor = useEditor({
     editable,
-    onBeforeCreate: desktopView ? prepareDocumentView : undefined,
+    onBeforeCreate: desktopView ? ({ editor: instance }) => {
+      prepareDocumentView({ editor: instance }, blockWindow);
+      if (parts) {
+        // Markdown/source view, slides and other synchronous export users
+        // must observe the complete model even before the first edit.
+        instance.getJSON = () => {
+          parts.readForCommand();
+          return parts.complete(instance.state.doc).toJSON();
+        };
+      }
+    } : undefined,
+    // Both a main-page transition and a peek can yield before commit.
+    // Tiptap disposes an uncommitted render-time view on the next timer
+    // tick. Keep DocumentLead visible and create the editor after commit,
+    // so no toolbar can subscribe to an already-disposed view.
     immediatelyRender: false,
     injectCSS: false, // The shared editor base is already in globals.css.
     extensions,
     content: seed,
     editorProps: {
+      decorations: blockWindow?.decorations,
       attributes: {
         class: "focus:outline-none",
         // Labels the editable block list for assistive tech (the element keeps
@@ -1541,6 +1655,63 @@ function PageEditorBody({
        * stock text selection.
        */
       handleDOMEvents: {
+        compositionstart(view) {
+          if (view.editable) {
+            const cursor = tableInputCursor(view.state);
+            if (cursor) view.dispatch(view.state.tr.setSelection(cursor));
+            composition.begin(view.state.doc);
+            // An acknowledgement for the last edit doesn't include marked
+            // text. Preserve any real save error until the next write.
+            setSaveState(state => state === "saved" ? "idle" : state);
+          }
+          return false;
+        },
+        compositionend() {
+          compositionContent.clear();
+          composition.end();
+          return false;
+        },
+        input(_view, event) {
+          compositionContent.input(event as InputEvent);
+          return false;
+        },
+        // The stock drag handle hides on every keydown, even a bare Option
+        // press while hovering the grip. Leave the native modifier untouched.
+        keydown: (_view, event) => event.key === "Alt" && chromePosRef.current !== null,
+        ...clipboardSelectionHandlers(
+          pendingSelection,
+          (view, event) => copySelectedBlocks(view, event, workspaceId, pageId, parts),
+          (view, event) => pasteClipboardText(view, event, () => {
+            toast.info(locale.startsWith("zh")
+              ? "未能读取文字，请重新复制后粘贴。"
+              : "Couldn’t read the text. Copy it again and paste.", { id: "clipboard-text" });
+          }),
+        ),
+        beforeinput(view, event) {
+          const input = event as InputEvent;
+          compositionContent.beforeInput(view, input);
+          if (!view.editable || view.composing || input.isComposing || !input.cancelable ||
+              input.inputType !== "insertText" || !input.data) return false;
+          const cursor = tableInputCursor(view.state);
+          const tr = cursor ? view.state.tr.setSelection(cursor).insertText(input.data).scrollIntoView() :
+            blockRangeRef.current && replaceSelectedBlocks(view.state, input.data);
+          if (!tr) return false;
+          input.preventDefault();
+          view.dispatch(tr);
+          return true;
+        },
+        click(view, event) {
+          if (blockRangeRef.current && event.shiftKey) {
+            event.preventDefault();
+            return true;
+          }
+          return clickEditorLink(event, {
+            pageId,
+            workspaceSlug,
+            reveal: (id) => followBlock(view, id, inPeek),
+            navigate: (path) => router.push(path),
+          });
+        },
         // The cell controls live in a portal between the document and the
         // block handle. Crossing the row grip must not dismiss that handle.
         mouseleave(view, event) {
@@ -1550,21 +1721,42 @@ function PageEditorBody({
         },
         mousedown(view, event) {
           const mouse = event as MouseEvent;
+          const active = blockRangeRef.current;
+          if ((active || view.state.selection instanceof MarqueeRows) && mouse.button === 2 && mouse.target instanceof Element &&
+              mouse.target.closest(".latent-block-selected")) {
+            mouse.preventDefault();
+            return true;
+          }
+          // Opening a bookmark should leave the writer's selection in the
+          // note. A default atomic selection would replace the card on return.
+          if (mouse.button === 0 && !mouse.shiftKey && mouse.target instanceof Element &&
+              mouse.target.closest(".latent-bookmark-link")) {
+            if (active) paintBlockRange(null);
+            mouse.preventDefault();
+            return true;
+          }
           // The space under the content is still the page: a click there starts a
           // paragraph at the end instead of landing in the last block.
           if (clickUnderContent(view, mouse)) return true;
-          const active = blockRangeRef.current;
           const toggling = (mouse.metaKey || mouse.ctrlKey) && (active !== null || mouse.shiftKey);
           if (!mouse.shiftKey && !toggling) {
             if (active) paintBlockRange(null);
             return false;
           }
           const found = view.posAtCoords({ left: mouse.clientX, top: mouse.clientY });
-          const targetId = found ? blockIdAt(view.state.doc, found.pos) : null;
-          if (targetId === null) return false;
+          const { doc, selection } = view.state;
+          // pos may be the gap *after* a card. inside identifies the actual
+          // clicked node in both WebKit and Chromium.
+          const hit = found && (found.inside >= 0 ? found.inside : found.pos);
+          const targetId = hit !== null ? doc.maybeChild(doc.resolve(hit).index(0))?.attrs.id : null;
+          if (!targetId) return false;
+          const anchorId = doc.maybeChild(selection.$anchor.index(0))?.attrs.id;
+          // Shift-click inside one paragraph still extends a text selection.
+          if (!active && !toggling && (!anchorId || anchorId === targetId)) return false;
+          const base = active ?? (!toggling ? { anchorId, headId: anchorId } : null);
           if (!view.hasFocus()) view.focus();
           paintBlockRange(
-            shiftSelect(active, {
+            shiftSelect(base, {
               focusId: targetId,
               shift: mouse.shiftKey,
               meta: mouse.metaKey || mouse.ctrlKey,
@@ -1574,14 +1766,14 @@ function PageEditorBody({
           return true;
         },
         mouseup(view, event) {
-          pointerSelection.current = event.button === 0 && !blockRangeRef.current && !view.composing
-            ? view.state.selection : null;
+          pendingSelection.current = event.button === 0 && !blockRangeRef.current && !view.composing
+            ? { previous: view.state.selection, source: "pointer" } : null;
           // A fast click can collapse the DOM range before selectionchange.
           // Commit that caret before ProseMirror's deferred drag sync can
           // restore the old range (and reopen the formatting menu).
-          const pending = pointerSelection.current;
+          const pending = pendingSelection.current?.previous;
           if (pending && !pending.empty && view.dom.ownerDocument.getSelection()?.isCollapsed) {
-            syncPointerSelection(view, pending);
+            syncNativeSelection(view, pending, "pointer");
           }
           return false;
         },
@@ -1630,67 +1822,20 @@ function PageEditorBody({
           return false;
         },
       },
-      /**
-       * Links and @-mentions are real navigation surfaces. TipTap disables its
-       * own link click handler so editing does not navigate by accident; this
-       * restores the expected behaviour: external links open in a new tab and
-       * internal page mentions go to that page in the current tab.
-       */
-      handleClick(_view, _pos, event) {
-        const target = event.target;
-        if (!(target instanceof Element)) return false;
-
-        const mention = target.closest("[data-mention]");
-        if (mention) return false; // Its node view owns mouse and keyboard navigation.
-
-        const anchor = target.closest("a[href]");
-        if (!(anchor instanceof HTMLAnchorElement)) return false;
-        const href = anchor.getAttribute("href") ?? "";
-        if (!href) return false;
-        const current = "/w/" + encodeURIComponent(workspaceSlug) + "/" + encodeURIComponent(pageId);
-        const localPath = href.startsWith("#") ? current + href : href;
-        if (localPath.startsWith(current + "#") || localPath.startsWith(location.origin + current + "#")) {
-          const parsed = parseBlockDeepLink(localPath);
-          if (parsed.ok && parsed.blockId && followBlock(_view, parsed.blockId, inPeek)) {
-            event.preventDefault();
-            return true;
-          }
-        }
-        if (href.startsWith("#")) return false;
-        event.preventDefault();
-        if (href.startsWith("/")) {
-          router.push(href);
-          return true;
-        }
-        try {
-          const url = new URL(href, window.location.href);
-          if (url.origin === window.location.origin) {
-            router.push(`${url.pathname}${url.search}${url.hash}`);
-          } else {
-            window.open(url.href, "_blank", "noopener,noreferrer");
-          }
-          return true;
-        } catch {
-          // mailto:, tel: and other non-HTTP schemes are safe to hand to the OS.
-          window.open(href, "_blank", "noopener,noreferrer");
-          return true;
-        }
+      handleTextInput(view, _from, _to, text) {
+        if (view.composing || !view.editable) return false;
+        const cursor = tableInputCursor(view.state);
+        const tr = cursor ? view.state.tr.setSelection(cursor).insertText(text).scrollIntoView() :
+          blockRangeRef.current && replaceSelectedBlocks(view.state, text);
+        if (!tr) return false;
+        view.dispatch(tr);
+        return true;
       },
-      /**
-       * Keyboard path for the same range (R84.10 a11y): only once a range is
-       * active, Shift-ArrowUp/Down moves its head block by block, Escape clears
-       * it and Backspace/Delete removes every selected block in one transaction.
-       * Without an active range every key falls through to normal editing.
-       */
       handleKeyDown(view, event) {
-        const pending = pointerSelection.current;
-        if (pending && !["Meta", "Control", "Alt", "Shift"].includes(event.key)) {
-          pointerSelection.current = null;
-          if (!event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && !blockRangeRef.current)
-            syncPointerSelection(view, pending);
-        }
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==="v")
-          plainPaste.current=event.shiftKey?performance.now()+850:0;
+        pendingSelection.current = blockRangeRef.current ? null :
+          selectionBeforeKey(view, event, pendingSelection.current);
+        pasteShortcut(view.dom, event);
+        if (marqueeKey(view, event, blockTypeDigit(event))) return true;
         if (view.editable && !view.composing && editorRef.current) {
           const activeBlocks = blockRangeRef.current;
           if (!activeBlocks && selectionShortcut(editorRef.current, event)) {
@@ -1709,8 +1854,11 @@ function PageEditorBody({
             event.preventDefault();
             if (digit === 9) {
               if (!activeBlocks && !onTemplateUpdate) void convertLine();
-            } else if (applyBlockType(editorRef.current,digit,activeBlocks) && activeBlocks) {
-              paintBlockRange(null);
+            } else {
+              const keep = activeBlocks || selectedItem(view.state.selection);
+              if (applyBlockType(editorRef.current,digit,activeBlocks) && keep) {
+                retainBlockSelection(view, paintBlockRange);
+              }
             }
             return true;
           }
@@ -1722,6 +1870,15 @@ function PageEditorBody({
         }
         const layoutKey=view.editable&&!event.defaultPrevented&&!event.altKey&&!event.metaKey&&!event.ctrlKey&&
           !view.composing&&!event.isComposing&&event.keyCode!==229;
+        if (layoutKey && !event.shiftKey && !blockRangeRef.current) {
+          const selection = tableKeySelection(view.state, event.key);
+          if (selection && (event.key !== "Escape" ||
+              !document.querySelector(".page-find, [role=listbox], [role=dialog][data-state=open]"))) {
+            event.preventDefault();
+            if (!selection.eq(view.state.selection)) view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+            return true;
+          }
+        }
         if(layoutKey&&!event.shiftKey&&!blockRangeRef.current&&(event.key==="Enter"||event.key==="Backspace")){
           const out=exitIndent(view.state,event.key);
           if(out){event.preventDefault();view.dispatch(out);return true;}
@@ -1729,12 +1886,25 @@ function PageEditorBody({
         if (layoutKey && event.key === "Tab" && blockRangeRef.current) {
           const move=indentBlocks(view.state,event.shiftKey,blockRangeRef.current);
           event.preventDefault();
-          if(move){view.dispatch(move);paintBlockRange(null);}
+          if (move) {
+            view.dispatch(move);
+            retainBlockSelection(view, paintBlockRange);
+          }
           return true;
         }
         // Keep list, code, table, column and toggle semantics. When there is
         // no parent to nest beneath, a plain first line still accepts spaces.
         if (event.key === "Tab" && layoutKey) {
+          const list = listTab(view.state, event.shiftKey);
+          if (list) {
+            event.preventDefault();
+            if (list.docChanged) {
+              const keep = selectedItem(view.state.selection);
+              view.dispatch(list);
+              if (keep) retainBlockSelection(view, paintBlockRange);
+            }
+            return true;
+          }
           const { $from, empty } = view.state.selection;
           let structural = false;
           for (let depth = $from.depth; depth > 0; depth -= 1) {
@@ -1780,24 +1950,46 @@ function PageEditorBody({
           }
         }
 
-        if(view.state.selection instanceof CellSelection && (event.metaKey || event.ctrlKey) &&
-          event.key.toLowerCase()==="d") return false;
+        if (view.state.selection instanceof CellSelection && (event.metaKey || event.ctrlKey) &&
+          ["d", "r"].includes(event.key.toLowerCase())) return false;
+        if (view.editable && !view.composing && !event.isComposing && event.keyCode !== 229 &&
+            (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+            event.key.toLowerCase() === "d" && editingSimpleCell(view.state)) {
+          // Duplicate must never add a second paragraph inside a single cell.
+          event.preventDefault();
+          return true;
+        }
         return handleBlockKey(view, event, blockRangeRef.current, paintBlockRange,
           id => router.push("/w/" + encodeURIComponent(workspaceSlug) + "/" + encodeURIComponent(id)));
       },
-      handlePaste(view, event) {
+      handlePaste(view, event, clipboardSlice) {
         const clipboard = event.clipboardData;
+        const textMode = takeTextPasteMode(view.dom);
         if (!clipboard || !view.editable || view.composing) return false;
-        const plain = performance.now()<plainPaste.current;
-        plainPaste.current=0;
-        if(plain)return false;
+        const cursor = blockRangeRef.current && tableInputCursor(view.state);
+        const next = cursor ? view.state.tr.setSelection(cursor) : resumeAfterBookmark(view.state);
+        if (next) view.dispatch(next);
+        const raw = clipboard.getData("text/plain");
+        const literal = literalPaste(view.state, raw, clipboardSlice, textMode);
+        if (literal) {
+          view.dispatch(literal);
+          return true;
+        }
+        if (textMode) return false;
+        if (pasteLocalBlocks(view, clipboard, workspaceId, pageId)) return true;
+        const html = clipboard.getData("text/html");
+        const grid = pasteTable(view.state, raw, html);
+        if (grid) {
+          view.dispatch(grid);
+          return true;
+        }
+        if (view.state.selection instanceof CellSelection) return false;
 
         // Clipboard images: the bitmap may arrive as `files`, as `items` (some
         // Safari/WebView shells) or both. Extract/dedupe first, then gate every
         // real file and any `data:` image embedded in the HTML flavour through
         // the clipboard-image engine before upload.
         const files = extractClipboardImageFiles<File>(clipboard);
-        const html = clipboard.getData("text/html");
         const imagePlan = planClipboardImages({
           files: files.map((file) => ({
             name: file.name,
@@ -1814,42 +2006,59 @@ function PageEditorBody({
           return true;
         }
 
-        const raw=clipboard.getData("text/plain");
         if (pasteEquation(view,raw))return true;
-        const url=raw.trim();
-        if((raw===url||xPostLink(url)) && !/<(?:pre|code|table|figure|img|li)\b/i.test(html)){
-          const paste=pasteLink(view.state,url);
-          if(paste){
-            view.dispatch(paste.tr);
-            setPastedLink({...paste.match,doc:view.state.doc});
-            return true;
+        const url = raw.trim();
+        const href = pastedHref(url);
+        // Only a single URL on an empty line in the local workspace starts
+        // an import. Inline links, selections and plain-text paste stay links.
+        const { $from, empty } = view.state.selection;
+        const autoChat = desktopView && empty && $from.parent.type.name === "paragraph" &&
+          !$from.parent.content.size && !!conversationLink(url);
+        if (href && !/<(?:pre|code|table|figure|img|li)\b/i.test(html) &&
+            (autoChat || !(html && preserveClipboardMarks(clipboardSlice, href)))) {
+          if (!empty && !replacesBlocks(view.state.selection)) {
+            const link = linkSelection(view.state, href, true);
+            if (link) {
+              view.dispatch(link.setMeta("paste", true).setMeta("preventAutolink", true));
+              return true;
+            }
+          } else if (clipboardAddress(view.state, raw) === url || xPostLink(url) || conversationLink(url)) {
+            const paste = pasteLink(view.state, url);
+            if (paste) {
+              view.dispatch(paste.tr);
+              const target = { ...paste.match, doc: view.state.doc };
+              const instance = editorRef.current;
+              if (autoChat && instance && instance.view === view) {
+                setPastedLink(null);
+                void importPastedPost(instance, target, { workspaceId, pageId, locale });
+              } else setPastedLink(/^(mailto|tel):/i.test(href) ? null : target);
+              return true;
+            }
           }
         }
-        if(view.editable && !view.composing && !view.state.selection.empty && /^(https?:\/\/|mailto:|tel:)/i.test(url) && !/\s/.test(url)){
-          const link=linkSelection(view.state,url,true);
-          if(link){view.dispatch(link.setMeta("paste",true));return true;}
+        if (!html) {
+          const lines = pasteTextLines(view.state, raw);
+          if (!lines) return false;
+          view.dispatch(lines);
+          return true;
         }
-        if (!html) return false;
         // Route the HTML through the paste-cleanup engine (source fingerprint +
         // allowlist sanitiser) before the block normaliser sees it.
         const normalized = normalizePasteHtml(cleanClipboardHtml(html).html);
         if (normalized.blocks.length === 0) return false;
         const { state } = view;
-        const $from = state.selection.$from;
-        const targetEmpty =
-          state.selection.empty &&
-          $from.parent.type.name === "paragraph" &&
-          $from.parent.content.size === 0;
+        const targetEmpty = empty && $from.parent.type.name === "paragraph" && !$from.parent.content.size;
         const mode = pastePlan(normalized, { empty: targetEmpty });
         const json = mode === "blocks" ? normalized.blocks : normalized.inline;
         let nodes;
         try {
           nodes = json.map((node) => state.schema.nodeFromJSON(node));
+          nodes.forEach(node => node.check());
         } catch {
           return false; // unparseable structure: fall back to the stock path
         }
         if (nodes.length === 0) return false;
-        const { from, to } = state.selection;
+        if (targetEmpty && mode === "blocks") nodes[0] = retainPasteAnchor($from.parent, nodes[0]);
         const slice =
           mode === "blocks"
             ? new Slice(Fragment.fromArray(nodes), 0, 0)
@@ -1860,7 +2069,7 @@ function PageEditorBody({
               );
         view.dispatch(
           view.state.tr
-            .replaceRange(from, to, slice)
+            .replaceSelection(slice)
             .scrollIntoView()
             .setMeta("paste", true),
         );
@@ -1991,26 +2200,42 @@ function PageEditorBody({
       },
     },
     onSelectionUpdate: ({ editor: current }) => {
+      if (blockRangeRef.current && !(current.state.selection instanceof WholeBlockSelection)) {
+        paintBlockRange(null);
+      }
       if (current.isFocused) window.dispatchEvent(new CustomEvent(SELECTION_CHANGED, { detail: pageId }));
     },
     onUpdate: ({ editor: e, transaction }) => {
-      // Serialise once per change and share it with both consumers: the save
-      // path (which needs the exact payload at edit time) and the shadow
-      // snapshot history.
-      const snapshot = documentSnapshot(e.state.doc);
-      if (e.isEditable) {
-        if (onTemplateUpdate) onTemplateUpdate(snapshot.payload);
-        else persist(snapshot, transaction.getMeta(TABLE_WIDTH_CHANGE) === true);
-      }
-      if (transaction.getMeta(blockIdsPluginKey) === "anchors") {
-        // This is metadata for an untouched document, not an undoable edit.
-        if (!historyTimerRef.current) historyBaseRef.current = snapshot.payload;
-        return;
-      }
-      recordSnapshot(snapshot.payload);
-      if (!onTemplateUpdate) recordGlobalHistory(snapshot.payload);
-      // Any content change invalidates the whole-block range (ids may be gone).
-      if (blockRangeRef.current) paintBlockRange(null);
+      const current = committedDocument(e.state);
+      const canWrite = e.isEditable;
+      const commit = () => {
+        if (parts && !lastSavedRef.current) {
+          lastSavedRef.current = parts.baseline();
+          historyBaseRef.current = lastSavedRef.current;
+        }
+        const snapshot = documentSnapshot(parts ? parts.complete(current) : current);
+        if (canWrite) {
+          if (onTemplateUpdate) onTemplateUpdate(snapshot.payload);
+          else persist(snapshot, transaction.getMeta(TABLE_WIDTH_CHANGE) === true || transaction.getMeta("uiEvent") === "drop");
+        }
+        if (transaction.getMeta(blockIdsPluginKey) === "anchors") {
+          if (!historyTimerRef.current) historyBaseRef.current = snapshot.payload;
+          return;
+        }
+        recordSnapshot(snapshot.payload);
+        if (!onTemplateUpdate) recordGlobalHistory(snapshot.payload);
+      };
+      composition.update(current, () => {
+        if (parts && (!parts.ready || baselineRead.current)) {
+          waitingEdit.current = commit;
+          void finishEdit();
+        } else commit();
+      });
+      // A preview or a formatting pass can update the doc with the same
+      // range still selected. The mapped editor selection owns the highlight.
+      if (blockRangeRef.current && !(e.state.selection instanceof WholeBlockSelection)) paintBlockRange(null);
+      const created = canWrite && (createdBookmarkId(e.state, transaction) || createdTableId(e.state, transaction));
+      if (created) paintBlockRange({ anchorId: created, headId: created }, true);
       // Block-reference integrity: a reference whose target block is gone is
       // surfaced so a broken transclusion is visible rather than silent.
       const broken = brokenBlockReferences(e.state.doc).length;
@@ -2020,7 +2245,11 @@ function PageEditorBody({
 
   // Drain a final slider drag before Tiptap removes the node views. The
   // ordinary save cleanup below will persist the resulting editor snapshot.
-  useLayoutEffect(() => () => flushVisuals(editor), [editor]);
+  useLayoutEffect(() => () => {
+    flushVisuals(editor);
+    compositionContent.clear();
+    composition.dispose();
+  }, [editor, composition, compositionContent]);
 
   useEffect(() => {
     editorRef.current = editor;
@@ -2053,17 +2282,47 @@ function PageEditorBody({
     [],
   );
 
-  // The title and body are sibling surfaces. Enter in the title dispatches this
-  // event; the editor owns the actual focus/caret so the user lands in the
-  // first body block instead of on `document.body`.
+  // The source diff uses live ProseMirror positions, not editor.getJSON().
+  // Do not give it the empty placeholders of a partially loaded document.
+  const openSource = useCallback(async () => {
+    if (!editor || !editable) return;
+    try {
+      if (parts && !parts.ready) await parts.load();
+      if (editor.isDestroyed || !editor.isEditable || !editor.view.dom.isConnected) return;
+      blockWindow?.reveal();
+      if (parts && editor.state.doc.content.content.some(node => parts.ref(node))) {
+        throw Error("Incomplete source");
+      }
+      setSourceOpen(true);
+    } catch {
+      if (!editor.isDestroyed) toast.error(t(locale, "somethingWentWrong"));
+    }
+  }, [editor, editable, blockWindow, parts, locale]);
+
+  // Both editors remain mounted in a split view. Only the active page
+  // may receive the title's caret or open its source panel.
   useEffect(() => {
-    if (!editor) return;
-    const onFocusBody = () => {
-      editor.commands.focus("start");
+    if (!editor || !editable) return;
+    const accepts = (event: Event) => !editor.isDestroyed && editor.isEditable &&
+      pageCommandAllowed(event, pageId, inPeek, editor.view.dom);
+    const onFocusBody = (event: Event) => {
+      if (!accepts(event)) return;
+      event.preventDefault();
+      // A second keystroke may arrive before commands.focus's animation frame.
+      const { view, state } = editor;
+      view.dispatch(state.tr.setSelection(Selection.atStart(state.doc)).scrollIntoView());
+      view.focus();
+    };
+    const onSource = (event: Event) => {
+      if (accepts(event)) void openSource();
     };
     window.addEventListener(FOCUS_PAGE_BODY_EVENT, onFocusBody);
-    return () => window.removeEventListener(FOCUS_PAGE_BODY_EVENT, onFocusBody);
-  }, [editor]);
+    window.addEventListener(OPEN_PAGE_SOURCE_EVENT, onSource);
+    return () => {
+      window.removeEventListener(FOCUS_PAGE_BODY_EVENT, onFocusBody);
+      window.removeEventListener(OPEN_PAGE_SOURCE_EVENT, onSource);
+    };
+  }, [editor, editable, pageId, inPeek, openSource]);
 
   // A sidebar or chat transition changes the document's position after
   // window.resize. The menu should track the final selection, even when no
@@ -2103,8 +2362,9 @@ function PageEditorBody({
   useEffect(() => {
     if (!editor) return;
     const apply = (event: Event) => {
-      const detail = (event as CustomEvent<{ enabled?: boolean }>).detail;
-      editor.commands.setAutocorrect(detail?.enabled === true);
+      const detail = (event as CustomEvent<{ pageId?: string; enabled?: boolean }>).detail;
+      if (detail?.pageId !== pageId || typeof detail.enabled !== "boolean" || editor.isDestroyed) return;
+      editor.commands.setAutocorrect(detail.enabled);
     };
     const enabled = readAutocorrectPreference(pageId);
     if (editor.storage.autocorrect.enabled !== enabled) editor.commands.setAutocorrect(enabled);
@@ -2115,17 +2375,27 @@ function PageEditorBody({
   // Recover a crash/refresh draft once per page. We offer it, never apply it
   // silently: the server copy may be newer than the local one.
   useEffect(() => {
-    if (!editor || onTemplateUpdate || draftCheckedRef.current) return;
+    if (!editor || !editable || onTemplateUpdate || draftCheckedRef.current) return;
     draftCheckedRef.current = true;
     try {
+      if (!collab && localVersions(window.localStorage, workspaceId, pageId).length) setHasVersions(true);
       const draft = readDraft(window.localStorage, pageId);
       if (draft && draft.payload !== JSON.stringify(editor.getJSON())) {
+        if (!collab) offeredDraft.current = draft;
         setRecoverableDraft(draft);
       }
     } catch {
       // storage unavailable
     }
-  }, [editor, onTemplateUpdate, pageId]);
+  }, [editor, editable, collab, onTemplateUpdate, pageId, workspaceId]);
+
+  useEffect(() => {
+    if (!editor || !parts || editor.isDestroyed) return;
+    const dom = editor.view.dom;
+    const failed = () => toast.error(t(locale, "somethingWentWrong"));
+    dom.addEventListener("jarvis:part-error", failed);
+    return () => dom.removeEventListener("jarvis:part-error", failed);
+  }, [editor, locale, parts]);
 
   useBlockNavigation(editor, pageId, inPeek);
 
@@ -2134,7 +2404,13 @@ function PageEditorBody({
     return registerTransferEditor(pageId, {
       editor,
       flush: runSave,
-      saved: () => lastSavedRef.current,
+      saved: () => {
+        if (parts && !lastSavedRef.current) {
+          parts.readForCommand();
+          return parts.baseline();
+        }
+        return lastSavedRef.current;
+      },
       highlightComment(id) {
         if (!editor.isDestroyed) setActiveCommentHighlight(editor.view, id);
       },
@@ -2156,10 +2432,13 @@ function PageEditorBody({
         // selection listener cannot clear this consumed anchor.
         else window.dispatchEvent(new CustomEvent(SELECTION_CHANGED, { detail: pageId }));
       },
-      pending: () => pendingPayloadRef.current !== null || hasPendingVisual(editor),
+      pending: () => composition.pending() || !!waitingEdit.current || pendingPayloadRef.current !== null || hasPendingVisual(editor),
       apply(body, source) {
+        historyGeneration.current++;
+        awaitingComparison.current = false;
         if (saveTimer.current) clearTimeout(saveTimer.current);
         if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+        waitingEdit.current = null;
         pendingPayloadRef.current = null;
         // The server operation owns undo. Never enqueue another save for
         // its already committed document or move the caret to the end.
@@ -2171,6 +2450,10 @@ function PageEditorBody({
           // Legacy notes may contain nodes missing from this editor version.
           editor.chain().setContent(body, { emitUpdate: false }).setMeta("addToHistory", false).run();
         }
+        if (parts) {
+          parts.replaceBase();
+          historySeed.current = editor.state.doc;
+        }
         lastSavedRef.current = JSON.stringify(body);
         historyBaseRef.current = JSON.stringify(editor.getJSON());
         const hadBlocks = !!blockRangeRef.current;
@@ -2181,37 +2464,13 @@ function PageEditorBody({
         setSaveState("saved");
       },
     });
-  }, [collab, editable, editor, onTemplateUpdate, pageId, runSave, paintBlockRange]);
+  }, [collab, editable, editor, onTemplateUpdate, pageId, runSave, paintBlockRange, parts, composition]);
 
-  // BlockIds renders the motion key together with the persisted anchor.
-  // Observe only structural changes. Direct DOM mutations in a ProseMirror
-  // document trigger a redraw and can erase range decorations while typing.
   useLayoutEffect(() => {
-    if (!editor) return;
-    let doc = editor.state.doc;
-    const order = () => topLevelBlockIds(doc).filter(Boolean).join("\u0000");
-    let previous = order();
-    const sync = () => {
-      if (doc === editor.state.doc) return;
-      doc = editor.state.doc;
-      const next = order();
-      if (next === previous) return;
-      previous = next;
-      setFlipRevision((revision) => revision + 1);
-    };
-    editor.on("transaction", sync);
-    return () => {
-      editor.off("transaction", sync);
-    };
+    if (editor && !editor.isDestroyed) return trackDocumentMotion(editor, toggleHeadingPluginKey, animateBlockMotion);
   }, [editor]);
 
-  // FLIP the block list whenever its ordered ids change: inserting, deleting,
-  // reordering or re-indenting a block slides its neighbours into place instead
-  // of letting them jump. The hook itself stands down under reduced motion and
-  // while `document.body.dataset.dragging` is set.
-  useFlipList(listRef, [flipRevision, editor]);
-
-  // The drag flag is what makes the FLIP hook stand down while the pointer owns
+  // The drag flag suspends layout animation while the pointer owns
   // the block. Clear it on drop *and* on every abort path (Escape, pointercancel,
   // a native dragend outside the handle) so an aborted drag can never leave
   // layout animations — or the rejection indicator — stuck on.
@@ -2238,8 +2497,39 @@ function PageEditorBody({
   }, [setDraggingFlag]);
 
   useEffect(() => {
+    if (!editor || !editable) return;
+    return blockMarquee(editor, paintBlockRange, event => clickUnderContent(editor.view, event), () => {
+      if (parts && !parts.ready) editor.view.dom.dispatchEvent(new Event(MATERIALIZE_BLOCK_EVENT));
+      return !parts || parts.ready;
+    });
+  }, [editor, editable, parts, paintBlockRange]);
+
+  useEffect(() => {
     if (editor && editable) return followDocumentMargins(editor);
   }, [editor, editable]);
+
+  useEffect(() => {
+    if (!editor || !editable) return;
+    return handleDrags(editor, {
+      position: () => chromePosRef.current,
+      selected: () => blockRangeRef.current ? resolveRange(topLevelBlockIds(editor.state.doc), blockRangeRef.current) : [],
+      begin: beginBlockDrag,
+      end: endBlockDrag,
+      moved: span => {
+        const {doc,tr}=editor.state;
+        if(!span || span.to>doc.content.size) return paintBlockRange(null);
+        const a=doc.resolve(span.from), b=doc.resolve(span.to);
+        if (!a.depth && !b.depth && a.nodeAfter === b.nodeBefore && a.nodeAfter &&
+            ["taskList","orderedList","bulletList"].includes(a.nodeAfter.type.name)) {
+          editor.view.dispatch(tr.setSelection(MarqueeRows.between(doc,a.pos+1,b.pos-1)).setMeta("addToHistory",false));
+        } else if(!a.depth&&!b.depth&&a.nodeAfter?.attrs.id&&b.nodeBefore?.attrs.id)
+          paintBlockRange({anchorId:a.nodeAfter.attrs.id,headId:b.nodeBefore.attrs.id});
+        else if(a.depth>0&&a.sameParent(b)&&["taskList","orderedList","bulletList"].includes(a.parent.type.name))
+          editor.view.dispatch(tr.setSelection(new MarqueeRows(a,b)).setMeta("addToHistory",false));
+        else paintBlockRange(null);
+      },
+    });
+  }, [editor, editable, beginBlockDrag, endBlockDrag, paintBlockRange]);
 
   // Keyboard parity for the row chrome: keep the ⋮⋮ / + affordances visible
   // while the editor holds focus, not only on pointer hover (DESIGN_SYSTEM §9).
@@ -2260,8 +2550,9 @@ function PageEditorBody({
   // repaint text that no longer matches the persisted quote.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
+    if (commentAnchors.length) blockWindow?.reveal();
     setCommentHighlightAnchors(editor.view, commentAnchors);
-  }, [editor, commentAnchors]);
+  }, [editor, commentAnchors, blockWindow]);
 
   /**
    * Tell the panel when a local edit invalidates a persisted range. The quote is
@@ -2347,10 +2638,8 @@ function PageEditorBody({
   useEffect(() => {
     if (!editor || seededEditorRef.current === editor) return;
     seededEditorRef.current = editor;
-    snapshotsRef.current = pushSnapshot(
-      createStack<string>({ limit: SNAPSHOT_HISTORY_LIMIT }),
-      documentSnapshot(editor.state.doc).payload,
-    );
+    historySeed.current = editor.state.doc;
+    snapshotsRef.current = createStack<string>({ limit: SNAPSHOT_HISTORY_LIMIT });
   }, [editor]);
 
   // Test hook: Playwright opts in with an init script (`window.__LATENT_E2E`),
@@ -2392,7 +2681,7 @@ function PageEditorBody({
         clearTimeout(saveTimer.current);
         saveTimer.current = null;
       }
-      if (pendingPayloadRef.current !== null) void runSave();
+      if (pendingPayloadRef.current !== null || waitingEdit.current) void runSave();
     },
     [runSave],
   );
@@ -2403,6 +2692,10 @@ function PageEditorBody({
 
   const restoreDraft = () => {
     if (!recoverableDraft) return;
+    if (!collab) {
+      setReview("recovery");
+      return;
+    }
     try {
       editor.commands.setContent(JSON.parse(recoverableDraft.payload));
       persist(recoverableDraft.payload);
@@ -2413,12 +2706,64 @@ function PageEditorBody({
   };
 
   const discardDraft = () => {
+    offeredDraft.current = null;
     try {
-      clearDraft(window.localStorage, pageId);
+      if (recoverableDraft) clearMatchingDraft(window.localStorage, pageId, recoverableDraft.payload);
     } catch {
       // storage unavailable
     }
     setRecoverableDraft(null);
+  };
+
+  const applyReview = (current: string, target: string) => {
+    // The dialog has just re-read the latest revision. Keep this final guard,
+    // verified backup and dispatch synchronous so no new keystroke can slip in.
+    if (!review || editor.isDestroyed || !editor.isEditable || editor.view.composing ||
+        composition.pending() || hasPendingVisual(editor) || waitingEdit.current ||
+        (parts && !parts.ready)) return "changed" as const;
+    const pending = pendingPayloadRef.current;
+    const live = committedDocument(editor.state);
+    if (documentSnapshot(parts ? parts.complete(live) : live).payload !== current ||
+        (review === "conflict" ? pending !== current || saveState !== "conflict" : pending !== null)) {
+      return "changed" as const;
+    }
+    const validated = pageSaveSnapshot(target);
+    if (!validated.ok) return "invalid" as const;
+    const next = editor.schema.nodeFromJSON(editingDocument(JSON.parse(validated.payload)));
+    next.check();
+    const restore = review !== "conflict";
+    const tr = restore
+      ? separateEdit(editor.state.tr.replaceWith(0, live.content.size, next.content))
+      : externalEdit(editor.state, next, false);
+    try {
+      if (!keepLocalVersion(window.localStorage, workspaceId, pageId, current)) return "storage" as const;
+    } catch {
+      return "storage" as const;
+    }
+    setHasVersions(true);
+    if (review === "recovery") {
+      offeredDraft.current = null;
+      setRecoverableDraft(null);
+    }
+    if (tr) editor.view.dispatch(tr);
+    paintBlockRange(null);
+    if (!restore) {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = null;
+      parts?.replaceBase();
+      historyGeneration.current++;
+      awaitingComparison.current = false;
+      lastSavedRef.current = target;
+      historyBaseRef.current = JSON.stringify(editor.getJSON());
+      historySeed.current = editor.state.doc;
+      pendingPayloadRef.current = null;
+      try { clearMatchingDraft(window.localStorage, pageId, current); } catch { /* Backed up above. */ }
+      if (recoverableDraft?.payload === current) setRecoverableDraft(null);
+      setSaveState("saved");
+      toast.dismiss("save-conflict-" + pageId);
+    }
+    return "ok" as const;
   };
 
   // The bottom breathing room (30vh) belongs to the editable area itself — see
@@ -2427,8 +2772,8 @@ function PageEditorBody({
   // caret at the end of a long page can still be scrolled up to the middle of the
   // viewport instead of staying pinned to the bottom edge.
   return (
+    <EditorTools pageId={pageId} locale={locale} allowReload={!collab && !onTemplateUpdate && !recoverableDraft}>
     <div
-      ref={listRef}
       className={`latent-editor latent-page-canvas relative ${dragActiveClass(dragging)}`.trim()}
       data-editor-page={pageId}
       data-writing={writing ? "true" : undefined}
@@ -2503,7 +2848,7 @@ function PageEditorBody({
               <HistoryControls editor={editor} locale={locale} onOpenSource={() => {
                 const menu = toolsHost.closest("details");
                 if (menu) menu.open = false;
-                setSourceOpen(true);
+                void openSource();
               }} />
               <SuggestionsControls editor={editor} locale={locale} pageId={pageId} emptyReviewAt={emptyReviewAt} />
             </>, toolsHost
@@ -2519,12 +2864,13 @@ function PageEditorBody({
       <DiagramPresenceProvider awareness={collab?.provider.awareness ?? null}>
         <BlockContextMenu editor={editor} editable={editable} template={!!onTemplateUpdate} workspaceId={workspaceId} pageId={pageId}
           workspaceSlug={workspaceSlug} flush={runSave} canTransfer={!collab && !onTemplateUpdate} getBlockRange={getBlockRange}
+          paintBlockRange={paintBlockRange}
           onWrite={onTemplateUpdate ? undefined : writeHere} onTurnPage={collab || onTemplateUpdate ? undefined : (at,destination)=>void convertLine(at,destination)} locale={locale}>
-          <DocumentContent editor={editor} desktop={desktopView} />
+          <DocumentContent editor={editor} desktop={desktopView} blockWindow={blockWindow} />
         </BlockContextMenu>
       </DiagramPresenceProvider>
 
-      {recoverableDraft && (
+      {editable && recoverableDraft && (
         <div
           role="status"
           className="mt-3 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface px-3 py-2 text-sm"
@@ -2535,21 +2881,27 @@ function PageEditorBody({
             onClick={restoreDraft}
             className="focus-ring rounded-control bg-action px-2 py-1 text-xs text-action-fg"
           >
-            {t(locale, "restore")}
+            {collab ? t(locale, "restore") : locale.startsWith("zh") ? "查看草稿" : "Review draft"}
           </button>
           <button
             type="button"
             onClick={discardDraft}
             className="focus-ring rounded-control border border-border px-2 py-1 text-xs"
           >
-            {t(locale, "cancel")}
+            {locale.startsWith("zh") ? "丢弃草稿" : "Discard draft"}
           </button>
         </div>
+      )}
+
+      {editable && !collab && !onTemplateUpdate && review && (
+        <SaveReviewDialog mode={review} draft={recoverableDraft} editor={editor} locale={locale} workspaceId={workspaceId}
+          pageId={pageId} parts={parts} desktop={localSave} close={() => setReview(null)} apply={applyReview} />
       )}
 
       {editable && (
         <PageSourceDialog
           editor={editor}
+          locale={locale}
           open={sourceOpen}
           onOpenChange={setSourceOpen}
         />
@@ -2582,7 +2934,7 @@ function PageEditorBody({
           <EquationEditor editor={editor} locale={locale} />
           {pastedLink && <PasteLinkMenu editor={editor} target={pastedLink} locale={locale}
             workspaceSlug={workspaceSlug} close={dismissLink}
-            onImportX={onTemplateUpdate||collab?undefined:()=>void importPastedPost(editor,pastedLink,{workspaceId,pageId,locale})} />}
+            onImportPost={onTemplateUpdate||collab?undefined:()=>void importPastedPost(editor,pastedLink,{workspaceId,pageId,locale})} />}
           <SlashMenu
             template={!!onTemplateUpdate} editor={editor} pageId={pageId}
             canTransfer={!collab && !onTemplateUpdate}
@@ -2650,6 +3002,18 @@ function PageEditorBody({
         )}
         {saveState === "saving" && <span className="sr-only">{t(locale, "saving")}</span>}
         {saveState === "saved" && <span className="sr-only">{t(locale, "savedWord")}</span>}
+        {editable && hasVersions && (saveState === "idle" || saveState === "saved") && (
+          <button type="button" data-testid="local-versions" onClick={() => setReview("versions")}
+            className="focus-ring pointer-events-auto rounded-control px-1.5 hover:bg-surface-2 hover:text-fg">
+            {locale.startsWith("zh") ? "本机备份" : "Local backups"}
+          </button>
+        )}
+        {saveState === "conflict" && (
+          <button type="button" data-testid="save-conflict" onClick={() => setReview("conflict")}
+            className="focus-ring pointer-events-auto rounded-control border border-border bg-bg px-1.5 text-danger hover:bg-surface-2">
+            {locale.startsWith("zh") ? "保存冲突 · 查看差异" : "Save conflict · Compare"}
+          </button>
+        )}
         {saveState === "error" && (
           <span className="pointer-events-auto flex items-center gap-1 text-danger">
             {t(locale, "saveFailed")}
@@ -2664,5 +3028,6 @@ function PageEditorBody({
         )}
       </div>
     </div>
+    </EditorTools>
   );
 }

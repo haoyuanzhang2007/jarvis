@@ -62,13 +62,13 @@ describe("ChatFab", () => {
     expect(html).not.toContain("<img");
   });
 
-  it("gives the portrait a compact fallback within the 40px launcher", () => {
+  it("gives the portrait a compact fallback within the 48px launcher", () => {
     // The first mark was 20px of which the glyph used 46% — 9px of ink in a 40px
     // circle, which is why it looked like a speck. `jarvis-mark.test.ts` pins the
     // glyph's coverage; this pins the box it is given.
     const html = render({ open: false, onOpen: () => {}, locale: "en" });
     expect(html).toContain('class="size-6"');
-    expect(html).toContain("h-10 w-10");
+    expect(html).toContain("h-12 w-12");
   });
 
   it("localises its accessible name", () => {

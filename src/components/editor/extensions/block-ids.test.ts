@@ -9,6 +9,7 @@ import {
   blockIdsTransaction,
   ensureBlockIds,
   planBlockIds,
+  viewAnchors,
   type BlockIdFactory,
 } from "./block-ids";
 
@@ -166,6 +167,46 @@ describe("ensureBlockIds", () => {
         throw new Error("factory should not run");
       }),
     ).toEqual([]);
+  });
+});
+
+describe("custom block view anchors", () => {
+  const views = viewAnchors(new Set(["blockquote"]));
+  const wrap = (id: string | null, child: PMNode) => schema.node("blockquote", { id }, [child]);
+  const a = wrap("a", wrap("inside", paragraph("甲", "inner")));
+  const b = wrap("b", paragraph("乙"));
+  const state = EditorState.create({ doc: docOf(paragraph("文", "p"), a, b) });
+  const initial = views.init({}, state);
+
+  it("only decorates top-level custom views with a usable id", () => {
+    const spans = initial.find().map(({ from, to }) => [from, to]);
+    expect(spans).toEqual([[3, 3 + a.nodeSize], [3 + a.nodeSize, state.doc.content.size]]);
+    const noId = EditorState.create({ doc: docOf(wrap(null, paragraph())) });
+    expect(views.init({}, noId).find()).toEqual([]);
+    expect(views.apply(state.tr, initial)).toBe(initial);
+  });
+
+  it("maps typing before and inside a view, including replacement of composed text", () => {
+    for (const tr of [
+      state.tr.insertText("输入", 1),
+      state.tr.insertText("中", 6),
+      state.tr.insertText("美团", 6, 7),
+      state.tr.delete(6, 7),
+    ]) {
+      expect(views.apply(tr, initial).find()).toEqual(views.init({}, state.apply(tr)).find());
+    }
+  });
+
+  it("rebinds attributes after reordering, changing ids and turning into plain text", () => {
+    for (const tr of [
+      state.tr.replaceWith(3, state.doc.content.size, [b, a]),
+      state.tr.setNodeAttribute(3, "id", "copy"),
+      state.tr.replaceWith(3, 3 + a.nodeSize, paragraph("甲", "a")),
+    ]) {
+      const result = views.apply(tr, initial);
+      expect(result.find()).toEqual(views.init({}, state.apply(tr)).find());
+      expect(result.find()).not.toEqual(initial.find());
+    }
   });
 });
 

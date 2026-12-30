@@ -225,11 +225,30 @@ async function checkDelayedReferences(page, home, editor, sourceId) {
     release();
     await page.unroute("**" + path, hold);
   }
-  const references = page.waitForResponse(response => target(response.request()) && response.ok());
-  await open("note1");
-  await expect(note).toContainText("Editing with pending references");
-  const data = await (await references).json();
-  assert.ok(data.unlinked.some(item => item.id === sourceId));
+  const loadReferences = async () => {
+    const references = page.waitForResponse(response => target(response.request()) && response.ok());
+    await open("note1");
+    await expect(note).toContainText("Editing with pending references");
+    const data = await (await references).json();
+    assert.deepEqual(data.unlinked, []);
+    return data.linked;
+  };
+  // A plain-text title alone must never create a reference (J-051).
+  assert.equal((await loadReferences()).some(item => item.id === sourceId), false);
+  await page.goto(new URL(home + "/" + sourceId, page.url()).href, { waitUntil: "domcontentloaded" });
+  const source = page.locator('main [data-editor-page="' + sourceId + '"]' + editor);
+  await expect(source).toContainText("Before switching pages. Field notebook 2");
+  await source.locator("p").first().click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
+  await page.keyboard.insertText(" [[Field notebook 2");
+  const entry = page.locator('.mention-palette [data-entry="page"]').filter({ hasText: /Field notebook 2(?!\d)/ });
+  await expect(entry).toHaveCount(1);
+  const linked = page.waitForResponse(response => response.url().endsWith("/api/desktop/document") &&
+    response.request().method() === "POST" && response.request().headers()["x-latent-page"] === sourceId &&
+    response.request().postData()?.includes('"note1"'));
+  await entry.click();
+  assert.equal((await (await linked).json()).ok, true);
+  assert.equal((await loadReferences()).filter(item => item.id === sourceId).length, 1);
   const trigger = page.locator("main .document-backlinks");
   await expect(trigger).toBeAttached();
   await trigger.focus();

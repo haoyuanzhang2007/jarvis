@@ -31,3 +31,14 @@ const clientPlatform = () =>
 export function useIsMac(): boolean {
   return useSyncExternalStore(subscribe, clientPlatform, serverPlatform);
 }
+
+/** Spells shortcuts embedded in help prose and small action labels. */
+export function shortcutText(text: string, apple: boolean) {
+  if (apple) return text;
+  return text
+    .replace(/↩\uFE0E?/g, "⏎")
+    .replace(/(?:⇧\s*⌘|⌘\s*⇧)\s*([A-Z⏎])/g, "Ctrl+Shift+$1")
+    .replace(/⌘\s*\+?\s*([A-Z⏎回])/g, "Ctrl+$1")
+    .replaceAll("⌘", "Ctrl")
+    .replaceAll("⏎", "Enter");
+}

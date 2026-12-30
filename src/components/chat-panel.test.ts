@@ -32,6 +32,8 @@ vi.mock("next/navigation", () => ({
 
 import { TAG_PALETTE, type TagHue } from "@/lib/design-tokens";
 import { estimateTokens } from "@/lib/ai-context";
+import { ChatExecutionTarget } from "./chat-execution-target";
+import { readCodexStatus } from "./read-codex-status";
 import {
   ChatEmptyState,
   ChatMessageItem,
@@ -276,6 +278,49 @@ const render = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(element);
 
 const createdAt = new Date("2026-01-02T10:00:00Z");
+
+describe("Chat execution location", () => {
+  it("shows the current location and locks it while busy", () => {
+    const local = render(createElement(ChatExecutionTarget, {
+      target: "local", zh: true, disabled: false, onChange: vi.fn(),
+    }));
+    expect(local).toContain('aria-label="运行位置 · 本机"');
+    expect(local).not.toContain("disabled=");
+    const busy = render(createElement(ChatExecutionTarget, {
+      target: "cloud", zh: false, disabled: true, onChange: vi.fn(),
+    }));
+    expect(busy).toContain('aria-label="Run on · Cloud Agent"');
+    expect(busy).toContain('disabled=""');
+  });
+
+  it("marks only the turns that were sent to the cloud", () => {
+    const message = (role: string, meta?: ChatMessageMeta) => render(createElement(ChatMessageItem, {
+      role, meta, body: "Sample", slug: "demo", locale: "zh-CN", createdAt,
+    }));
+    expect(message("user", { executionTarget: "cloud" })).toContain("云 Agent");
+    expect(message("assistant", { provider: "codex", executionTarget: "cloud" })).toContain("云 Agent");
+    expect(message("assistant", { provider: "codex" })).not.toContain("云 Agent");
+  });
+
+  it("keeps default queries local and never retries an unavailable cloud account on this Mac", async () => {
+    const get = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", get);
+    try {
+      await readCodexStatus("ws");
+      const signal = new AbortController().signal;
+      await expect(readCodexStatus("ws", signal, "cloud")).rejects.toThrow();
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(get.mock.calls[0][0]).toBe("/api/desktop/codex-status");
+      expect(get).toHaveBeenLastCalledWith("/api/desktop/codex-status?target=cloud", expect.objectContaining({
+        cache: "no-store", signal, headers: { "x-latent-workspace": "ws" },
+      }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe("renderToStaticMarkup — a user message", () => {
   it("renders an end-aligned surface-2 bubble", () => {

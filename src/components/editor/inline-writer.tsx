@@ -1,5 +1,7 @@
 "use client";
 
+import { isCompositionKey, keepOpenDuringComposition } from "./use-composed-input";
+
 import { JarvisMark } from "@/components/brand/jarvis-mark";
 import { desktopLabel } from "@/lib/desktop-locale";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -249,6 +251,7 @@ export function InlineWriter({ editor, session, workspaceId, slug, locale, onDis
           else restoreFocus.current = false;
         }}
         onKeyDown={event => {
+          if (isCompositionKey(event.nativeEvent)) return;
           if (!busy && reply && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
@@ -256,6 +259,7 @@ export function InlineWriter({ editor, session, workspaceId, slug, locale, onDis
           }
         }}
         onEscapeKeyDown={event => {
+          if (keepOpenDuringComposition(event)) return;
           if (busy || language) {
             event.preventDefault();
             if (busy) stop();

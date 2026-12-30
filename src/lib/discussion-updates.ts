@@ -1,3 +1,5 @@
+import { isPageDeparting, whenPageActive } from "./page-departure";
+
 // Comments and database badges use the same channel. A successful server
 // action already delivered the current discussion to its author. Only other
 // windows need to read this page again.
@@ -78,17 +80,40 @@ export function discussionReader<T>(
     requested = false,
     closed = false,
     revision = 0;
+  let cancelResume: (() => void) | undefined;
+
+  function request() {
+    if (closed || cancelResume) return;
+    requested = true;
+    if (!running) void drain();
+  }
+
+  // Reload can interrupt a read that started on an active page. Avoid
+  // triggering a full router refresh from its failure handler on the way
+  // out. On return one fresh read covers all intervening notifications.
+  function pauseForNavigation() {
+    if (!isPageDeparting()) return false;
+    cancelResume = whenPageActive(() => {
+      cancelResume = undefined;
+      request();
+    });
+    return true;
+  }
+
   async function drain() {
     running = true;
     try {
       while (!closed && requested) {
         requested = false;
+        if (pauseForNavigation()) break;
         const start = revision;
+        const current = () =>
+          !closed && !requested && start === revision && !pauseForNavigation();
         try {
           const result = await read();
-          if (!closed && !requested && start === revision) accept(result);
+          if (current()) accept(result);
         } catch {
-          if (!closed && !requested && start === revision) onFailure();
+          if (current()) onFailure();
         }
       }
     } finally {
@@ -96,16 +121,16 @@ export function discussionReader<T>(
     }
   }
   return {
-    request() {
-      if (closed) return;
-      requested = true;
-      if (!running) void drain();
-    },
+    request,
     supersede() {
       revision++;
+      requested = false;
+      cancelResume?.();
+      cancelResume = undefined;
     },
     close() {
       closed = true;
+      cancelResume?.();
     },
   };
 }

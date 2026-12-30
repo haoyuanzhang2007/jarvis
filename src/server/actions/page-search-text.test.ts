@@ -89,6 +89,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/webhooks", () => ({ dispatchWebhooks: vi.fn(async () => {}) }));
 vi.mock("@/lib/activity", () => ({ logActivity: vi.fn(async () => {}) }));
 
+import { requireUser } from "@/lib/auth";
 import { getWorkspaceAccess } from "@/lib/permissions";
 import { createPageAction, startDatabaseAction } from "./pages";
 import {
@@ -187,6 +188,29 @@ describe("start a database on the current blank page", () => {
 });
 
 describe("pages.ts create paths", () => {
+  it.each([
+    ["zh", undefined, "新建数据库", "名称", "表格"],
+    ["zh", "New database", "New database", "名称", "表格"],
+    ["en", undefined, "New database", "Name", "Table"],
+  ])("creates only the primary field and requested view for a clean database (%s, %s)",
+    async (locale, title, expected, field, view) => {
+      vi.mocked(requireUser).mockResolvedValueOnce({ ...await requireUser(), locale });
+      db.workspaceFindUnique.mockResolvedValue({ slug: "demo-workspace" });
+      const result = await createPageAction({
+        workspaceId: "ws-1", type: "DATABASE", sourcePreset: "empty", title,
+      });
+      expect(result).toMatchObject({ ok: true, id: "created" });
+      expect(db.tx.page.create).toHaveBeenCalledOnce();
+      const record = dataOf(db.tx.page.create, 0);
+      expect(record.title).toBe(expected);
+      expectIndexed(record, pageSearchText(expected, null));
+      expect(db.tx.property.create).toHaveBeenCalledOnce();
+      expect(dataOf(db.tx.property.create, 0)).toMatchObject({ name: field, config: { primary: true } });
+      expect(db.tx.databaseView.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ name: view, type: "TABLE" })],
+      });
+    });
+
   it("indexes the blank database without inserting sample rows", async () => {
     db.workspaceFindUnique.mockResolvedValue({ slug: "demo-workspace" });
     db.pageCreate.mockResolvedValue({ id: "db-empty" });

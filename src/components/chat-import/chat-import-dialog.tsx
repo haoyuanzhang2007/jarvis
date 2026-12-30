@@ -11,6 +11,7 @@ import type {ImportReply,Summary} from "@/lib/chat-import/archive";
 import {ImportProblem,shareURL,validConversation,type Conversation,type ImportIssue} from "@/lib/chat-import/transcript";
 import {Markdown} from "@/components/markdown";
 import {focusInsertion,insertionMessage,insertIntoPage,canInsertIntoPage} from "@/lib/visuals/insert";
+import {privateChatLink} from "@/lib/chat-import/share-link";
 import {issues,makeReader,readPasted,requestChat} from "./reader";
 
 type Props={
@@ -81,7 +82,7 @@ export default function ChatImportDialog({workspaceId,locale,pageId,pageName,at,
     if(!returnToPaste.current||!field||conversation||loading)return;
     returnToPaste.current=false;
     field.focus({preventScroll:true});
-    if(shareURL(field.value))field.select();
+    if(shareURL(field.value)||privateChatLink(field.value))field.select();
   },[conversation,loading,issue]);
   function paste(e:ClipboardEvent<HTMLTextAreaElement>){
     const markup=e.clipboardData.getData("text/html");
@@ -100,7 +101,7 @@ export default function ChatImportDialog({workspaceId,locale,pageId,pageName,at,
       const result=await readPasted(workspaceId,value,html.current,controller.signal);
       if(!controller.signal.aborted)choose(result);
     }catch(e){
-      if(!controller.signal.aborted){
+      if(!controller.signal.aborted&&!(e instanceof DOMException&&e.name==="AbortError")){
         returnToPaste.current=true;
         setIssue(e instanceof ImportProblem?e.issue:"network");
       }
@@ -165,8 +166,8 @@ export default function ChatImportDialog({workspaceId,locale,pageId,pageName,at,
               {t("Show more messages","显示更多消息")} · {conversation.turns.length-peek}</button>}
           </div>
           {conversation.missing>0&&<p className="transcript-note">{t(
-            `${conversation.missing} ${conversation.missing===1?"item":"items"} without text will be skipped. This may include attachments or widgets.`,
-            `有 ${conversation.missing} 项内容无法以文字导入，包括附件或交互组件。`
+            `${conversation.missing} ${conversation.missing===1?"item":"items"} cannot be previewed here. Unavailable attachments keep their place in the conversation.`,
+            `有 ${conversation.missing} 项内容无法在此预览。暂时无法显示的附件会保留在对话原位。`
           )}</p>}
           {example&&<label className="transcript-check"><input type="checkbox" checked={render} onChange={e=>setRender(e.target.checked)}/>
            {t("Render HTML, SVG and Mermaid examples as visuals","将 HTML、SVG 和 Mermaid 代码示例渲染为交互图示")}</label>}
@@ -190,9 +191,9 @@ export default function ChatImportDialog({workspaceId,locale,pageId,pageName,at,
           </div>
           {mode==="paste"?<>
             <textarea ref={pasteField} aria-label={t("Conversation or share link","对话或分享链接")} className="transcript-input" value={value}
-              placeholder={t("Paste a conversation from ChatGPT, or a public chatgpt.com/share/ link…","粘贴从 ChatGPT 复制的对话，或公开的 chatgpt.com/share/ 链接…")}
+              placeholder={t("Paste a ChatGPT link or transcript…","粘贴 ChatGPT 对话链接或正文…")}
               onPaste={paste} onChange={e=>{setValue(e.target.value);html.current="";setIssue(undefined)}}/>
-            <p className="transcript-note">{shareURL(value)?t("Preview requests this public link without any login cookies.","预览时只读取这个公开链接，不携带登录信息。"):
+            <p className="transcript-note">{privateChatLink(value)?t("For the full card with images, paste the link on a blank line in the Jarvis desktop app. This preview imports text only.","在 Jarvis 桌面版 的空白段落粘贴链接，可导入含图片的对话卡片。此处预览只导入正文。"):shareURL(value)?t("Preview requests this public link without any login cookies.","预览时只读取这个公开链接，不携带登录信息。"):
               t("Include the speaker labels when copying. Private conversations can be pasted directly.","复制时保留发言人标记。私人对话可以直接粘贴。")}</p>
           </>:<>
             <input type="file" ref={file} hidden accept=".zip,.json,.html,.htm,.md,.txt" onChange={e=>{openFile(e.target.files?.[0]);e.target.value=""}}/>

@@ -1,5 +1,6 @@
 "use client";
 
+import { prepareRootCovers } from "@/lib/cover-preview";
 import { desktopLabel } from "@/lib/desktop-locale";
 import { useTabStrip, TabListMenu } from "./tab-strip";
 import { assistantHref,assistantPage,assistantTabId,assistantTabs,OPEN_CHAT_TAB,FIND_CHATS,chatScope,type ChatScope,type AssistantPage } from "@/lib/chat-location";
@@ -136,6 +137,7 @@ const Personalize = lazyClient(()=>import("./agent-personalization").then(m=>m.A
 export function WorkspaceShell({
   local=false,
   initialGuide=null,
+  canSyncOneDrive=false,
   sidebar,
   agentProfile,
   agentSkills,agents=NO_AGENTS,
@@ -173,6 +175,7 @@ export function WorkspaceShell({
   agentProfile?: AgentProfile;
   local?:boolean;
   initialGuide?:import("@/lib/local-guide").GuideStep | null;
+  canSyncOneDrive?:boolean;
   sidebar?: SidebarSnapshot;
   agentSkills?: AgentSkill[];agents?:AgentCard[];
   aiModel: string;
@@ -207,10 +210,12 @@ export function WorkspaceShell({
   const tree = useMemo(() => additions?.base === serverTree
     ? [...serverTree, ...additions.pages] : serverTree, [serverTree, additions]);
   const acceptPage = local && workspace.role === "OWNER" ? appendPage : null;
+  const [nativeDesktop, setNativeDesktop] = useState(false);
   const [nativeBar, setNativeBar] = useState(false);
   useLayoutEffect(() => {
     // A standalone browser may visit the desktop server, but only the actual
     // Mac webview needs room for the system traffic lights and drag handle.
+    setNativeDesktop(isTauri() && /^(Mac|Win)/i.test(navigator.platform));
     setNativeBar(isTauri() && /Mac/.test(navigator.platform));
   }, []);
   useDesktopTitlebar(nativeBar);
@@ -270,7 +275,7 @@ export function WorkspaceShell({
     [agentProfile,agents]);
   const [agentSettings,setAgentSettings]=useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const attachments = useAgentAttachments(workspace.id, nativeBar, chatModel.provider === "codex", locale, setChatOpen);
+  const attachments = useAgentAttachments(workspace.id, nativeDesktop, chatModel.provider === "codex", locale, setChatOpen);
   const [chatSkill,setChatSkill]=useState<string>();
   const [chatMode, setChatMode] = useState<"suggest">();
   const [chatDraft, setChatDraft] = useState("");
@@ -302,14 +307,19 @@ export function WorkspaceShell({
   // On desktop, prepare the editor after Home paints. This warms the shared
   // code only, without reading any page or racing the initial render.
   useEffect(() => {
-    if (!nativeBar || guideOpen || pathname !== "/w/" + workspace.slug) return;
+    if (!nativeDesktop || guideOpen || pathname !== "/w/" + workspace.slug) return;
     // WebKit may lack requestIdleCallback. A fixed fallback delay let the
     // first click race the editor bundle even after the cards were usable.
     preloadEditor();
-  }, [nativeBar, guideOpen, pathname, workspace.slug]);
+  }, [nativeDesktop, guideOpen, pathname, workspace.slug]);
+  useEffect(() => {
+    if (!local || workspace.role !== "OWNER" || !isDesktop() || guideOpen ||
+        pathname !== "/w/" + workspace.slug) return;
+    return prepareRootCovers(serverTree);
+  }, [local, workspace.role, workspace.slug, guideOpen, pathname, serverTree]);
   const [notices]=useNoticePrefs(workspace.id);
   useEffect(() => {
-    if (!nativeBar || !local || guideOpen || launched.current) return;
+    if (!nativeDesktop || !local || guideOpen || launched.current) return;
     // A reload only needs the modules. Reserve route prefetching for the
     // initial launch so an outgoing page never starts a queued navigation.
     const dispose = () => {
@@ -324,7 +334,7 @@ export function WorkspaceShell({
     window.addEventListener("beforeunload", dispose);
     window.addEventListener("pagehide", dispose);
     return dispose;
-  }, [nativeBar, local, guideOpen]);
+  }, [nativeDesktop, local, guideOpen]);
   const inbox=useInboxToggle(workspace.id,user.id,pathname,unreadCount);
   const inboxPage = local && pathname === "/w/" + workspace.slug + "/inbox";
   // Derive the document exclusively from the primary route. The address
@@ -1072,7 +1082,7 @@ export function WorkspaceShell({
             className="animate-fade"
             style={{
               // A ready local document must be readable on its very first frame.
-              animationDuration: local && pageId ? "0s" : "var(--dur-2)",
+              animationDuration: local && pageId ? "var(--dur-instant)" : "var(--dur-2)",
               animationFillMode: "backwards",
             }}
           >
@@ -1096,6 +1106,7 @@ export function WorkspaceShell({
         <LocalGuide
           key={"guide:" + workspace.id}
           first={guide.first}
+          canSyncOneDrive={canSyncOneDrive}
           workspace={workspace}
           name={user.name}
           locale={locale}
@@ -1107,7 +1118,7 @@ export function WorkspaceShell({
       {workspace.role !== "GUEST" && !fullChat && <ChatFab onIntent={preloadChatPanel} open={chatOpen} onOpen={() => setChatOpen(true)} locale={locale} />}
 
       {workspace.role !== "GUEST" && (
-        <ChatDock open={showingChat} routeFull={!!fullChat} onExitRoute={exitChatTab} prepareOnIdle={nativeBar ? ChatPanel.preload : undefined} locale={locale} onOverlayChange={setChatOverlay} onClose={() => setChatOpen(false)}>
+        <ChatDock open={showingChat} routeFull={!!fullChat} onExitRoute={exitChatTab} prepareOnIdle={nativeDesktop ? ChatPanel.preload : undefined} locale={locale} onOverlayChange={setChatOverlay} onClose={() => setChatOpen(false)}>
           <ChatPanel
             editorRequest={editorRequest} onClaimEditorRequest={()=>setEditorRequest(undefined)}
             requestedThreadId={activeChatId} requestedAgent={currentAgent}
@@ -1151,7 +1162,7 @@ export function WorkspaceShell({
           pageId={pageId}
           onCommands={() => {
             setQuickOpen(false);
-            if (nativeBar) router.push("/w/" + workspace.slug + COMMAND_SETTINGS);
+            if (nativeDesktop) router.push("/w/" + workspace.slug + COMMAND_SETTINGS);
             else setPaletteOpen(true);
           }}
           pages={searchablePages}

@@ -18,6 +18,19 @@
  * uses, and it keeps this module free of React.
  */
 
+import { matchesCombo } from "./keyboard-shortcuts";
+
+/** Run on the bubble phase, after focused controls have first refusal.
+ * In particular, a table uses Mod+R to fill a selection to the right. */
+export function shouldReloadWindow(
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" |
+    "defaultPrevented" | "isComposing" | "keyCode" | "repeat">,
+  isMac: boolean,
+) {
+  return !event.defaultPrevented && !event.repeat && !event.isComposing && event.keyCode !== 229 &&
+    (event.metaKey || event.ctrlKey) && matchesCombo("Mod+R", event, { isMac });
+}
+
 /** Every menu id the shell emits, in menu order. */
 export const SHELL_MENU_EVENTS = [
   "new-note",
@@ -28,6 +41,8 @@ export const SHELL_MENU_EVENTS = [
   "history-forward",
   "toggle-sidebar",
   "copy-page-name",
+  "paste-plain",
+  "paste-match",
   "new-tab",
   "reopen-tab",
   "close-tab",
@@ -40,6 +55,7 @@ export const SHELL_MENU_EVENTS = [
   "guide",
   "updates",
   "backup",
+  "reload",
   "check-update",
 ] as const;
 

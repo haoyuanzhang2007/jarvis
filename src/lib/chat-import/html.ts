@@ -166,7 +166,7 @@ function answerBody(node:Element){
 }
 
 /** parse5 is inert. No DOM construction, resource requests or script execution. */
-export function conversationsFromHTML(html:string,clipboard=false):Conversation[]{
+export function conversationsFromHTML(html:string,clipboard=false,onAttachment?:Parameters<typeof displayRows>[2]):Conversation[]{
   if(html.length>18_000_000)throw new ImportProblem("large");
   const tree=parse(html);
   const title=matches(tree,e=>e.tagName==="title")[0];
@@ -178,7 +178,7 @@ export function conversationsFromHTML(html:string,clipboard=false):Conversation[
     if(transcript){
       let data:unknown;
       try{data=JSON.parse(rawText(transcript))}catch{throw new ImportProblem("incomplete")}
-      return [displayRows(data,heading)];
+      return [displayRows(data,heading,onAttachment)];
     }
     for(const script of scripts.filter(e=>attr(e,"id")==="__NEXT_DATA__"||attr(e,"type")==="application/json")){
       try{
@@ -199,11 +199,13 @@ export function conversationsFromHTML(html:string,clipboard=false):Conversation[
     if(!role)continue;
     const messages=matches(n,e=>attr(e,"data-message-author-role")===role,hidden);
     const body=(messages.length?messages:[n]).map(answerBody).filter(Boolean).join("\n\n");
+    const before=missing;
     for(const files of matches(n,e=>has(e,"data-user-file-attachments"))){
       missing+=Math.max(1,matches(files,e=>attr(e,"role")==="listitem").length);
     }
     missing+=matches(n,e=>["canvas","iframe","video","audio"].includes(e.tagName)).length;
     if(body)turns.push({role,body});
+    else if(missing>before)turns.push({role,body:"",unavailable:Array(missing-before).fill("file")});
   }
   if(!turns.length){
     if(clipboard&&!transcript&&!nodes.length){

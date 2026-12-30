@@ -26,10 +26,11 @@ import {
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { arch, platform } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const standalone = join(root, ".next", "standalone");
@@ -190,6 +191,11 @@ export const REQUIRED_PAYLOAD = [
   [".next/static", "the built client assets"],
   ["node_modules/next", "Next's runtime (traced dependencies)"],
   ["public", "static files served by the app"],
+  ["public/vendor/pdfjs/cmaps/LICENSE", "the copyright notice for Adobe character maps"],
+  ...["CNS1", "GB1", "Japan1", "Korea1"].map((registry) => [
+    "public/vendor/pdfjs/cmaps/Adobe-" + registry + "-UCS2.bcmap",
+    "offline PDF character map for " + registry,
+  ]),
   ["prisma/schema.prisma", "the database schema"],
   ["start.cjs", "the boot wrapper (database → migrate → serve)"],
   ["docker-db.cjs", "the managed-database helper"],
@@ -197,6 +203,11 @@ export const REQUIRED_PAYLOAD = [
   ["agent-reader.mjs", "the local document reader"],
   ["agent-office.mjs", "the Office document editor"],
   ["node_modules/unpdf/dist/index.mjs", "the local PDF text extractor"],
+  ["node_modules/pdfkit/js/pdfkit.js", "PDF renderer for the Windows self-check"],
+  ["node_modules/pdfkit/js/pdfkit.node.mjs", "PDF renderer for the desktop server"],
+  ["node_modules/pdfkit/js/standard-fonts/Helvetica.cjs", "PDFKit standard font support"],
+  ["assets/fonts/NotoSansCJKsc-Regular.otf", "the offline CJK PDF font"],
+  ["assets/fonts/OFL.txt", "the bundled font license"],
   ["node_modules/sax/lib/sax.js", "the local Office text extractor"],
   ["allowed-origins.cjs", "the Server Action origin policy the wrapper recomputes at launch"],
   ["node_modules/@electric-sql/pglite", "the embedded PostgreSQL engine (WASM)"],
@@ -354,6 +365,18 @@ function copyRuntimeAssets() {
     console.log(`· bundled ${pkg} → ${mb(size(to))}`);
   }
 
+  // The route imports ESM while the native self-check uses the CommonJS
+  // entry. Node resolves the built-in fonts via package.json's internal
+  // #standard-fonts alias at runtime. Static tracing alone can miss those.
+  const kit = "node_modules/pdfkit";
+  for (const entry of [
+    "package.json", "LICENSE", "js/pdfkit.js", "js/pdfkit.node.mjs",
+    "js/standard-fonts", "js/data/sRGB_IEC61966_2_1.icc",
+  ]) {
+    cpSync(join(root, kit, entry), join(standalone, kit, entry), { recursive: true });
+  }
+  cpSync(join(root, "assets/fonts"), join(standalone, "assets/fonts"), { recursive: true });
+
   // Prisma's generated client keeps its engine outside node_modules/.prisma in
   // some layouts; make sure whichever exists is present in the bundle.
   const generatedFrom = join(root, "node_modules", ".prisma");
@@ -365,9 +388,9 @@ function copyRuntimeAssets() {
 
   // …and the CLI needs its own dependencies, which Next never traces (they are
   // only reachable from `node_modules/prisma`, not from the app).
-  const closure = bundlePackageClosure(["prisma"]);
+  const closure = bundlePackageClosure(["prisma", "pdfkit"]);
   if (closure.length) {
-    console.log(`· bundled the Prisma CLI's dependencies → ${closure.length} package(s)`);
+    console.log(`· bundled extra Prisma CLI and PDFKit dependencies → ${closure.length} package(s)`);
   }
 }
 
@@ -521,6 +544,53 @@ function stripRuntimeState() {
   }
 }
 
+// The Windows typesetter lives next to the runtime. Next's tracing can
+// otherwise pull the previous staged server back into itself on each build.
+// Keep the launch assets. No native build output belongs in the JS server.
+export function pruneTracedResources(payload) {
+  const shell = join(payload, "src-tauri");
+  if (existsSync(shell)) for (const name of readdirSync(shell)) {
+    if (name !== "dist") rmSync(join(shell, name), { recursive: true, force: true });
+  }
+  for (const platform of ["ios", "windows"]) {
+    rmSync(join(payload, platform), { recursive: true, force: true });
+  }
+}
+
+// Next emits absolute module identifiers on both sides of the RSC boundary.
+// Use one stable namespace for both. A dependency that actually opens a file
+// from its own package (such as PDFKit) must stay external to the JS bundles.
+export function relocateBuildPaths(contents, checkout = root) {
+  if (checkout.length < 4 || !/[\\/]/.test(checkout)) return contents;
+  const portable = checkout.replaceAll("\\", "/");
+  const win = /^[a-z]:\//i.test(portable);
+  const id = win ? "C:/jarvis" : "/jarvis";
+  const url = new URL("file:///");
+  url.pathname = (win ? "/" : "") + portable;
+  return contents
+    .replaceAll(url.href, win ? "file:///C:/jarvis" : "file:///jarvis")
+    .replaceAll(portable, id)
+    .replaceAll(JSON.stringify(checkout).slice(1, -1), id)
+    .replaceAll(checkout, id);
+}
+
+function relocatePayload(dir) {
+  for (const item of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, item.name);
+    if (item.isDirectory()) {
+      relocatePayload(path);
+    } else if (item.isFile() && /\.(?:js|mjs|cjs|json|ts|map|prisma)$/.test(item.name)) {
+      const raw = readFileSync(path, "utf8");
+      if (raw.includes("pdfkit/js/pdfkit.node.mjs") && raw.includes("file:///") &&
+          path.startsWith(join(standalone, ".next", "server"))) {
+        throw Error("Bundled PDFKit retained its build-time font loader. Check serverExternalPackages.");
+      }
+      const portable = relocateBuildPaths(raw);
+      if (raw !== portable) writeFileSync(path, portable, "utf8");
+    }
+  }
+}
+
 function main() {
   if (process.env.LATENT_SKIP_BUILD === "1") assertBuildIsFresh();
   else buildStandalone();
@@ -530,14 +600,19 @@ function main() {
   writeBootScript();
   stripDevelopmentEnv();
   stripRuntimeState();
+  pruneTracedResources(standalone);
   pruneForeignSharpBinaries();
+  relocatePayload(standalone);
   // …and after the copies, everything the installer ships must be present.
   assertPayload();
   copyNodeRuntime();
+  if (platform() === "win32") {
+    execFileSync(process.execPath, [join(root, "windows", "build-native.mjs")], {cwd:root, stdio:"inherit"});
+  }
   stageIntoTauri();
   console.log(`\nstandalone payload: ${mb(size(standalone))}`);
   console.log("next: npm run desktop:build");
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].replace(/\\/g, "/")}`).href;
+const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (invokedDirectly) main();

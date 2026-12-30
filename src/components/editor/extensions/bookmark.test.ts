@@ -28,6 +28,13 @@ describe("BookmarkCardSurface — loading", () => {
 });
 
 describe("BookmarkCardSurface — ready", () => {
+  it("places the site icon above the title and keeps the full address without a cover", () => {
+    const url = "https://jobs.example.org/open?id=8&campus=1";
+    const html = renderCard({ title: "招聘", description: "招聘", url, icon: "/icon.svg" });
+    expect(html).toMatch(/latent-bookmark-site.*latent-bookmark-favicon.*latent-bookmark-title.*招聘.*latent-bookmark-host.*open\?id=8&amp;campus=1/);
+    expect(html).not.toContain("latent-bookmark-desc");
+    expect(html).not.toContain("latent-bookmark-thumbnail");
+  });
   it("renders the token-based link card with its hover treatment", () => {
     const html = renderCard({
       url: "https://example.com/article",

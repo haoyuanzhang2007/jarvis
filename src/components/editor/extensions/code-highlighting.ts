@@ -1,6 +1,7 @@
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Node } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { documentFeatures } from "../document-features";
 import { common, createLowlight } from "lowlight";
 
 const grammar = createLowlight(common);
@@ -41,8 +42,7 @@ export function codeHighlighting() {
   const cache = new WeakMap<Node, Span[]>();
   function decorations(doc: Node) {
     const marks: Decoration[] = [];
-    doc.descendants((node, pos) => {
-      if (node.type.name !== "codeBlock") return !node.isTextblock;
+    for (const { node, pos } of documentFeatures(doc).code) {
       let spans = cache.get(node);
       if (!spans) {
         spans = tokenize(node);
@@ -52,8 +52,7 @@ export function codeHighlighting() {
       for (const span of spans) {
         marks.push(Decoration.inline(start + span.from, start + span.to, { class: span.classes }));
       }
-      return false;
-    });
+    }
     return DecorationSet.create(doc, marks);
   }
   return new Plugin<DecorationSet>({

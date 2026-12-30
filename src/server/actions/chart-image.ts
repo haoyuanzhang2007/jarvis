@@ -1,5 +1,6 @@
 "use server";
 
+import { supportsDesktopServices } from "@/lib/desktop-host";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -11,7 +12,7 @@ import { chartFileName, MAX_CHART_BYTES, validChartImage } from "@/server/chart-
  * slugs or filenames. The database and chart must belong to this owner. */
 export async function stageChartImageAction(databaseId:string, viewId:string, kind:"png"|"svg", input:FormData) {
   const no = {error:"Could not prepare this chart for download."};
-  if (process.platform!=="darwin" || !localMode() || !localRequest(await headers()) ||
+  if (!supportsDesktopServices() || !localMode() || !localRequest(await headers()) ||
     ![databaseId,viewId].every(s=>typeof s==="string" && /^[\w-]{1,128}$/.test(s)) ||
     !(input instanceof FormData) || (kind!=="png" && kind!=="svg")) return no;
   const file = input.get("chart");

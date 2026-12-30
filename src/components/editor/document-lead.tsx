@@ -43,7 +43,7 @@ function leadText(node: JSONContent, index: number, offset: number, ranges: read
 }
 
 /**
- * A short first screen for the period between HTML delivery and Tiptap
+ * Several screens of readable text for the period between HTML delivery and Tiptap
  * mounting. Use the existing page payload, with no second body request.
  * Leave complex blocks and all links to the editor. A following section
  * might be folded in local storage, which the server cannot read.
@@ -54,6 +54,9 @@ export function DocumentLead({ content, anchors = [] }: {
 }) {
   const doc = content as JSONContent | null;
   const blocks: ReactNode[] = [];
+  // Reserve a few screens for scrolling before hydration. Bound all three
+  // dimensions so a single huge paragraph or deeply marked run cannot
+  // duplicate the entire document in the HTML.
   let chars = 0;
   let pieces = 0;
   if (doc?.type === "doc" && Array.isArray(doc.content)) {
@@ -67,16 +70,16 @@ export function DocumentLead({ content, anchors = [] }: {
       }
     }
     for (const block of doc.content) {
-      if (blocks.length >= 24 || block?.attrs?.blockColor) break;
+      if (blocks.length >= 96 || block?.attrs?.blockColor) break;
       const heading = block?.type === "heading";
       if (!heading && block?.type !== "paragraph") break;
       const level = block.attrs?.level ?? 1;
       if (heading && (block.attrs?.toggleHeading || !Number.isInteger(level) || level < 1 || level > 4)) break;
       const inlines = block.content ?? [];
-      if (!Array.isArray(inlines) || pieces + inlines.length > 128) break;
+      if (!Array.isArray(inlines) || pieces + inlines.length > 512) break;
       pieces += inlines.length;
       for (const child of inlines) chars += child?.text?.length ?? 0;
-      if (chars > 5000) break;
+      if (chars > 20_000) break;
       const id = block.attrs?.id;
       const ranges: Range[] = [];
       if (unique.get(id)) {

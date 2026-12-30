@@ -86,6 +86,9 @@ describe("selection links", () => {
       "data:text/html,here",
       "//external.invalid",
       "http://test:pass@qa.invalid",
+      "mailto://example.org/person@site.test",
+      "tel:call-me",
+      "https:///malformed.example",
       "x\nlink",
     ])
       expect(safeLink(value)).toBeNull();

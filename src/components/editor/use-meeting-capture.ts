@@ -91,7 +91,7 @@ export function useMeetingCapture(
     receiver.current = { receive, fail, locale };
   }, [receive, fail, locale]);
   useEffect(() => {
-    const available = isTauri() && /Mac/.test(navigator.platform);
+    const available = isTauri() && /^(Mac|Win)/i.test(navigator.platform);
     setNative(available);
     if (!available) return;
     const stop = () => {
@@ -106,7 +106,17 @@ export function useMeetingCapture(
       if (evt.id !== current.id) return;
       current.alive = evt.kind === "confirm" ? Infinity : Date.now();
       const { locale, receive, fail } = receiver.current;
-      const label = (name: string) => desktopLabel(locale, name);
+      const label = (name: string) => {
+        if (/^win/i.test(navigator.platform)) {
+          const zh = locale.startsWith("zh");
+          if (name === "Computer audio") return zh ? "电脑声音" : name;
+          if ([failures.language,failures.model,failures.unsupported].includes(name))
+            return zh ? "请在 Windows 设置中安装与会议语言对应的语音识别包。" : "Install a Windows speech pack for this language in Settings.";
+          if (name === failures.system) return zh ? "无法录制电脑声音，请检查播放设备或仅使用麦克风。" : "Check your playback device or use only the microphone.";
+          if (name === failures.microphone) return zh ? "请在 Windows 隐私设置中允许桌面应用使用麦克风。" : "Allow desktop apps to access the microphone in Windows Settings.";
+        }
+        return desktopLabel(locale, name);
+      };
       const at =
         Number.isFinite(evt.at) && evt.at! >= 0 ? evt.at! : current.seconds;
       const text = typeof evt.text === "string" ? evt.text : "";
@@ -142,7 +152,7 @@ export function useMeetingCapture(
           evt.source === "mic"
             ? label("Microphone")
             : evt.source === "system"
-              ? label("Mac audio")
+              ? label(/^win/i.test(navigator.platform) ? "Computer audio" : "Mac audio")
               : "";
         const words = current.channels.finalize(current.words, channel, { at, text, speaker }, evt.end);
         setPartial(current.channels.partial);

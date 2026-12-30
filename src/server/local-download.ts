@@ -1,3 +1,5 @@
+import { windowsHost } from "@/lib/desktop-host";
+import { privateEntry } from "./desktop-files";
 import { randomBytes } from "node:crypto";
 import { mkdir, lstat, realpath, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -28,11 +30,11 @@ async function stage(file: Download, slug: string, page: boolean) {
     Buffer.byteLength(file.name) <= 180 && !file.name.startsWith(".") && !file.name.includes("..") &&
     !/[\\/:\p{Cc}\p{Cf}]/u.test(file.name), inactive);
   const data = process.env.LATENT_DATA_DIR;
-  check(localMode() && data && process.getuid && slug && !/[\r\n]/.test(slug), inactive);
+  check(localMode() && data && (windowsHost() || process.getuid) && slug && !/[\r\n]/.test(slug), inactive);
   const folder = join(await realpath(data), "agent-attachments");
-  await mkdir(folder, { recursive: true, mode: 0o700 });
+  if (!windowsHost()) await mkdir(folder, { recursive: true, mode: 0o700 });
   const info = await lstat(folder);
-  check(info.isDirectory() && info.uid === process.getuid() && !(info.mode & 0o077), inactive);
+  check(info.isDirectory() && privateEntry(info) && (await realpath(folder)) === folder, inactive);
   const token = randomBytes(32).toString("hex");
   const name = join(folder, token + ".download");
   const tag = page ? "page-export-v1:" : "";

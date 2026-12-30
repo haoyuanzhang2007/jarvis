@@ -12,7 +12,7 @@ export async function downloadLatex(
   pdf?: Blob,
 ) {
   try {
-    if (!isTauri() || !/Mac/.test(navigator.platform)) {
+    if (!isTauri() || !/^(Mac|Win)/i.test(navigator.platform)) {
       browserDownload(
         pdf ?? new Blob([source], { type: "application/x-tex;charset=utf-8" }),
         pdf ? "LaTeX.pdf" : "LaTeX.tex",

@@ -62,7 +62,13 @@ async function visit(browser, url, { path, target, paragraphs }) {
       .toBeGreaterThan(0);
     await page.waitForLoadState("networkidle");
     if (paragraphs) {
-      await expect(page.locator(target + " > p")).toHaveCount(paragraphs);
+      const counts = await page.locator(target).evaluate(el => ({
+        rows: el.editor.state.doc.childCount,
+        shown: el.querySelectorAll(":scope > p:not([data-page-gap])").length,
+        text: el.firstElementChild.innerText.length,
+      }));
+      assert.equal(counts.rows, paragraphs);
+      assert.ok(counts.shown > 0 && counts.text > 0);
       await expect(page.locator("main .document-lead")).toHaveCount(0);
     }
     const result = await page.evaluate(sample);

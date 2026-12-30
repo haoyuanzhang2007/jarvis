@@ -4,6 +4,17 @@ import type { FindMatch } from "./find-in-page";
 type Content = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
 type TextItem = Extract<Content["items"][number], { str: string }>;
 type TextStyle = Content["styles"][string];
+
+// A loopback app may pick a different port every time it starts. Use only
+// same-origin static assets, including for imported documents opened offline.
+export function pdfCharacterMaps() {
+  return {
+    cMapUrl: new URL("/vendor/pdfjs/cmaps/", window.location.origin).href,
+    cMapPacked: true,
+    useWorkerFetch: false,
+  } as const;
+}
+
 export type PdfRun = { start: number; item: TextItem; style?: TextStyle };
 export type PdfPageText = { text: string; runs: PdfRun[]; partial: boolean };
 type Measure = (text: string, family: string) => number;

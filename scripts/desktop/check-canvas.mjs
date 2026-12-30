@@ -3,6 +3,67 @@
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 
+async function checkWidgetComposition(page, tiles, settings, button) {
+  const name = page.locator(".dc-menu input").first();
+  const search = page.locator(".dc-menu input").last();
+  const label = tiles.last().locator("header strong");
+  const visible = tiles.last().locator(".dc-record").first();
+  async function compose(field, prefix, word, check) {
+    await field.focus();
+    await field.dispatchEvent("compositionstart", { data: "" });
+    for (const text of ["m", "mei'tuan"]) {
+      await field.evaluate((el, value) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+        el.dispatchEvent(new InputEvent("input", {
+          bubbles: true, isComposing: true, inputType: "insertCompositionText", data: value,
+        }));
+      }, prefix + text);
+      await expect(field).toHaveValue(prefix + text);
+      await check();
+    }
+    if (!word) {
+      await field.dispatchEvent("keydown", { key: "Escape", keyCode: 229, isComposing: true });
+      await expect(field).toBeFocused();
+    }
+    await field.evaluate((el, [prefix, word]) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, prefix + word);
+      el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: word }));
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: word }));
+    }, [prefix, word]);
+    await expect(field).toHaveValue(prefix + word);
+  }
+
+  const unchanged = () => expect(label).toHaveText("Field notes");
+  await compose(name, "Field notes", "", unchanged);
+  await compose(name, "Field notes", "美团", unchanged);
+  await expect(label).toHaveText("Field notes美团");
+  await expect(visible).toBeVisible();
+  await compose(search, "", "美团", () => expect(visible).toBeVisible());
+  await expect(visible).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
+
+  await button("Undo").click();
+  await expect(visible).toBeVisible();
+  await expect(label).toHaveText("Field notes美团");
+  await button("Undo").click();
+  await unchanged();
+  await button("Undo").click();
+  await expect(label).toHaveText("Field note");
+  await button("Redo").click();
+  await unchanged();
+  await button("Redo").click();
+  await expect(label).toHaveText("Field notes美团");
+  await button("Redo").click();
+  await expect(visible).toHaveCount(0);
+  await button("Undo").click();
+  await button("Undo").click();
+  await unchanged();
+  await settings.click();
+  await expect(name).toBeFocused();
+  await expect(search).toHaveValue("");
+}
+
 export async function checkCanvas(browser, url) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 928 },
@@ -159,11 +220,41 @@ export async function checkCanvas(browser, url) {
     await expect.poll(width).toBe(before);
     await button("Edit layout").click();
     await button("Add widget").click();
+    const outgoing = page.locator(".dc-menu:has(.dc-kinds)");
+    await outgoing.waitFor({ state: "visible" });
+    // Open settings as soon as the creation menu exits, while its delayed
+    // focus return can still steal the new input and dismiss the popover.
+    await outgoing.evaluate((menu) => {
+      const observer = new MutationObserver(() => {
+        if (menu.isConnected) return;
+        observer.disconnect();
+        const buttons = document.querySelectorAll(".dc-widget-menu");
+        buttons[buttons.length - 1].click();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
     await button("List", page.locator(".dc-kinds")).click();
-    await surface.locator(".dc-widget-menu").last().click();
-    await page.locator(".dc-menu input").first().fill("Field notes");
+    await expect(tiles).toHaveCount(4);
+    await expect(outgoing).toHaveCount(0);
+    const settings = surface.locator(".dc-widget-menu").last();
+    const name = page.locator(".dc-menu input").first();
+    await expect(name).toBeFocused();
+    await page.keyboard.type("Field");
+    await page.evaluate(() => new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    ));
+    await page.keyboard.type(" notes");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("Field notes");
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeFocused();
+    await settings.click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("Field notes");
+    await checkWidgetComposition(page, tiles, settings, button);
     await page.locator(".dc-menu input").last().fill("Record 25");
     await page.keyboard.press("Escape");
+    await expect(settings).toBeFocused();
     await save("Done");
     await create("Custom");
     const iframe = surface.locator("iframe");
@@ -192,6 +283,40 @@ export async function checkCanvas(browser, url) {
     await expect(
       page.locator("aside#assistant-panel .assistant-input"),
     ).toHaveValue(/custom view/i);
+    const blank = await context.newPage();
+    blank.on("pageerror", (error) => errors.push(error.name));
+    try {
+      await blank.goto(url + "/w/personal", { waitUntil: "networkidle" });
+      await blank.locator("#sidebar-new").click();
+      await blank.getByRole("menuitem", { name: "New database", exact: true }).click();
+      const title = blank.locator("textarea.latent-page-title").first();
+      const grid = blank.locator(".db-grid");
+      await expect(blank.locator(".database-content")).toHaveAttribute("data-view", "TABLE");
+      await expect(blank.locator(".db-tab")).toHaveCount(1);
+      await expect(grid.locator("thead .db-header-menu")).toHaveCount(1);
+      await expect(grid.locator("thead")).toContainText("Name");
+      await expect(title).toHaveAttribute("placeholder", "New database");
+      await expect(title).toHaveValue("");
+      await expect(title).toBeFocused();
+      for (const text of ["课堂记录", ""]) {
+        await title.fill(text);
+        const write = blank.waitForResponse(response =>
+          response.url() === url + "/api/desktop/document" &&
+          response.request().method() === "PATCH",
+        );
+        await blank.keyboard.press("Enter");
+        const response = await write;
+        assert.equal(response.status(), 200);
+        assert.equal(response.request().postDataJSON().title, text || "New database");
+        await expect(title).toBeFocused();
+        await blank.reload({ waitUntil: "networkidle" });
+        await expect(title).toHaveValue(text);
+        await expect(grid).toBeVisible();
+        await expect(grid.locator("tr[data-db-row]")).toHaveCount(0);
+      }
+    } finally {
+      await blank.close();
+    }
     assert.equal(turns, 0);
     assert.deepEqual(errors, []);
     return {
@@ -203,6 +328,9 @@ export async function checkCanvas(browser, url) {
       undo: true,
       custom: true,
       draft: true,
+      popoverFocus: true,
+      widgetComposition: true,
+      emptyDatabase: true,
       turns,
     };
   } finally {

@@ -1,9 +1,11 @@
 "use client";
 
+import { isCompositionKey, keepOpenDuringComposition } from "./use-composed-input";
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer } from "react";
 import type { Editor } from "@tiptap/react";
 import { createPortal } from "react-dom";
-import { TableMap } from "@tiptap/pm/tables";
+import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import {
   ArrowDown,ArrowLeft,ArrowRight,ArrowUp,CircleX,Columns2,Copy,GripHorizontal,
   GripVertical,PaintRoller,Plus,Rows2,Trash2,
@@ -25,7 +27,7 @@ import {
 
 type Point={x:number;y:number};
 type Bounds=Point&{width:number;height:number};
-type Frame=TableTarget&{bounds:Bounds;active:(Bounds&{clipPath:string})|null;row:Point;column:Point;top:number;left:number;addRow:boolean;addColumn:boolean;clip:Bounds};
+type Frame=TableTarget&{bounds:Bounds;active:(Bounds&{clipPath:string})|null;selectedAxis:Axis|null;row:Point;column:Point;top:number;left:number;addRow:boolean;addColumn:boolean;clip:Bounds};
 type Open=AxisTarget&Point;
 type Drag={source:Open;add:boolean;pointer:Point;steps:number;destination:number|null;line:Bounds|null};
 
@@ -87,7 +89,13 @@ function measure(editor:Editor,target:TableTarget,cell:CellBox,selection:CellBox
   const bounds={x:box.left,y:box.top,width:box.width,height:box.height};
   const addColumn=!!point&&point.x>=box.right-13&&point.x<box.right+32&&point.y>=box.top&&point.y<=box.bottom;
   const addRow=!!point&&point.y>=box.bottom-10&&point.y<box.bottom+32&&point.x>=box.left&&point.x<=box.right;
-  return {pos:target.pos,node:target.node,bounds,active:marker,top:cell.top,left:cell.left,addColumn,addRow,
+  const cells = editor.state.selection;
+  let selectedAxis: Axis | null = null;
+  if (!point && selection && cells instanceof CellSelection && cells.$anchorCell.pos !== cells.$headCell.pos) {
+    if (cells.isRowSelection() && cell.top === selection.top && cell.top + 1 === selection.bottom) selectedAxis = "row";
+    else if (cells.isColSelection() && cell.left === selection.left && cell.left + 1 === selection.right) selectedAxis = "column";
+  }
+  return {pos:target.pos,node:target.node,bounds,active:marker,selectedAxis,top:cell.top,left:cell.left,addColumn,addRow,
     row:{x:Math.max(viewport.left,box.left)+.5,y:current.y+current.height/2},
     column:{x:current.x+current.width/2,y:box.top+.5},
     clip:{x:left,y:top,width:right-left,height:bottom-top}} satisfies Frame;
@@ -125,9 +133,11 @@ function AxisMenu({target,locale,act,close}:{
   return <DropdownMenu open onOpenChange={next=>{if(!next)close(!outside.current);}}>
     <DropdownMenuTrigger asChild><span aria-hidden className="fixed h-0 w-0" style={{left:target.x,top:target.y}}/></DropdownMenuTrigger>
     <DropdownMenuContent className="block-action-menu table-axis-menu" side={row?"right":"bottom"} align="start"
+      onEscapeKeyDown={keepOpenDuringComposition}
       sideOffset={9} alignOffset={-9} collisionPadding={12} sticky="always"
       onCloseAutoFocus={event=>event.preventDefault()} onPointerDownOutside={()=>{outside.current=true;}}
       onKeyDownCapture={event=>{
+        if (isCompositionKey(event.nativeEvent)) return;
         if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="d"&&canReorder(target.node)){
           event.preventDefault();event.stopPropagation();choose({action:"duplicate"});
         }
@@ -402,12 +412,13 @@ export function TableControls({editor,locale}:{editor:Editor;locale:string}){
     },
   });
   const grip=(axis:Axis)=>{
-    if((menu&&menu.axis!==axis)||drag?.add)return null;
+    if((menu&&menu.axis!==axis)||drag?.add||(!menu&&!drag&&frame.selectedAxis&&frame.selectedAxis!==axis))return null;
     const point=frame[axis],row=axis==="row";
     const Grip=row?GripVertical:GripHorizontal;
     const label=row?(zh?"行操作":"Row actions"):(zh?"列操作":"Column actions");
     return <button type="button" data-table-grip={axis} aria-haspopup="menu" title={label} aria-label={label}
       aria-expanded={menu?.axis===axis} data-dragging={drag?.source.axis===axis||undefined}
+      data-selected={frame.selectedAxis===axis||undefined}
       style={{left:point.x,top:point.y}} {...events(axis)}><span className="table-grip-mark"><Grip/></span></button>;
   };
   const clip=frame.clip;

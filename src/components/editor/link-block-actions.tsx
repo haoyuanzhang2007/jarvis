@@ -106,6 +106,7 @@ export function LinkBlockActions({
         className="focus-ring"
         aria-label={edit}
         title={edit}
+        onMouseDown={(event) => event.preventDefault()}
         onClick={onEdit}
       >
         <Pencil />
@@ -208,14 +209,14 @@ export function linkBlockAttrs(editor:Block["editor"],attrs?:{url?:string;provid
 
 export function useLinkEditing({editor,node}:Block) {
   const id=node.attrs.id;
-  const [editing,setEditing]=useState(()=>!!id&&pending.get(editor)===id);
+  const [editing,setEditing]=useState<boolean | "creating">(()=>id&&pending.get(editor)===id?"creating":false);
   useLayoutEffect(()=>{
     if(id&&pending.get(editor)===id){
       pending.delete(editor);
-      setEditing(true);
+      setEditing("creating");
     }
   },[id,editor]);
-  return [editing,setEditing] as const;
+  return [!!editing,setEditing,editing==="creating"] as const;
 }
 
 export function EmptyLinkBlock({kind,locale,open,provider}:{
@@ -233,9 +234,9 @@ export function EmptyLinkBlock({kind,locale,open,provider}:{
   </div>;
 }
 
-export function LinkBlockForm({block,locale,value,error,onChange,onSubmit,onDismiss,embed,editing,placeholder,upload,compact}:{
+export function LinkBlockForm({block,locale,value,error,onChange,onSubmit,onDismiss,embed,editing,placeholder,upload,compact,creating}:{
   block:Block; locale:string; value:string; error:string|null; onChange:(value:string)=>void;
-  onSubmit:()=>void; onDismiss:()=>void; embed?:boolean; editing:boolean;
+  onSubmit:()=>void; onDismiss:()=>void; embed?:boolean; editing:boolean; creating?:boolean;
   placeholder:string; upload?:(file:File)=>void; compact?:{title:string;action:string};
 }){
   const {editor,getPos}=block;
@@ -265,10 +266,13 @@ export function LinkBlockForm({block,locale,value,error,onChange,onSubmit,onDism
     if(!visible)return;
     const frame=requestAnimationFrame(()=>{
       if(file)panel.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({preventScroll:true});
-      else input.current?.focus({preventScroll:true});
+      else {
+        input.current?.focus({preventScroll:true});
+        if (editing) input.current?.select();
+      }
     });
     return ()=>cancelAnimationFrame(frame);
-  },[file,panel,visible]);
+  },[editing,file,panel,visible]);
 
   if(!placement)return null;
   const action=compact?compact.action:editing?(zh?"保存":"Save"):embed?(zh?"嵌入链接":"Embed link"):(zh?"创建书签":"Create bookmark");
@@ -296,6 +300,9 @@ export function LinkBlockForm({block,locale,value,error,onChange,onSubmit,onDism
       if(event.nativeEvent.isComposing||event.keyCode===229)return;
       if(event.key==="Escape"){
         event.preventDefault();close();
+        // Cancel only the fresh slash insertion. Dismissing an edit, or
+        // reopening a saved empty slot, must leave the original block intact.
+        if (creating && !block.node.attrs.url) changeCard(block, "empty", "");
         if(!editor.isDestroyed)editor.view.focus();
       }else if(event.key==="Tab"){
         const controls=Array.from(event.currentTarget.querySelectorAll<HTMLElement>("input:not([hidden]),button:not(:disabled):not([tabindex='-1'])"));

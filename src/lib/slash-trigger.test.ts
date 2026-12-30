@@ -35,6 +35,15 @@ describe("editor slash command range", () => {
   ])("leaves literal %s alone", (input) => {
     expect(slashTrigger(input)).toBeNull();
   });
+  it.each(["/ 书签", "／\u00a0书签", "/\u3000书签"])("targets a spaced IME commit only at its open slash %s", input => {
+    const line = "📝 " + input;
+    expect(slashTrigger(line, 3)).toEqual({ query: "书签", length: 4 });
+    expect(slashTrigger(line, 0)).toBeNull();
+    expect(slashTrigger(line)).toBeNull();
+  });
+  it.each(["/ ", "/ 4", "/  书签", "/ tab", "/\t书签", "/ 书/本"])("respects literal input during composition %s", input => {
+    expect(slashTrigger(input, 0)).toBeNull();
+  });
   it("wraps, jumps and does not consume unhandled keys", () => {
     expect(nextSlashItem("ArrowUp", 0, 3)).toBe(2);
     expect(nextSlashItem("ArrowDown", 2, 3)).toBe(0);

@@ -138,7 +138,7 @@ export function ShareForm({ schema, zh, patch, properties, sharing, workspaceSlu
           {!schema.accepting ? (zh ? "已关闭" : "No access") : url ? (zh ? "拥有链接的任何人" : "Anyone with the link") :
             (zh ? "有编辑权限的工作区成员" : "Workspace members with edit access")}
         </p>
-        {local && <p>{zh ? "当前服务仅在此 Mac 上可用。" : "This local link works only on this Mac."}</p>}
+        {local && <p>{zh ? "当前服务仅在这台电脑上可用。" : "This local link works only on this computer."}</p>}
         {!!unsupported && <p>{zh ? `${unsupported} 道题需要登录，公开表单将自动隐藏。` :
           `${unsupported} question(s) require sign-in and stay hidden on the public form.`}</p>}
         <button type="button" className="db-settings-link" disabled={busy || url === undefined || (!url && (!hasPublic || !schema.accepting))}

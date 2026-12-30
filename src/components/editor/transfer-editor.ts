@@ -47,7 +47,9 @@ const changed = "A page changed. Select the blocks again.";
 
 /** The same transaction can be reversed from either page. Re-resolve the
  * live editor for each invocation, not the one from before navigation. */
-export async function applyTransfer(workspaceId: string, intent: TransferIntent) {
+export async function applyTransfer(
+  workspaceId: string, intent: TransferIntent,
+): Promise<{ error: string } | { receipt: TransferReceipt; anchor?: string }> {
   const from = "from" in intent ? intent.from.id : intent.fromId;
   const to = "to" in intent ? intent.to.id : intent.toId;
   const ids = [from, to];

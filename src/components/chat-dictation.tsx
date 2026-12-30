@@ -12,7 +12,7 @@ import { clockTime, meetingData } from "@/lib/meeting-notes";
 import { dictatedText, insertDictation } from "@/lib/chat-dictation";
 import { useMeetingCapture } from "./editor/use-meeting-capture";
 
-/** Only the native Mac surface can offer dictation. Reusing the recognizer
+/** Only the native desktop app can offer dictation. Reusing the recognizer
  * keeps one microphone lease across meetings and chat. Partial results never
  * enter chat history, model routing or the controlled textarea. */
 export function ChatDictation({
@@ -21,8 +21,10 @@ export function ChatDictation({
   disabled,
   onActive,
   apply,
+  reason = false,
 }: {
   locale: string;
+  reason?: boolean;
   field: RefObject<HTMLTextAreaElement | null>;
   disabled: boolean;
   onActive: (active: boolean) => void;
@@ -100,13 +102,13 @@ export function ChatDictation({
   });
   if (!native) return null;
   if (!active) {
-    const label = zh ? "听写" : "Dictate";
+    const label = reason && zh ? "语音输入" : zh ? "听写" : "Dictate";
     return (
       <button
         className="shell-icon focus-ring chat-mic"
         type="button"
         aria-label={label}
-        title={zh ? "在这台 Mac 上听写" : "Dictate on this Mac"}
+        title={zh ? "在这台电脑上听写" : "Dictate on this computer"}
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
@@ -131,6 +133,7 @@ export function ChatDictation({
         }}
       >
         <Mic aria-hidden />
+        {reason && <span>{label}</span>}
       </button>
     );
   }
@@ -190,7 +193,7 @@ export function ChatDictation({
           onClick={() => command("stop")}
           disabled={!ready}
           aria-label={zh ? "结束并插入草稿" : "Finish and insert in draft"}
-          title={zh ? "插入聊天草稿" : "Insert in draft"}
+          title={zh ? (reason ? "插入收藏理由" : "插入聊天草稿") : "Insert in draft"}
         >
           <Check />
         </button>

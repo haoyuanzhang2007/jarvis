@@ -1,13 +1,17 @@
 //! A user can give one chat turn access to specific documents. The
-//! webview never gets a path, file contents or an OS command. Only AppKit
+//! webview never gets a path, file contents or an OS command. Only the native picker
 //! selects paths. The local server consumes each private grant once.
+#[cfg(target_os = "macos")]
 use objc2::MainThreadMarker;
+#[cfg(target_os = "macos")]
 use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+#[cfg(target_os = "macos")]
 use objc2_foundation::{NSArray, NSString};
 use rand::RngCore;
 use serde::Serialize;
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Write};
+#[cfg(target_os = "macos")]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,7 +25,7 @@ const MEDIA: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "avif", "mp4", "mov", "webm", "mp3", "m4a", "aac", "ogg",
     "wav", "flac",
 ];
-const MAX_FILES: usize = 5;
+pub(crate) const MAX_FILES: usize = 5;
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_AGE: Duration = Duration::from_secs(30 * 60);
 const EVENT: &str = "agent://attachments";
@@ -72,14 +76,22 @@ fn editable_document(path: &Path, size: u64, mode: u32) -> bool {
             || (matches!(suffix.as_str(), "docx" | "pptx" | "xlsx") && size <= 2 * MAX_BYTES))
 }
 
-fn private_folder(data: &Path) -> io::Result<PathBuf> {
+pub(crate) fn private_folder(data: &Path) -> io::Result<PathBuf> {
     let folder = data.join("agent-attachments");
-    match DirBuilder::new().mode(0o700).create(&folder) {
+    #[cfg_attr(windows, allow(unused_mut))]
+    let mut builder = DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    match builder.create(&folder) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(e),
     }
+    #[cfg(windows)]
+    crate::windows_files::protect(&folder)?;
+    #[cfg(unix)]
     let meta = fs::symlink_metadata(&folder)?;
+    #[cfg(unix)]
     if !meta.is_dir() || meta.mode() & 0o077 != 0 || meta.uid() != fs::metadata(data)?.uid() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
@@ -110,13 +122,40 @@ fn private_folder(data: &Path) -> io::Result<PathBuf> {
     Ok(folder)
 }
 
+fn exclusive_output() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    options
+}
+
 fn grant(data: &Path, folder: &Path, slug: &str, selected: &Path) -> io::Result<Attachment> {
+    #[cfg(windows)]
+    let (path, data_dir, identity) = {
+        use crate::windows_files::{checked_file, normal_path};
+        let path = normal_path(selected)?;
+        let real = normal_path(&selected.canonicalize()?)?;
+        let data = normal_path(&data.canonicalize()?)?;
+        let lower = real.to_string_lossy().to_lowercase();
+        if path.to_string_lossy().to_lowercase() != lower
+            || Path::new(&lower).starts_with(data.to_string_lossy().to_lowercase())
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let (_, info) = checked_file(selected)?;
+        (real, data, info)
+    };
+    #[cfg(windows)]
+    let data = data_dir.as_path();
+    #[cfg(unix)]
     let path = selected.canonicalize()?;
     let meta = fs::symlink_metadata(selected)?;
+    #[cfg(unix)]
+    if meta.nlink() != 1 || meta.mode() & 0o7111 != 0 || meta.uid() != fs::metadata(folder)?.uid() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     if !meta.is_file()
-        || meta.nlink() != 1
-        || meta.mode() & 0o7111 != 0
-        || meta.uid() != fs::metadata(folder)?.uid()
         || !is_document(&path, data, meta.len())
         || !is_document(selected, data, meta.len())
     {
@@ -131,19 +170,38 @@ fn grant(data: &Path, folder: &Path, slug: &str, selected: &Path) -> io::Result<
     rand::rngs::OsRng.fill_bytes(&mut bytes);
     let handle = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
     // Numeric inode values on APFS can be larger than JS safe integers.
-    let editable = editable_document(&path, meta.len(), meta.mode());
+    #[cfg(unix)]
+    let (mode, dev, ino, modified) = (
+        meta.mode(),
+        meta.dev(),
+        meta.ino(),
+        i128::from(meta.mtime()) * 1_000_000_000 + i128::from(meta.mtime_nsec()),
+    );
+    #[cfg(windows)]
+    let (mode, dev, ino, modified) = {
+        // libuv exposes the low volume serial and the 64-bit NTFS file ID.
+        let ft = identity.ftLastWriteTime;
+        let ticks = (i128::from(ft.dwHighDateTime) << 32) | i128::from(ft.dwLowDateTime);
+        (
+            if meta.permissions().readonly() {
+                0
+            } else {
+                0o200
+            },
+            identity.dwVolumeSerialNumber,
+            (u64::from(identity.nFileIndexHigh) << 32) | u64::from(identity.nFileIndexLow),
+            (ticks - 116_444_736_000_000_000) * 100,
+        )
+    };
+    let editable = editable_document(&path, meta.len(), mode);
     let descriptor = serde_json::json!({
         "path": path.to_str().ok_or(io::ErrorKind::InvalidInput)?,
-        "slug": slug, "dev": meta.dev().to_string(), "ino": meta.ino().to_string(),
-        "modified": (i128::from(meta.mtime()) * 1_000_000_000 + i128::from(meta.mtime_nsec())).to_string(),
+        "slug": slug, "dev": dev.to_string(), "ino": ino.to_string(),
+        "modified": modified.to_string(),
         "size": meta.len(), "editable": editable,
     });
     let target = folder.join(format!("{handle}.grant"));
-    let mut file = OpenOptions::new()
-        .mode(0o600)
-        .create_new(true)
-        .write(true)
-        .open(&target)?;
+    let mut file = exclusive_output().open(&target)?;
     if let Err(e) = file
         .write_all(descriptor.to_string().as_bytes())
         .and_then(|_| file.sync_all())
@@ -159,6 +217,7 @@ fn grant(data: &Path, folder: &Path, slug: &str, selected: &Path) -> io::Result<
     })
 }
 
+#[cfg(target_os = "macos")]
 fn choose(mtm: MainThreadMarker) -> Option<(Vec<PathBuf>, usize)> {
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseDirectories(false);
@@ -237,7 +296,13 @@ pub fn request<R: Runtime>(app: &AppHandle<R>, label: &str) {
         let app = handle.clone();
         let submitted = handle.run_on_main_thread(move || {
             let selected = current(&app, &label).and_then(|slug| {
+                #[cfg(target_os = "macos")]
                 let (paths, count) = choose(MainThreadMarker::new()?)?;
+                #[cfg(windows)]
+                let (paths, count) = crate::windows_files::choose(
+                    app.get_webview_window(&label)?.hwnd().ok()?.0,
+                    &[TEXT, DOCUMENTS, MEDIA].concat(),
+                )?;
                 Some((slug, paths, count))
             });
             PICKING.store(false, Ordering::Release);
@@ -284,10 +349,12 @@ fn take_download(data: &Path, slug: &str, handle: &str) -> io::Result<(String, V
     let folder = private_folder(data)?;
     let source = folder.join(format!("{handle}.download"));
     let meta = fs::symlink_metadata(&source)?;
+    #[cfg(unix)]
+    if meta.nlink() != 1 || meta.mode() & 0o7177 != 0 || meta.uid() != fs::metadata(&folder)?.uid()
+    {
+        return Err(denied());
+    }
     if !meta.is_file()
-        || meta.nlink() != 1
-        || meta.mode() & 0o7177 != 0
-        || meta.uid() != fs::metadata(&folder)?.uid()
         || meta.len() > MAX_PAGE_EXPORT + 512
         || !meta
             .modified()?
@@ -296,8 +363,13 @@ fn take_download(data: &Path, slug: &str, handle: &str) -> io::Result<(String, V
     {
         return Err(denied());
     }
+    #[cfg(windows)]
+    let (file, _) = crate::windows_files::checked_file(&source)?;
+    #[cfg(unix)]
     let file = fs::File::open(&source)?;
+    #[cfg(unix)]
     let opened = file.metadata()?;
+    #[cfg(unix)]
     if !opened.is_file() || opened.dev() != meta.dev() || opened.ino() != meta.ino() {
         return Err(denied());
     }
@@ -374,6 +446,41 @@ fn save_copy(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
+    #[cfg(windows)]
+    if name.contains(['<', '>', '|', '"', '?', '*'])
+        || matches!(
+            name.split('.')
+                .next()
+                .unwrap_or_default()
+                .trim_end()
+                .to_ascii_uppercase()
+                .as_str(),
+            "CON"
+                | "NUL"
+                | "AUX"
+                | "PRN"
+                | "COM1"
+                | "COM2"
+                | "COM3"
+                | "COM4"
+                | "COM5"
+                | "COM6"
+                | "COM7"
+                | "COM8"
+                | "COM9"
+                | "LPT1"
+                | "LPT2"
+                | "LPT3"
+                | "LPT4"
+                | "LPT5"
+                | "LPT6"
+                | "LPT7"
+                | "LPT8"
+                | "LPT9"
+        )
+    {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     let (stem, ext) = name.rsplit_once('.').ok_or(io::ErrorKind::InvalidInput)?;
     for n in 0..1000 {
         let target = if n == 0 {
@@ -381,18 +488,14 @@ fn save_copy(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         } else {
             folder.join(format!("{stem} ({n}).{ext}"))
         };
-        let mut file = match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&target)
-        {
+        let mut file = match exclusive_output().open(&target) {
             Ok(f) => f,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         };
         if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
             // Do not remove another file if the destination changed mid-write.
+            #[cfg(unix)]
             if let (Ok(a), Ok(b)) = (file.metadata(), fs::symlink_metadata(&target)) {
                 if a.dev() == b.dev() && a.ino() == b.ino() {
                     let _ = fs::remove_file(target);
@@ -429,6 +532,7 @@ pub fn download<R: Runtime>(app: &AppHandle<R>, label: &str, handle: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     #[test]
@@ -465,12 +569,7 @@ mod tests {
         let token = "e".repeat(64);
         let source = folder.join(format!("{token}.download"));
         let create = |text: &str| {
-            let mut f = OpenOptions::new()
-                .create_new(true)
-                .write(true)
-                .mode(0o600)
-                .open(&source)
-                .unwrap();
+            let mut f = exclusive_output().open(&source).unwrap();
             f.write_all(text.as_bytes()).unwrap();
         };
         create("personal\n测试.csv\nA,B\n1,2");
@@ -591,6 +690,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_a_single_regular_document_produces_a_pathless_handle() {
         let root =

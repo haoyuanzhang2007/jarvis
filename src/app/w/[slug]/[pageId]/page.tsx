@@ -1,3 +1,5 @@
+import { shelfDiscussion, type ShelfDiscussion } from "@/lib/shelf";
+import { routeSeed } from "@/lib/document-chunks";
 import { localMode } from "@/lib/local-mode";
 import { localOwnerDocument } from "@/server/queries/local-document";
 import { Suspense, type ReactNode } from "react";
@@ -36,7 +38,7 @@ export default async function PageRoute({
   searchParams,
 }: {
   params: Promise<{ slug: string; pageId: string }>;
-  searchParams?: Promise<{ comment?: string | string[] }>;
+  searchParams?: Promise<{ comment?: string | string[]; shelf?: string; v?: string }>;
 }) {
   const { slug, pageId } = await params;
   const query = (await searchParams) ?? {};
@@ -58,7 +60,7 @@ export default async function PageRoute({
   const pageReadAt = Date.now();
   const local = localMode();
   const localOwner = local && access.role === "OWNER" && workspace.ownerId === user.id && !scope && directory;
-  const snapshot = localOwner
+  const snapshot = localOwner && !process.env.NEXT_PUBLIC_COLLAB_URL
     ? await localOwnerDocument(workspace.id, pageId, user.id)
     : null;
   const page = snapshot?.page ?? await getPageDetail(pageId);
@@ -106,6 +108,14 @@ export default async function PageRoute({
     if (!allowed || !allowed.has(pageId)) notFound();
   }
 
+  if (isDatabase && localOwner && !query.v && !query.comment && query.shelf !== "table") {
+    const { shelfRoot } = await import("@/server/shelf/pages");
+    if (await shelfRoot(workspace.id) === page.id) {
+      const { Shelf } = await import("@/components/shelf/shelf");
+      return <Shelf key={workspace.id} workspaceId={workspace.id} slug={slug} locale={locale} title={page.title} />;
+    }
+  }
+
   // The database list is a page list, so it carries the guest read scope: a
   // guest never receives the title of a database whose rows they cannot read.
   // Non-guests have no scope (`null`) and keep the whole workspace.
@@ -114,7 +124,7 @@ export default async function PageRoute({
   const [sourceIds, database, breadcrumbTrail, following, databases, userWorkspaces, members, pagePermissions, teamspaces, editSource, creator] = await Promise.all([
     isDatabase ? attachedSourceIds(page.id, workspace.id, guestReadScope) : [],
     page.type === "DATABASE" ? getDatabase(page.id, guestReadScope, { rowLimit: 100 }) : Promise.resolve(null),
-    getAncestorTrail(workspace.id, page.id, page.parentId),
+    snapshot?.breadcrumbTrail ?? getAncestorTrail(workspace.id, page.id, page.parentId),
     snapshot?.following ?? prisma.pageFollow.findUnique({
       where: { userId_pageId: { userId: user.id, pageId: page.id } },
       select: { id: true },
@@ -164,6 +174,7 @@ export default async function PageRoute({
     (snapshot?.parentDatabase ?? databases.some(candidate => candidate.id === page.parentId)) &&
     (!databasePageScope || databasePageScope.has(page.id)) ? page.parentId : null;
   let rowProperties: ReactNode = null;
+  let saved: ShelfDiscussion | undefined;
   if (parentDatabaseId) {
     const parent = await prisma.page.findUnique({
       where: { id: parentDatabaseId, workspaceId: workspace.id, deletedAt: null, type: "DATABASE" },
@@ -176,7 +187,12 @@ export default async function PageRoute({
     if (parent && rights.read) {
       const data = await getDatabase(parentDatabaseId, guestReadScope, { rowId: page.id });
       const row = data.rows.find(item => item.id === page.id);
-      if (row) {
+      if (row && localOwner) {
+        saved = shelfDiscussion(data.properties,
+          id => row.propertyValues.find(cell => cell.propertyId === id)?.value,
+          row.title, editable && rights.edit && !parent.locked);
+      }
+      if (row && !saved) {
         const { RowPageProperties } = await import("@/components/database/database-surface");
         rowProperties = (
           <RowPageProperties
@@ -235,7 +251,9 @@ export default async function PageRoute({
         workspaceId={workspace.id}
         workspaceSlug={workspace.slug}
         breadcrumbTrail={breadcrumbTrail}
-        initialContent={page.content}
+        seed={routeSeed(page.content, localOwner)}
+        directoryJson={snapshot?.directory ? JSON.stringify(snapshot.directory) : undefined}
+        pageVersion={localOwner ? page.updatedAt.toISOString() : undefined}
         desktopReadAt={localOwner ? pageReadAt : undefined}
         emptyReviewAt={local && access.role === "OWNER" && page.suggestionSession === null ? pageReadAt : undefined}
         commentAnchors={commentAnchors}
@@ -282,6 +300,7 @@ export default async function PageRoute({
       )}
     >
       <PageTitle
+        database={Boolean(database)}
         localInfo={local ? {
           userId: user.id, name: user.name, avatarUrl:user.avatarUrl,
           createdAt:page.createdAt.toISOString(), createdBy:creator?.name ?? page.createdBy?.name ?? user.name,
@@ -327,7 +346,8 @@ export default async function PageRoute({
       <DiscussionDocument key={page.id} pageId={page.id} userId={user.id} initial={comments}>
       <DeferredCommentPanel
         alongsideEditor={!database}
-        recordPage={!!rowProperties}
+        recordPage={!!rowProperties || !!saved}
+        saved={saved}
         locale={locale}
         pageId={page.id}
         workspaceId={workspace.id}

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Root-owned, fixed entry point. Never evaluate SSH input as a command.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+cd /opt/jarvis-agent
+mode=$1
+case "$mode" in
+  run) cmd=(/opt/jarvis-agent/bin/node --max-old-space-size=144 /opt/jarvis-agent/worker.cjs) ;;
+  login) cmd=(/opt/jarvis-agent/bin/codex login --device-auth) ;;
+  *) exit 64 ;;
+esac
+busy() { printf '%s\n' '{"type":"error","code":"busy"}'; exit 75; }
+# Hold the lock until the transient unit finishes. A fixed systemd unit name
+# also prevents overlap if SSH disappears while the unit is still stopping.
+exec 9>/run/jarvis-agent.lock
+flock -n 9 || busy
+test "$(systemctl show -p ActiveState --value jarvis-agent.service)" = inactive || busy
+test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs
+for controller in cpu memory io pids; do
+  grep -qw "$controller" /sys/fs/cgroup/cgroup.controllers || exit 78
+done
+# Load average also counts tasks waiting for I/O. Sample idle CPU directly,
+# excluding iowait and steal, and separately check sustained CPU and I/O stalls.
+sample() { awk '/^cpu / {print $2+$3+$4+$5+$6+$7+$8+$9, $5; exit}' /proc/stat; }
+read -r total idle < <(sample)
+sleep 1
+read -r total2 idle2 < <(sample)
+(( total2 > total && (idle2-idle)*4 >= total2-total && (idle2-idle)*$(nproc) >= total2-total )) || busy
+awk '/MemAvailable/ && $2 >= 4194304 {ok=1} END{exit !ok}' /proc/meminfo || busy
+for path in /var/lib /opt; do
+  test "$(df -Pm "$path" |awk 'NR==2{print $4}')" -ge 40960 || busy
+done
+for resource in cpu:30 memory:1 io:5; do
+  awk -v threshold="${resource#*:}" '/^some /{split($2,v,"=");ok=(v[2]+0 < threshold)} END{exit !ok}' "/proc/pressure/${resource%:*}" || busy
+done
+if [[ "$mode" == run ]]; then printf '%s\n' '{"type":"starting"}'; fi
+exec systemd-run --quiet --collect --wait --pipe --unit=jarvis-agent \
+  -p DynamicUser=yes -p User=jarvis-agent -p StateDirectory=jarvis-agent -p StateDirectoryMode=0700 \
+  -p RuntimeDirectory=jarvis-agent -p RuntimeDirectoryMode=0700 -p WorkingDirectory=/run/jarvis-agent \
+  -p CPUQuota=20% -p CPUWeight=idle -p Nice=19 -p IOWeight=1 -p IOSchedulingClass=idle \
+  -p MemoryHigh=384M -p MemoryMax=512M -p MemorySwapMax=0 -p TasksMax=48 -p LimitCORE=0 \
+  -p RuntimeMaxSec=300 -p TimeoutStopSec=3 -p KillMode=control-group -p OOMScoreAdjust=800 \
+  -p UMask=0077 -p NoNewPrivileges=yes -p ProtectHome=yes -p PrivateTmp=yes -p PrivateDevices=yes \
+  -p ProtectSystem=strict -p ProtectKernelTunables=yes -p ProtectKernelModules=yes \
+  -p ProtectControlGroups=yes -p ProtectProc=invisible -p RestrictSUIDSGID=yes -p RestrictRealtime=yes \
+  -p 'CapabilityBoundingSet=' -p 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6' \
+  -p 'InaccessiblePaths=-/opt/example-private-service -/var/lib/example-private-service -/var/lib/docker -/run/docker.sock -/etc/example-private-service -/srv' \
+  -p 'IPAddressDeny=127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/10 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7' \
+  -p 'IPAddressAllow=127.0.0.53/32' \
+  /usr/bin/env -i PATH=/opt/jarvis-agent/bin:/usr/bin:/bin LANG=C.UTF-8 \
+  HOME=/run/jarvis-agent TMPDIR=/run/jarvis-agent CODEX_HOME=/var/lib/jarvis-agent \
+  CODEX_SQLITE_HOME=/run/jarvis-agent TOKIO_WORKER_THREADS=2 RAYON_NUM_THREADS=2 \
+  "${cmd[@]}"

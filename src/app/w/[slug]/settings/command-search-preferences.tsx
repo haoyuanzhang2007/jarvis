@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useIsMac } from "@/lib/use-is-mac";
 import { Switch } from "@/components/ui/switch";
 import {
   commandKeyLabel,
@@ -53,6 +54,17 @@ type RowName =
 
 export function CommandSearchPreferences({ locale }: { locale: string }) {
   const lang = locale.startsWith("zh") ? 1 : 0;
+  const apple = useIsMac();
+  const platformText = (text: string) =>
+    apple
+      ? text
+      : text
+          .replace("⌘, another modifier", "Ctrl, Shift or Alt")
+          .replace("⌘、另一个修饰键", "Ctrl、Shift 或 Alt")
+          .replaceAll("menu bar", "system tray")
+          .replaceAll("菜单栏", "系统托盘")
+          .replace("from the top right of your screen", "from the taskbar")
+          .replace("屏幕右上角", "任务栏");
   const [data, setData] = useState<CommandResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -129,7 +141,7 @@ export function CommandSearchPreferences({ locale }: { locale: string }) {
   });
   const alert = error && (
     <p role="alert" className="settings-shortcut-error">
-      {(explanation[error] ?? explanation.unavailable)[lang]}
+      {platformText((explanation[error] ?? explanation.unavailable)[lang])}
     </p>
   );
   if (!data) return alert;
@@ -140,8 +152,10 @@ export function CommandSearchPreferences({ locale }: { locale: string }) {
       data-setting={name}
     >
       <div>
-        <div className="settings-choice-title">{choices[name].title[lang]}</div>
-        <p>{choices[name].description[lang]}</p>
+        <div className="settings-choice-title">
+          {platformText(choices[name].title[lang])}
+        </div>
+        <p>{platformText(choices[name].description[lang])}</p>
       </div>
       <div className="settings-desktop-controls">{controls}</div>
     </div>
@@ -153,7 +167,7 @@ export function CommandSearchPreferences({ locale }: { locale: string }) {
     <Switch
       checked={p[field]}
       size="sm"
-      aria-label={choices[name].title[lang]}
+      aria-label={platformText(choices[name].title[lang])}
       disabled={pending}
       onCheckedChange={(value) => void save(field, value)}
     />
@@ -164,7 +178,7 @@ export function CommandSearchPreferences({ locale }: { locale: string }) {
       className="settings-shortcut-input"
       data-recording={record === field || undefined}
       aria-pressed={record === field}
-      aria-label={choices[name].title[lang]}
+      aria-label={platformText(choices[name].title[lang])}
       disabled={pending}
       onClick={(event) => {
         event.currentTarget.focus();

@@ -1,5 +1,7 @@
 "use client";
 
+import { isCompositionKey, keepOpenDuringComposition } from "./use-composed-input";
+
 import { useWorkspacePages } from "@/components/workspace-pages";
 import { childPageRow, pageRowToText } from "./page-row";
 import { prepareTransform } from "./toggle-edit";
@@ -322,7 +324,9 @@ export function BubbleToolbar({
   const escape=useRef(false);
   const popupEvents={
     "data-selection-layer":"",
-    onEscapeKeyDown:()=>{ escape.current=true },
+    onEscapeKeyDown:(event: KeyboardEvent)=>{
+      if (!keepOpenDuringComposition(event)) escape.current=true;
+    },
     onCloseAutoFocus:(event:Event)=>{
       event.preventDefault();
       if(!escape.current)return;
@@ -386,6 +390,9 @@ export function BubbleToolbar({
   },[editor]);
 
   useEffect(()=>{
+    // An intercepted peek can dispose the previous editor before this
+    // lazy toolbar's passive effect runs. Its view proxy has no DOM then.
+    if (editor.isDestroyed) return;
     const root = editor.view.dom;
     let frame=0;
     const open=(event:Event)=>{
@@ -645,7 +652,7 @@ export function BubbleToolbar({
             <label><span>{desktopLabel(locale,"Display text")}</span>
               <input type="text" aria-label={t(locale,"link")} value={link.title}
                 onChange={event=>dispatchLink({type:"setTitle",value:event.target.value})}
-                onKeyDown={event=>{if(event.key==="Enter"&&!event.nativeEvent.isComposing){
+                onKeyDown={event=>{if(event.key==="Enter"&&!isCompositionKey(event.nativeEvent)){
                   event.preventDefault();
                   applyLink();
                 }}} />

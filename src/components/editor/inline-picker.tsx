@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
+import { isHistoryTransaction } from "@tiptap/pm/history";
+import type { Transaction } from "@tiptap/pm/state";
+import { separateInsertion } from "./edit-history";
+import { dismissTrigger, triggerDismissed } from "./dismissed-trigger";
 import { createPortal } from "react-dom";
 import { lazyClient } from "@/components/ui/lazy-client";
 import { useFloatingHost } from "@/components/ui/floating-layer";
@@ -40,8 +44,9 @@ export function InlinePicker({locale,editor,workspaceId}: {locale:string;editor:
     let composing=false;
     let mounted=true;
     let frame=0;
-    const check=(event?:{transaction:{getMeta:(key:string)=>unknown}})=>{
+    const check=(event?:{transaction:Transaction})=>{
       if(editor.isDestroyed||composing||editor.view.composing)return;
+      if(event && isHistoryTransaction(event.transaction))return close();
       if(!editor.isFocused)return close();
       const previous=live.current;
       if(previous?.query && source.current && editor.state.selection.empty &&
@@ -57,13 +62,14 @@ export function InlinePicker({locale,editor,workspaceId}: {locale:string;editor:
             const item=items.find(entry=>entry.name===key);
             if(!item||!mounted||editor.isDestroyed||!editor.isEditable||editor.state.doc!==doc||
                 !editor.state.selection.empty||editor.state.selection.from!==to+1||editor.view.composing)return;
-            editor.commands.insertContentAt({from,to:to+1},{type:"inlineEmoji",attrs:item});
+            editor.chain().command(separateInsertion).insertContentAt({from,to:to+1},{type:"inlineEmoji",attrs:item}).run();
           });
           return close();
         }
       }
       const next=readEmoji(editor);
       const explicit=event?.transaction.getMeta("latent:inline-emoji");
+      if(next && !explicit && triggerDismissed(editor.state,next.from))return close();
       if(!next||(!next.query&&!explicit&&live.current?.from!==next.from))return close();
       source.current??=listEmojiAction(workspaceId).catch(()=>({items:[],edit:false}));
       live.current=next;
@@ -94,12 +100,16 @@ export function InlinePicker({locale,editor,workspaceId}: {locale:string;editor:
     const now=readEmoji(editor);
     close();
     if(!now||now.from!==range.from||now.to!==range.to||now.query!==range.query)return;
-    editor.chain().focus().insertContentAt({from:now.from,to:now.to},typeof value==="string"?value:{type:"inlineEmoji",attrs:value}).run();
+    editor.chain().focus().command(separateInsertion).insertContentAt({from:now.from,to:now.to},typeof value==="string"?value:{type:"inlineEmoji",attrs:value}).run();
   };
   return createPortal(<div ref={panel} className="article-emoji-picker surface-raised" role="dialog"
     aria-label={locale.startsWith("zh")?"插入表情":"Insert emoji"}
     style={{...placement.style,zIndex:Z.popover}}
     onMouseDown={event=>{if(!(event.target as Element).closest("form"))event.preventDefault();}}>
-    <Choices source={source.current} editor={editor} workspaceId={workspaceId} locale={locale} query={range.query} insert={insert} close={close}/>
+    <Choices source={source.current} editor={editor} workspaceId={workspaceId} locale={locale} query={range.query} insert={insert}
+      close={() => {
+        if (!editor.isDestroyed && !editor.view.composing) dismissTrigger(editor.view,range.from);
+        close();
+      }}/>
   </div>,host??document.body);
 }

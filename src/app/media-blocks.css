@@ -341,12 +341,43 @@
   container: bookmark / inline-size;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 11px;
   background: var(--bg);
   box-shadow: none;
   transition: background-color var(--dur-control) var(--ease-default);
 }
 .latent-bookmark-card:hover { background: var(--hover-color); }
+.latent-editor .ProseMirror .node-bookmark + .node-bookmark .latent-bookmark { margin-block-start: 16px; }
+.latent-editor .ProseMirror .node-bookmark.ProseMirror-selectednode { background: transparent; }
+.latent-editor .ProseMirror .latent-bookmark { position: relative; }
+/* Paint one continuous selection over the favicon, thumbnail and gutter.
+   The card's own neutral border and the document layout stay unchanged. */
+.latent-editor .ProseMirror .node-bookmark.latent-block-selected .latent-bookmark::after,
+.latent-editor .ProseMirror-focused .node-bookmark:is(.latent-range-atom,.ProseMirror-selectednode) .latent-bookmark::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 4px;
+  pointer-events: none;
+  background: var(--editor-block-selection);
+}
+.latent-editor .ProseMirror-focused .node-image.latent-range-atom .latent-image-figure::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--selection-soft);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .latent-editor .ProseMirror-focused .latent-range-atom {
+    outline: 2px solid Highlight;
+  }
+}
+.latent-bookmark-card:has(.latent-bookmark-link:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 :is(.latent-editor .ProseMirror, .latent-doc-renderer) .latent-bookmark-link {
   display: flex;
   align-items: stretch;
@@ -359,10 +390,16 @@
   cursor: pointer;
 }
 .latent-bookmark-link .latent-bookmark-text {
-  padding: 12px 14px;
-  min-height: 80px;
-  gap: 4px;
-  justify-content: center;
+  padding: 19px 24px 14px;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+}
+.latent-bookmark-site {
+  display: grid;
+  justify-content: start;
+  color: var(--muted);
+  line-height: 1;
 }
 .latent-bookmark-link .latent-bookmark-title,
 .latent-bookmark-host > span {
@@ -370,13 +407,23 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.latent-bookmark-link .latent-bookmark-title { line-height: 20px; font-size: 14px; font-weight: 500; }
+.latent-bookmark-link .latent-bookmark-title {
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
 .latent-bookmark-link .latent-bookmark-desc {
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 13px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
-.latent-bookmark-link .latent-bookmark-host { margin-top: 4px; font-size: 12px; line-height: 17px; gap: 6px; }
+.latent-bookmark-link .latent-bookmark-host {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: color-mix(in srgb, var(--muted) 92%, var(--bg));
+}
 .latent-bookmark-thumbnail {
   position: relative;
   flex: 0 0 32%;
@@ -393,31 +440,56 @@
   object-fit: cover;
   border-radius: 0;
 }
-.latent-bookmark-link .latent-bookmark-host :is(img.latent-bookmark-favicon, svg) {
-  flex: none;
-  width: 14px;
-  height: 14px;
+.latent-bookmark-link .latent-bookmark-site :is(img.latent-bookmark-favicon, svg) {
+  grid-area: 1 / 1;
+  width: 21px;
+  height: 21px;
   margin: 0;
   object-fit: contain;
-  border-radius: 2px;
+  border-radius: 4px;
+}
+.latent-bookmark-site svg + img.latent-bookmark-favicon {
+  opacity: 0;
 }
 @container bookmark (max-width: 340px) {
   .latent-bookmark-link { flex-direction: column-reverse; }
+  .latent-bookmark-link .latent-bookmark-text { padding: 14px 16px 12px; }
   .latent-bookmark-thumbnail { max-width: none; flex: none; aspect-ratio: 2.4; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .latent-bookmark-card[aria-busy=true] .latent-bookmark-host svg { animation: spin var(--dur-pulse) linear infinite; }
+  .latent-bookmark-card[aria-busy=true] .latent-bookmark-site .lucide-loader-circle {
+    animation: spin var(--dur-pulse) var(--ease-linear) infinite;
+  }
 }
 :is(.latent-bookmark-actions, .latent-embed-actions):not(:empty) {
   border-radius:6px; gap:0; overflow:hidden; border:1px solid var(--border);
   background:var(--bg); box-shadow:var(--shadow-1);
+  pointer-events: none;
 }
 :is(.latent-bookmark-actions, .latent-embed-actions) button {
   display:grid;place-items:center; width:28px;height:25px; padding:0;
   border-radius:0; border:0;
 }
 :is(.latent-bookmark-actions, .latent-embed-actions) button + button { border-inline-start:1px solid var(--border); }
-:is(.latent-bookmark-actions, .latent-embed-actions) button svg { width:15px; height:15px; }
+:is(.latent-bookmark-actions, .latent-embed-actions) button svg {
+  width:15px; height:15px;
+  /* Send the event to the actual control so the editor does not select
+     the card while the pointer is over a path in its icon. */
+  pointer-events: none;
+}
 :is(.latent-bookmark-actions, .latent-embed-actions) button:is(:hover,[data-state=open]) { background:var(--surface-2); }
-:is(.latent-bookmark-actions, .latent-embed-actions):is(:focus-within,:has([data-state=open])) { opacity:1; }
+/* Keep reveal states outside the components layer. The generated utilities
+   set opacity: 0 and would otherwise win even against a hovered card. */
+.latent-bookmark-card:is(:hover, :focus-within) > .latent-bookmark-actions,
+.latent-embed-frame:is(:hover, :focus-within) > .latent-embed-actions,
+:is(.latent-bookmark-actions, .latent-embed-actions):has([data-state=open]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) and (pointer: coarse) {
+  :is(.latent-bookmark-actions, .latent-embed-actions):not(:empty) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
 

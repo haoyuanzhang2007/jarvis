@@ -1,12 +1,19 @@
+import { supportsDesktopServices, windowsHost } from "@/lib/desktop-host";
 import type { BlockDoc, RichNode } from "./blocks";
 import { pageSearchText } from "./search";
 
 /** A real, editable page. Only created at first boot, never refreshed over user edits. */
-export function localGuidePage(locale: string, legacy = false) {
+export function localGuidePage(locale: string, legacy: boolean | "beforeSync" = false) {
   const zh = locale === "zh";
+  const localize = (text: string) => !windowsHost() ? text : text
+    .replaceAll("⌘ ⇧ M", "Ctrl Shift M").replaceAll("⌘ K", "Ctrl K")
+    .replaceAll("两台 Mac", "两台设备").replaceAll("two Macs", "two devices")
+    .replaceAll("这台 Mac", "这台电脑").replaceAll("另一台 Mac", "另一台设备")
+    .replaceAll("this Mac", "this PC").replaceAll("other Mac", "other device")
+    .replaceAll("菜单栏", "任务栏").replaceAll("menu bar", "taskbar");
   const paragraph = (text: string): RichNode => ({
     type: "paragraph",
-    content: text
+    content: localize(text)
       .split("`")
       .filter(Boolean)
       .map((value, i) => ({
@@ -18,7 +25,7 @@ export function localGuidePage(locale: string, legacy = false) {
   const heading = (text: string): RichNode => ({
     type: "heading",
     attrs: { level: 2 },
-    content: [{ type: "text", text }],
+    content: [{ type: "text", text: localize(text) }],
   });
   const title = zh ? "开始使用 Jarvis" : "Getting started";
   const content: BlockDoc = {
@@ -70,10 +77,40 @@ export function localGuidePage(locale: string, legacy = false) {
   };
   // Block ids are scoped to the page. Stable ids let an untouched guide
   // switch language and accept exact-range comments before the first edit.
-  if (!legacy) {
+  if (legacy !== true) {
     content.content.forEach((block, index) => {
       block.attrs = { ...block.attrs, id: "blk_guide_" + index };
     });
+  }
+  // Keep the original ids stable for comments on the rest of the starter note.
+  if (!legacy && supportsDesktopServices()) {
+    const sync = [
+      heading(zh ? "用 OneDrive 同步两台 Mac" : "Sync two Macs with OneDrive"),
+      paragraph(
+        zh
+          ? "打开「设置」→「OneDrive 同步」，选择这台 Mac 已登录的 OneDrive 目录，点「开始同步」。把恢复码单独存入密码管理器，再点「启用同步」。"
+          : "In Settings, open OneDrive sync. Choose your OneDrive folder and select Set up sync. Save the recovery code in a password manager before you select Enable sync.",
+      ),
+      paragraph(
+        zh
+          ? "在另一台 Mac 上使用相同的账号和连接方式，点「连接已有工作区」。输入恢复码，核对工作区和页面数，再点「合并并同步」。"
+          : "On your other Mac, use the same account and connection method. Choose Join existing workspace, enter your recovery code and check the workspace and page count before selecting Merge and sync.",
+      ),
+      paragraph(
+        zh
+          ? "离线也可以写。联网后打开 Jarvis，点页面右上角的云朵查看状态。「已写入同步目录」表示已保存到这台 Mac。切换设备前，再到菜单栏确认 OneDrive 已上传完成。遇到冲突可在同步设置中选择保留的版本。"
+          : "You can write offline. Reopen Jarvis when online and check the cloud icon on the page. Saved to OneDrive folder means saved on this Mac. Check the OneDrive menu bar icon for upload completion before switching devices. Resolve conflicts in sync settings.",
+      ),
+      paragraph(
+        zh
+          ? "同步也会传递删除操作。请另外备份重要资料，妥善保管恢复码。"
+          : "Deletions sync too. Keep a separate backup of important notes and protect your recovery code.",
+      ),
+    ];
+    sync.forEach((block, index) => {
+      block.attrs = { ...block.attrs, id: "blk_guide_sync_" + index };
+    });
+    content.content.splice(content.content.findIndex(block => block.type === "horizontalRule"), 0, ...sync);
   }
   return { title, content, searchText: pageSearchText(title, content) };
 }

@@ -38,6 +38,14 @@ describe("markdown block → class map", () => {
 });
 
 describe("renderToStaticMarkup — a markdown answer", () => {
+  it("keeps continuation paragraphs and breaks inside the original item", () => {
+    const text = "- first  \n  second\n  7. child\n\n  after\n- last";
+    const body = renderToStaticMarkup(createElement(Markdown, { text }));
+    expect(body.replace(/<\/?span[^>]*>/g, "")).toMatch(
+      /first<br\s*\/?>second[\s\S]*<ol start="7"[\s\S]*child[\s\S]*<\/ol><p[^>]*>after<\/p><\/li>/,
+    );
+  });
+
   const text = [
     "## Heading",
     "",

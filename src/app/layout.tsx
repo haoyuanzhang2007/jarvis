@@ -37,6 +37,7 @@ import "./skills.css";
 import "./desktop-print.css";
 import "@xyflow/react/dist/style.css";
 import { JarvisLaunch } from "@/components/brand/jarvis-launch";
+import { JarvisLaunchFlag } from "@/components/brand/jarvis-launch-flag";
 import { ThemeProvider } from "@/components/theme-provider";
 import { DesktopThemeSync } from "@/components/desktop-theme-sync";
 import { DesktopShellBridge } from "@/components/desktop-shell-bridge";
@@ -122,13 +123,7 @@ export default async function RootLayout({
     >
       <body className="min-h-screen bg-bg text-fg">
         {desktop && <>
-          {/* WebKit can paint a streamed document before CSS :target resolves.
-              Set only the presentation flag before the first visible element. */}
-          {nonce && <script nonce={nonce}>{`if(location.hash==='#jarvis-launch'){
-            const root=document.documentElement;
-            root.dataset.jarvisLaunch='1';
-            root.style.setProperty('--launch-phase',-(Date.now()%2900)+'ms');
-          }`}</script>}
+          {nonce && <JarvisLaunchFlag nonce={nonce} />}
           <JarvisLaunch zh={locale.startsWith("zh")} />
         </>}
         <ThemeProvider nonce={nonce} defaultTheme={defaultTheme}>

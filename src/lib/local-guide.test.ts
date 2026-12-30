@@ -1,3 +1,4 @@
+import { supportsDesktopServices, windowsHost } from "@/lib/desktop-host";
 import { describe, expect, it } from "vitest";
 import { defaultLocalNames, guideStep, initialLocale, validGuideName } from "./local-guide";
 import { localGuidePage } from "./local-guide-page";
@@ -36,7 +37,15 @@ describe("local setup", () => {
     expect(ids).toEqual(localGuidePage("zh").content.content.map(block => block.attrs?.id));
     expect(localGuidePage(locale, true).content.content.every(block => !block.attrs?.id)).toBe(true);
     expect(searchText.startsWith(title)).toBe(true);
-    for (const command of ["@jarvis", "⌘ K", "/meeting", "/database"]) {
+    const original = localGuidePage(locale, "beforeSync");
+    expect(original.searchText).not.toContain("OneDrive");
+    expect(content.content.filter(block => !String(block.attrs?.id).startsWith("blk_guide_sync_")))
+      .toEqual(original.content.content);
+    if (supportsDesktopServices()) {
+      expect(searchText).toContain("OneDrive");
+      expect(searchText).toContain(locale === "zh" ? "恢复码" : "recovery code");
+    }
+    for (const command of ["@jarvis", windowsHost() ? "Ctrl K" : "⌘ K", "/meeting", "/database"]) {
       expect(searchText).toContain(command);
       expect(content.content.flatMap((p) => p.content ?? [])).toContainEqual({
         type: "text",

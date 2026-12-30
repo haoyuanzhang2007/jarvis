@@ -487,6 +487,8 @@ export function providerRequestHeaders(
 }
 
 export type AiRuntimeConfig = {
+  /** Per-turn owner choice. Never a host, command or persisted provider setting. */
+  executionTarget?: "local" | "cloud";
   routing?:RoutingPolicy;
   decision?:CodexDecision;
   provider: string;
@@ -692,7 +694,9 @@ function providerSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
 }
 
 export type AiCallOptions = {
+  continuity?: import("@/server/codex/session").ChatContinuity;
   onAccepted?:(choice:CodexDecision)=>void;
+  onStage?: (stage: import("@/lib/agent-progress").LocalStage) => void;
   onProgress?:(event:ProgressText)=>void;
   /** Only direct workspace chat accepts tools. Writing and autofill stay isolated. */
   tools?: CodexTools;
@@ -878,13 +882,17 @@ async function* meteredCodex(
         !await codexOwner(config.workspaceId, options?.userId)) {
       throw new ProviderClassError("codex_owner", "Codex requires the local workspace owner.");
     }
-    for await (const chunk of codexStream({
+    const stream = config.executionTarget === "cloud"
+      ? (await import("@/server/codex/cloud/client")).workspaceStream(config.workspaceId) : codexStream;
+    for await (const chunk of stream({
       model: config.model,
       system: messages[0].content,
       input: messages.slice(1).map(message => message.content).join("\n\n") || "Continue.",
       signal: options?.signal, tools: options?.tools,
       effort:config.decision?.effort,
       onAccepted:()=>{if(config.decision) options?.onAccepted?.(config.decision)},
+      continuity: config.executionTarget === "cloud" ? undefined : options?.continuity,
+      onStage:options?.onStage,
       onProgress:options?.onProgress,
       onUsage(inputTokens, outputTokens) { measured = { inputTokens, outputTokens }; },
     })) {

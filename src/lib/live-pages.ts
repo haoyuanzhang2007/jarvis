@@ -128,6 +128,11 @@ export function notifyPageEdits(unique: string[], localUpdatedAt?: string) {
   }
 }
 
+export async function syncDevicePages(ids: string[]) {
+  notifyPageEdits(ids);
+  await Promise.all(ids.filter(id => liveEditors.has(id)).map(id => syncPage(id, false)));
+}
+
 export async function syncAgentPages(pages: string[]) {
   if (!pages.length) return true;
   const unique = [...new Set(pages)];

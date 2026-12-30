@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const db = vi.hoisted(() => ({
+  locale: "en",
   access: vi.fn(),
   local: vi.fn(),
   memberFindFirst: vi.fn(),
@@ -30,7 +31,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 vi.mock("@/lib/auth", () => ({
-  requireUser: async () => ({ id: "user-1", email: "member@example.test" }),
+  requireUser: async () => ({ id: "user-1", email: "member@example.test", locale: db.locale }),
 }));
 
 vi.mock("@/lib/permissions", () => ({
@@ -54,6 +55,7 @@ const PROJECTS = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  db.locale = "en";
   db.access.mockResolvedValue({ role: "MEMBER" });
   db.local.mockReturnValue(false);
   db.workspaceFindUnique.mockResolvedValue({ slug: "team" });
@@ -94,6 +96,22 @@ describe("prepareDesktopEditing", () => {
 });
 
 describe("createPageAction", () => {
+  it.each([
+    ["zh", undefined, "无标题"],
+    ["fr", undefined, "Sans titre"],
+    ["zh", "Untitled", "Untitled"],
+    ["zh", "第二章", "第二章"],
+  ])("keeps the title, search and navigation in sync (%s, %s)", async (locale, title, expected) => {
+    db.locale = locale;
+    db.local.mockReturnValue(true);
+    db.access.mockResolvedValue({ role: "OWNER" });
+    const result = await createPageAction({ workspaceId: "ws-1", returnTreeEntry: true, title });
+    expect(result).toMatchObject({ ok: true, entry: { title: expected } });
+    expect(db.pageCreate.mock.calls[0][0].data).toMatchObject({
+      title: expected, searchText: expect.stringContaining(expected),
+    });
+  });
+
   it("returns the confirmed local row without refreshing the outgoing route", async () => {
     db.local.mockReturnValue(true);
     db.access.mockResolvedValue({ role: "OWNER" });

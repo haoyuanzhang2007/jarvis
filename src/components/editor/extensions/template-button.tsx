@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ComposedInput } from "../use-composed-input";
+import { separateEdit } from "../edit-history";
 import { Node, mergeAttributes } from "@tiptap/core";
 import {
   NodeViewWrapper,
@@ -10,7 +12,10 @@ import {
 import { Copy, Play, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FloatingLayer } from "@/components/ui/floating-layer";
 import { cn } from "@/lib/utils";
+import { linkDestination, openDesktopLink } from "@/lib/external-links";
 import { TEMPLATES, templateContent, type TemplateId } from "@/lib/templates";
 import type { RichNode } from "@/lib/blocks";
 import type { PageTemplate } from "@/lib/template-gallery";
@@ -18,7 +23,6 @@ import {
   BUTTON_BLOCK_ACTIONS,
   BUTTON_BLOCK_STYLES,
   buttonPlanExecutability as coreButtonPlanExecutability,
-  describeButton,
   parseButtonAction,
   parseButtonBlock,
   parseTemplateButton,
@@ -84,6 +88,11 @@ export function templateButtonBlockFromAttrs(attrs: unknown): TemplateButtonBloc
 
 /** Read a `ButtonBlock` from node attrs (strict, via `parseButtonBlock`). */
 export function buttonBlockFromAttrs(attrs: unknown): StoredButtonBlock | null {
+  // The schema represents a missing icon as null. The strict action parser
+  // accepts an omitted icon, and still rejects any other malformed value.
+  if (attrs && typeof attrs === "object" && "icon" in attrs && attrs.icon === null) {
+    return parseButtonBlock({ ...attrs, icon: undefined });
+  }
   return parseButtonBlock(attrs);
 }
 
@@ -389,6 +398,8 @@ export const ButtonBlock = Node.create<BlockNodeOptions>({
           return {
             id: node.getAttribute("data-id") ?? null,
             label: node.getAttribute("data-label") ?? "",
+            icon: node.getAttribute("data-icon"),
+            confirm: node.getAttribute("data-confirm") === "true",
             style: node.getAttribute("data-style") ?? "default",
             action,
           };
@@ -404,6 +415,8 @@ export const ButtonBlock = Node.create<BlockNodeOptions>({
         "data-button-block": "",
         "data-id": String(node.attrs.id ?? ""),
         "data-label": String(node.attrs.label ?? ""),
+        "data-icon": node.attrs.icon ?? undefined,
+        "data-confirm": node.attrs.confirm === true ? "true" : undefined,
         "data-style": String(node.attrs.style ?? "default"),
         "data-action":
           node.attrs.action === null || node.attrs.action === undefined
@@ -444,9 +457,31 @@ export const ButtonBlock = Node.create<BlockNodeOptions>({
   },
 });
 
-/* ---------------------------------------------------------------------------
-   Template button view
-   --------------------------------------------------------------------------- */
+type ButtonView = Pick<NodeViewProps, "editor" | "node" | "getPos">;
+
+/** Never reuse an offset captured before a template or property request. */
+function buttonPosition({ editor, node, getPos }: ButtonView) {
+  if (editor.isDestroyed) return;
+  const pos = getPos();
+  if (pos === undefined || pos < 0 || pos >= editor.state.doc.content.size) return;
+  return editor.state.doc.nodeAt(pos)?.eq(node) ? pos : undefined;
+}
+
+function insertUnderButton(view: ButtonView, content: RichNode[]) {
+  const { editor, node } = view;
+  const pos = buttonPosition(view);
+  if (pos === undefined || !editor.isEditable) return false;
+  const dom = editor.view.nodeDOM(pos);
+  const focus = !!dom?.contains(dom.ownerDocument?.activeElement ?? null);
+  const chain = editor.chain()
+    .insertContentAt(pos + node.nodeSize, content, { updateSelection: focus })
+    .command(({ tr }) => {
+      separateEdit(tr);
+      return true;
+    });
+  if (focus) chain.focus();
+  return chain.run();
+}
 
 function TemplateButtonView({
   node,
@@ -463,6 +498,7 @@ function TemplateButtonView({
 }) {
   const catalog = useTemplateCatalog(workspaceId);
   const templateId = (node.attrs.templateId as TemplateId) ?? "meeting";
+  const inserting = useRef(false);
   const builtin = TEMPLATES.find((entry) => entry.id === templateId);
   const saved = catalog.templates.find((entry) => entry.id === templateId);
   const savedSources = useMemo(
@@ -492,12 +528,14 @@ function TemplateButtonView({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const setTemplateId = (nextId: string) => {
-    const pos = getPos();
+    if (!editor.isEditable || inserting.current) return;
+    const pos = buttonPosition({ editor, node, getPos });
     if (typeof pos !== "number") return;
     editor
       .chain()
       .command(({ tr }) => {
         tr.setNodeMarkup(pos, undefined, {
+          ...node.attrs,
           templateId: nextId,
           label: templateLabelById(nextId, catalog.templates),
         });
@@ -509,8 +547,8 @@ function TemplateButtonView({
   };
 
   const insert = async () => {
-    const pos = getPos();
-    if (typeof pos !== "number") return;
+    const view = { editor, node, getPos };
+    if (inserting.current || !editor.isEditable || buttonPosition(view) === undefined) return;
     if (missing) {
       toast.error(t(locale, "templateMissing"));
       return;
@@ -527,6 +565,7 @@ function TemplateButtonView({
     // Always resolve through the server, including built-ins: that re-checks
     // the page's edit capability and, for a saved template, its workspace
     // binding (a deleted/foreign id never reaches the document).
+    inserting.current = true;
     setStatus("pending");
     setErrorMessage(null);
     try {
@@ -559,7 +598,10 @@ function TemplateButtonView({
         result.blocks,
       );
       if (!content) throw new Error(issues[0]?.message ?? t(locale, "configureButtonFirst"));
-      editor.chain().focus().insertContentAt(pos + node.nodeSize, content).run();
+      if (!insertUnderButton(view, content)) {
+        setStatus("idle");
+        return;
+      }
       setStatus("success");
       setErrorMessage(null);
       toast.success(t(locale, "buttonRunSuccess"));
@@ -568,6 +610,8 @@ function TemplateButtonView({
       setStatus("error");
       setErrorMessage(message);
       toast.error(message);
+    } finally {
+      inserting.current = false;
     }
   };
 
@@ -580,6 +624,7 @@ function TemplateButtonView({
         </span>
         <select
           value={templateId}
+          disabled={!editor.isEditable || status === "pending"}
           onChange={(event) => setTemplateId(event.target.value)}
           aria-label={t(locale, "chooseTemplate")}
           className="latent-template-select"
@@ -608,7 +653,7 @@ function TemplateButtonView({
         <button
           type="button"
           className="latent-template-insert focus-ring u-interactive"
-          disabled={status === "pending" || missing || loadingMissing || issues.length > 0}
+          disabled={!editor.isEditable || status === "pending" || missing || loadingMissing || issues.length > 0}
           onClick={() => void insert()}
         >
           {status === "pending" ? t(locale, "saving") : t(locale, "insertWord")}
@@ -617,7 +662,8 @@ function TemplateButtonView({
           type="button"
           aria-label={t(locale, "templateRemoveAria")}
           className="latent-template-remove focus-ring u-interactive"
-          onClick={() => deleteNode()}
+          disabled={!editor.isEditable}
+          onClick={() => { if (editor.isEditable) deleteNode(); }}
         >
           ×
         </button>
@@ -661,6 +707,25 @@ function defaultActionFor(
   }
 }
 
+// A new action has an empty required field. Keep that field editable while
+// the stricter click planner above continues to reject incomplete actions.
+export function buttonActionDraft(value: unknown): ButtonBlockAction {
+  const parsed = parseButtonAction(value);
+  if (parsed) return parsed;
+  const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  switch (raw.kind) {
+    case "set_property":
+      return { kind: "set_property", propertyId: "", value: raw.value ?? "" };
+    case "notify":
+      return { kind: "notify", message: "", level:
+        raw.level === "warning" || raw.level === "success" ? raw.level : "info" };
+    case "insert_template":
+      return { kind: "insert_template", templateId: "" };
+    default:
+      return { kind: "open_url", url: "", openInNewTab: raw.openInNewTab !== false };
+  }
+}
+
 function buttonKindLabel(locale: string, kind: ButtonBlockAction["kind"]): string {
   switch (kind) {
     case "open_url":
@@ -671,6 +736,16 @@ function buttonKindLabel(locale: string, kind: ButtonBlockAction["kind"]): strin
       return t(locale, "buttonKindSetProperty");
     case "notify":
       return t(locale, "buttonKindNotify");
+  }
+}
+
+function actionTarget(action: ButtonBlockAction, sources: TemplateInsertSource[]) {
+  switch (action.kind) {
+    case "open_url": return action.url;
+    case "insert_template":
+      return sources.find((source) => source.id === action.templateId)?.label ?? action.templateId;
+    case "set_property": return action.propertyId + " → " + JSON.stringify(action.value);
+    case "notify": return action.message;
   }
 }
 
@@ -715,7 +790,8 @@ function ButtonBlockView({
   const [editing, setEditing] = useState(block === null);
   const [status, setStatus] = useState<"idle" | "pending" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const confirmArmed = useRef(false);
+  const [confirmation, setConfirmation] = useState<NodeViewProps["node"] | null>(null);
+  const executing = useRef(false);
 
   const savedSources = useMemo(
     () => catalog.templates.map((template) => savedTemplateSource(template)),
@@ -726,14 +802,14 @@ function ButtonBlockView({
     [savedSources],
   );
 
-  const action =
-    parseButtonAction(attrs.action) ??
-    defaultActionFor("open_url", allSources[0]?.id ?? "meeting");
+  const action = buttonActionDraft(attrs.action);
 
   const updateAttrs = useCallback(
     (patch: Record<string, unknown>) => {
-      const pos = getPos();
+      if (!editor.isEditable || executing.current) return;
+      const pos = buttonPosition({ editor, node, getPos });
       if (typeof pos !== "number") return;
+      setConfirmation(null);
       editor
         .chain()
         .command(({ tr }) => {
@@ -744,7 +820,7 @@ function ButtonBlockView({
       setStatus("idle");
       setErrorMessage(null);
     },
-    [editor, getPos, node.attrs],
+    [editor, getPos, node],
   );
 
   const updateAction = (next: ButtonBlockAction) => updateAttrs({ action: next });
@@ -759,7 +835,9 @@ function ButtonBlockView({
     ? buttonPlanExecutability(plan)
     : { executable: false, reason: t(locale, "configureButtonFirst") };
 
-  const run = useCallback(async () => {
+  const run = async (confirmed = false) => {
+    const view = { editor, node, getPos };
+    if (executing.current || buttonPosition(view) === undefined) return;
     if (!block) {
       toast.error(t(locale, "configureButtonFirst"));
       return;
@@ -778,21 +856,25 @@ function ButtonBlockView({
       return;
     }
 
-    if (block.confirm && typeof window !== "undefined" && !confirmArmed.current) {
-      confirmArmed.current = true;
-      toast(describeButton(block));
+    if (!editor.isEditable && current.kind !== "openUrl") return;
+    if (block.confirm && (!confirmed || confirmation !== node)) {
+      setConfirmation(node);
       return;
     }
-    confirmArmed.current = false;
-
-    const pos = getPos();
-    if (typeof pos !== "number") return;
+    setConfirmation(null);
 
     switch (current.kind) {
       case "openUrl": {
+        if (typeof window === "undefined") return;
+        const url = linkDestination(current.href, window.location.href);
+        if (!url) {
+          setStatus("error");
+          setErrorMessage(t(locale, "buttonRunFailed"));
+          return;
+        }
         setStatus("success");
         setErrorMessage(null);
-        if (typeof window === "undefined") return;
+        if (openDesktopLink(url)) return;
         if (current.openInNewTab) {
           window.open(current.href, "_blank", "noopener,noreferrer");
         } else {
@@ -809,6 +891,7 @@ function ButtonBlockView({
           toast.error(message);
           return;
         }
+        executing.current = true;
         setStatus("pending");
         setErrorMessage(null);
         try {
@@ -841,7 +924,10 @@ function ButtonBlockView({
             result.blocks,
           );
           if (!content) throw new Error(t(locale, "buttonRunFailed"));
-          editor.chain().focus().insertContentAt(pos + node.nodeSize, content).run();
+          if (!insertUnderButton(view, content)) {
+            setStatus("idle");
+            return;
+          }
           setStatus("success");
           toast.success(t(locale, "buttonRunSuccess"));
         } catch (error) {
@@ -849,6 +935,8 @@ function ButtonBlockView({
           setStatus("error");
           setErrorMessage(message);
           toast.error(message);
+        } finally {
+          executing.current = false;
         }
         return;
       }
@@ -861,6 +949,7 @@ function ButtonBlockView({
           toast.error(message);
           return;
         }
+        executing.current = true;
         setStatus("pending");
         setErrorMessage(null);
         try {
@@ -870,6 +959,7 @@ function ButtonBlockView({
               pageId,
               action: block.action,
             }),
+            { retries: 0 },
           );
           if (!outcome.ok) throw new Error(outcome.error);
           if ("error" in outcome.value) throw new Error(outcome.value.error);
@@ -880,6 +970,8 @@ function ButtonBlockView({
           setStatus("error");
           setErrorMessage(message);
           toast.error(message);
+        } finally {
+          executing.current = false;
         }
         return;
       }
@@ -891,7 +983,7 @@ function ButtonBlockView({
         toast.error(available.reason ?? t(locale, "buttonRunFailed"));
         return;
     }
-  }, [allSources, block, editor, getPos, locale, node.nodeSize, normalizedAttrs, pageId, workspaceId]);
+  };
 
   const statusText =
     status === "pending"
@@ -907,13 +999,33 @@ function ButtonBlockView({
   return (
     <NodeViewWrapper className="latent-button-block" data-button-block="">
       <div className="latent-button-card flex flex-col gap-1" contentEditable={false}>
+        {/* Keep the modal's focus guards and aria-hidden mutations out of the document. */}
+        {confirmation === node && block?.confirm && (
+          <FloatingLayer>
+            <ConfirmDialog
+              open
+              onOpenChange={(open) => { if (!open) setConfirmation(null); }}
+              title={<span className="line-clamp-3 [overflow-wrap:anywhere]">{label}</span>}
+              description={
+                <span className="block max-h-40 overflow-y-auto [overflow-wrap:anywhere]">
+                  {buttonKindLabel(locale, action.kind)} · {actionTarget(action, allSources)}
+                </span>
+              }
+              tone={style === "danger" ? "danger" : "default"}
+              confirmLabel={locale.startsWith("zh") ? "确认执行" : "Run"}
+              cancelLabel={t(locale, "cancel")}
+              onConfirm={() => void run(true)}
+            />
+          </FloatingLayer>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             size="sm"
             variant={buttonVariant(style)}
             loading={status === "pending"}
-            disabled={!executability.executable || status === "pending"}
+            disabled={!executability.executable || status === "pending" ||
+              (!editor.isEditable && plan?.kind !== "openUrl")}
             onClick={() => void run()}
             leftIcon={<Play className="h-3.5 w-3.5" />}
             title={executability.reason}
@@ -924,8 +1036,9 @@ function ButtonBlockView({
             type="button"
             aria-label={t(locale, "configureButton")}
             aria-expanded={editing}
+            disabled={!editor.isEditable || status === "pending"}
             className="focus-ring u-interactive rounded-control border border-border p-1.5 text-muted hover:bg-surface-2"
-            onClick={() => setEditing((open) => !open)}
+            onClick={() => { if (editor.isEditable) setEditing((open) => !open); }}
           >
             <Settings2 className="h-3.5 w-3.5" />
           </button>
@@ -933,26 +1046,28 @@ function ButtonBlockView({
             type="button"
             aria-label={t(locale, "remove")}
             className="focus-ring u-interactive rounded-control border border-border p-1.5 text-muted hover:bg-danger-soft hover:text-danger"
-            onClick={() => deleteNode()}
+            disabled={!editor.isEditable}
+            onClick={() => { if (editor.isEditable) deleteNode(); }}
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {editing ? (
-          <div
+        {editing && editor.isEditable ? (
+          <fieldset
+            disabled={status === "pending"}
             role="group"
             aria-label={t(locale, "configureButton")}
             className="mt-1 grid max-w-xl gap-2 rounded-control border border-border bg-surface p-2 text-xs"
           >
             <label className="grid gap-1">
               <span className="text-muted">{t(locale, "buttonLabelAria")}</span>
-              <input
+              <ComposedInput
                 type="text"
                 value={label}
                 placeholder={t(locale, "blockButton")}
                 className="rounded-control border border-border bg-bg px-2 py-1 text-sm text-fg"
-                onChange={(event) => updateAttrs({ label: event.target.value })}
+                onCommit={(value) => updateAttrs({ label: value })}
               />
             </label>
 
@@ -997,14 +1112,12 @@ function ButtonBlockView({
               <>
                 <label className="grid gap-1">
                   <span className="text-muted">{t(locale, "buttonUrlAria")}</span>
-                  <input
+                  <ComposedInput
                     type="url"
                     value={action.url}
                     placeholder={t(locale, "buttonUrlPlaceholder")}
                     className="rounded-control border border-border bg-bg px-2 py-1 text-sm text-fg"
-                    onChange={(event) =>
-                      updateAction({ ...action, url: event.target.value })
-                    }
+                    onCommit={(url) => updateAction({ ...action, url })}
                   />
                 </label>
                 <label className="flex items-center gap-2">
@@ -1057,13 +1170,11 @@ function ButtonBlockView({
               <>
                 <label className="grid gap-1">
                   <span className="text-muted">{t(locale, "buttonPropertyIdAria")}</span>
-                  <input
+                  <ComposedInput
                     type="text"
                     value={action.propertyId}
                     className="rounded-control border border-border bg-bg px-2 py-1 text-sm text-fg"
-                    onChange={(event) =>
-                      updateAction({ ...action, propertyId: event.target.value })
-                    }
+                    onCommit={(propertyId) => updateAction({ ...action, propertyId })}
                   />
                 </label>
                 <label className="grid gap-1">
@@ -1102,13 +1213,11 @@ function ButtonBlockView({
               <>
                 <label className="grid gap-1">
                   <span className="text-muted">{t(locale, "buttonMessageAria")}</span>
-                  <input
+                  <ComposedInput
                     type="text"
                     value={action.message}
                     className="rounded-control border border-border bg-bg px-2 py-1 text-sm text-fg"
-                    onChange={(event) =>
-                      updateAction({ ...action, message: event.target.value })
-                    }
+                    onCommit={(message) => updateAction({ ...action, message })}
                   />
                 </label>
                 <label className="grid gap-1">
@@ -1134,12 +1243,17 @@ function ButtonBlockView({
               </>
             ) : null}
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={attrs.confirm === true}
+                  onChange={(event) => updateAttrs({ confirm: event.target.checked })} />
+                {locale.startsWith("zh") ? "执行前确认" : "Confirm before running"}
+              </label>
               <Button type="button" size="sm" variant="subtle" onClick={() => setEditing(false)}>
                 {t(locale, "done")}
               </Button>
             </div>
-          </div>
+          </fieldset>
         ) : null}
 
         {statusText ? (

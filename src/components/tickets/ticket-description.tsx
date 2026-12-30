@@ -27,6 +27,15 @@ import {
   swatchChoices,
 } from "@/components/editor/bubble-toolbar";
 import { richTextExtensions } from "@/components/editor/rich-text-extensions";
+import { clickEditorLink } from "@/components/editor/editor-links";
+import { preserveClipboardMarks } from "@/components/editor/extensions/text-links";
+import { linkSelection, safeLink } from "@/components/editor/link-actions";
+import { literalPaste, pasteTextLines } from "@/components/editor/literal-paste";
+import { clipboardSelectionHandlers, selectionBeforeKey, type PendingSelection } from "@/components/editor/live-selection";
+import { pasteTable } from "@/components/editor/table-clipboard";
+import { pasteShortcut, takeTextPasteMode } from "@/components/editor/plain-paste-intent";
+import { replacesBlocks } from "@/components/editor/block-target";
+import { clipboardAddress, pastedHref, pasteLink } from "@/components/editor/paste-link";
 import {
   collaborationUrl,
   loadCollaborationSession,
@@ -309,6 +318,7 @@ function TicketDescriptionBody({
     "connecting",
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSelection = useRef<PendingSelection | null>(null);
   /** Last payload handed to the server, serialised: a re-save of it is a no-op. */
   const saved = useRef(JSON.stringify(doc ?? null));
   /** Typed-but-unsaved document, serialised once so the flush has nothing to build. */
@@ -381,6 +391,58 @@ function TicketDescriptionBody({
       attributes: {
         class: "focus:outline-none",
         "aria-label": t(locale, "ticketDescriptionAria"),
+      },
+      handleDOMEvents: {
+        ...clipboardSelectionHandlers(pendingSelection),
+        click(_view, event) {
+          return clickEditorLink(event, {
+            navigate(path) {
+              flush();
+              window.location.assign(path);
+            },
+          });
+        },
+      },
+      handleKeyDown(view, event) {
+        pendingSelection.current = selectionBeforeKey(view, event, pendingSelection.current);
+        pasteShortcut(view.dom, event);
+        return false;
+      },
+      handlePaste(view, event, slice) {
+        const data = event.clipboardData;
+        const mode = takeTextPasteMode(view.dom);
+        if (!data || !view.editable || view.composing) return false;
+        const raw = data.getData("text/plain");
+        const literal = literalPaste(view.state, raw, slice, mode);
+        if (literal) {
+          view.dispatch(literal);
+          return true;
+        }
+        if (mode || data.files.length) return false;
+        const html = data.getData("text/html");
+        const grid = pasteTable(view.state, raw, html);
+        if (grid) {
+          view.dispatch(grid);
+          return true;
+        }
+        const address = view.state.selection.empty ? clipboardAddress(view.state, raw) : raw.trim();
+        const href = pastedHref(address);
+        if (html && preserveClipboardMarks(slice, href)) {
+          // The schema has already parsed the clipboard. Running plain-URL
+          // paste rules again would overwrite links with their visible label.
+          view.dispatch(view.state.tr.replaceSelection(slice)
+            .setMeta("paste", true).setMeta("preventAutolink", true).scrollIntoView());
+          return true;
+        }
+        if (/<(?:pre|code|table|figure|img|li)\b/i.test(html)) return false;
+        const tr = href
+          ? view.state.selection.empty || replacesBlocks(view.state.selection)
+            ? pasteLink(view.state, address)?.tr
+            : linkSelection(view.state, href, true)
+          : !html && pasteTextLines(view.state, raw);
+        if (!tr) return false;
+        view.dispatch(tr.setMeta("paste", true));
+        return true;
       },
     },
     onUpdate: ({ editor: instance }) => {
@@ -544,9 +606,13 @@ function TicketDescriptionBody({
    * and neither path leaves a link pointing at nothing.
    */
   const applyLink = () => {
-    setPanel(null);
     if (!editor) return;
     const href = normalizeLinkUrl(linkUrl);
+    if (href && !safeLink(href)) {
+      toast.error(t(locale, "invalidUrl"));
+      return;
+    }
+    setPanel(null);
     const linked = editor.isActive("link");
     const chain = editor.chain().focus();
     // `extendMarkRange` refuses a range that does not already carry the mark —

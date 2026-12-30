@@ -103,16 +103,9 @@ describe("B86 heading levels", () => {
     expect(pageToMarkdown("My page", doc(para(text("body"))))).toBe("# My page\n\nbody\n");
   });
 
-  it("KNOWN GAP: markdown import clamps ###### / #### to level 3 (editor supports h1-h6)", () => {
-    // serialize.ts markdownToDoc: attrs.level = Math.min(#.length, 3).
-    // Desired: round-trip preserves levels 4-6 ("h4-h6 everywhere").
-    // Red run asserted level 6 / level 4 here and failed (got 3 / 3).
-    const back = markdownToDoc("###### Six\n\n#### Four");
-    expect(back.content[0].type).toBe("heading");
-    expect(back.content[0].attrs?.level).toBe(3);
-    expect(back.content[0].content?.[0].text).toBe("Six");
-    expect(back.content[1].attrs?.level).toBe(3);
-    expect(back.content[1].content?.[0].text).toBe("Four");
+  it("retains all six heading levels on export and re-import", () => {
+    const original = doc(...[1, 2, 3, 4, 5, 6].map((level) => heading(level, "Level " + level)));
+    expect(markdownToDoc(docToMarkdown(original))).toEqual(original);
   });
 });
 
@@ -162,17 +155,16 @@ describe("B86 math handling", () => {
     expect(md).toBe("a $E=mc^2$ b\n\n$$\n\\frac{a}{b}\n$$");
   });
 
-  it("KNOWN GAP: exported $math$ re-imports as literal text, not an inlineMath node", () => {
-    const md = docToMarkdown(doc(para({ type: "inlineMath", attrs: { latex: "E=mc^2" } })));
-    expect(md).toBe("$E=mc^2$");
-    // markdownToDoc's parseInline has no $…$ rule: the node degrades to a
-    // text run that still contains the delimiters. Red run asserted an
-    // inlineMath node and failed.
-    const back = markdownToDoc(md);
-    expect(back.content[0].type).toBe("paragraph");
-    expect(back.content[0].content).toHaveLength(1);
-    expect(back.content[0].content?.[0].type).toBe("text");
-    expect(back.content[0].content?.[0].text).toBe("$E=mc^2$");
+  it("restores inline, adjacent and display equations without treating code as math", () => {
+    const original = doc(
+      para(text("before "), { type: "inlineMath", attrs: { latex: "E=mc^2" } }, text(" after")),
+      para(text("x"), { type: "inlineMath", attrs: { latex: "\\sqrt{y}" } }, text("z")),
+      { type: "blockMath", attrs: { latex: "\\frac{a}{b}\n+ c" } },
+      { type: "blockMath", attrs: { latex: "x\n\ny" } },
+    );
+    expect(markdownToDoc(docToMarkdown(original))).toEqual(original);
+    expect(markdownToDoc("$10 and $20").content[0]).toEqual(para(text("$10 and $20")));
+    expect(markdownToDoc("`$x$`").content[0].content?.[0]?.marks).toEqual([{ type: "code" }]);
   });
 });
 
@@ -188,27 +180,61 @@ describe("B86 table fidelity", () => {
     expect(html).not.toContain("&amp;lt;");
   });
 
-  it("KNOWN GAP: markdown table rows are separated by blank lines (breaks GFM tables)", () => {
+  it("emits contiguous GFM rows and restores the table on import", () => {
     const md = docToMarkdown(tableDoc());
-    // Current: docToMarkdown joins every emitted line with "\n\n", so the
-    // pipe rows come out blank-line separated — CommonMark/GFM then renders
-    // them as three literal pipe paragraphs instead of one table.
-    // Desired: contiguous rows + delimiter row. Red run asserted contiguous
-    // rows ("| Name | Qty |\n| --- | …") and failed.
-    expect(md.split("\n\n")).toEqual([
-      "| Name | Qty |",
-      "| --- | --- |",
-      "| Widget <big> | 3 |",
-    ]);
+    expect(md).toBe("| Name | Qty |\n| --- | --- |\n| Widget <big> | 3 |");
+    expect(markdownToDoc(md)).toEqual(tableDoc());
   });
 
-  it("KNOWN GAP: exported table does not round-trip — import yields 3 paragraphs", () => {
-    // markdownToDoc has no table syntax, so the exported pipe rows become
-    // plain paragraphs. Red run asserted a table node and failed.
-    const back = markdownToDoc(docToMarkdown(tableDoc()));
-    expect(back.content.map((n) => n.type)).toEqual(["paragraph", "paragraph", "paragraph"]);
-    expect(back.content[0].content?.[0].text).toBe("| Name | Qty |");
-    expect(back.content[1].content?.[0].text).toBe("| --- | --- |");
+  it("retains blank cells, escaped pipes, marks and the following paragraph", () => {
+    const md = "| A |  | C |\n| --- | --- | --- |\n|  | a \\| b | **text** |\n|  |  |  |\n\nAfter";
+    const parsed = markdownToDoc(md);
+    expect(parsed.content.map(n => n.type)).toEqual(["table", "paragraph"]);
+    expect(parsed.content[0].content?.map(row => row.content?.length)).toEqual([3, 3, 3]);
+    expect(docToMarkdown(parsed)).toBe(md);
+  });
+
+  it("recovers tables saved by the old exporter with a blank line after each row", () => {
+    const old = "| Name | Qty |\n\n| --- | --- |\n\n| Widget <big> | 3 |";
+    expect(markdownToDoc(old)).toEqual(tableDoc());
+  });
+});
+
+describe("Markdown source round trips", () => {
+  it("preserves fence length, blank code lines and presentation settings", () => {
+    const original = doc({
+      type: "codeBlock",
+      attrs: { language: "md", lineNumbers: true, wrap: true, caption: "Markdown" },
+      content: [text("first\n\n\n" + "```" + "\nlast")],
+    });
+    expect(markdownToDoc(docToMarkdown(original))).toEqual(original);
+    expect(markdownToDoc("~~~js\n\n~~~").content[0].content).toEqual([]);
+  });
+
+  it("retains a pull quote, nested outline and explicit line breaks", () => {
+    const original = doc({
+      type: "blockquote", attrs: { size: "large" },
+      content: [
+        para(text("First"), { type: "hardBreak" }, text("next")),
+        ...markdownToDoc("- Parent\n  - Child").content,
+      ],
+    });
+    expect(markdownToDoc(docToMarkdown(original))).toEqual(original);
+  });
+
+  it("keeps a title and list together on export after Tab indentation", () => {
+    const original = doc({
+      type: "indentGroup",
+      content: [heading(4, "Topic"), ...markdownToDoc("4. Parent\n  - [x] Child").content],
+    });
+    expect(markdownToDoc(docToMarkdown(original))).toEqual(original);
+  });
+
+  it("keeps matching parentheses in a destination and only one mark on an autolink label", () => {
+    const href = "https://example.org/wiki/Topic_(one)";
+    const linked = (value: string) => ({ type: "text", text: value, marks: [{ type: "link", attrs: { href } }] });
+    const original = doc(para(linked("Read")), para(linked("https://example.org")));
+    expect(markdownToDoc(docToMarkdown(original))).toEqual(original);
   });
 });
 

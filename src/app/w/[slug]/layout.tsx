@@ -1,4 +1,8 @@
+import { supportsDesktopServices } from "@/lib/desktop-host";
 import { workspaceListForRender, workspaceRequest } from "@/server/workspace-request";
+import { notFound } from "next/navigation";
+import { localOwnerShell } from "@/server/queries/local-shell";
+import { localOwnerNavigation } from "@/server/queries/local-workspace";
 import { warmDesktopRoutes } from "@/server/warm-desktop-routes";
 import { resolveAiConfig } from "@/lib/ai-provider";
 import { searchScopeFor } from "@/lib/guest-access";
@@ -14,6 +18,7 @@ import { packWorkspaceIndex } from "@/lib/workspace-index";
 import { readSidebar } from "@/server/sidebar-presets";
 import {agentCards} from "@/server/agent/custom";
 import { getWorkspaceShellDatasets } from "@/server/workspace-shell";
+import { OneDriveClock } from "@/components/onedrive/client";
 import { LocalTemplateClock } from "@/components/database/local-template-clock";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
@@ -41,23 +46,30 @@ export default async function WorkspaceLayout({
   const visibleTeamspaceIds = scope?.teamspaceIds ?? null;
 
   const localOwner = localMode() && access.role === "OWNER" && localRequest(await headers());
+  const canSyncOneDrive = localOwner && workspace.ownerId === user.id && supportsDesktopServices();
   if (localOwner && workspace.ownerId === user.id) warmDesktopRoutes();
   const actor = { workspaceId: workspace.id, userId: user.id };
-  const [workspaces, tree, favorites, unreadCount, shell, aiConfig, readableIds, sidebar, nextDue] = await Promise.all([
+  const unrestrictedOwner = localOwner && workspace.ownerId === user.id && !scope;
+  const [workspaces, [tree, favorites], details, aiConfig, readableIds, sidebar, nextDue] = await Promise.all([
     workspaceListForRender(user.id),
-    getPageTree(workspace.id, visiblePageIds),
-    getFavorites(user.id, workspace.id, visiblePageIds),
-    getUnreadNotificationCount(user.id,workspace.id),
-    // The chat log, the calendars, the projects and the ticket count are
-    // workspace-scoped, not page-scoped: `getWorkspaceShellDatasets` hands a
-    // guest none of them. The teamspaces follow the viewer's teamspace scope,
-    // so a guest sees the teamspaces their own pages live in — and only those.
-    getWorkspaceShellDatasets({
-      workspaceId: workspace.id,
-      viewerId: user.id,
-      role: access.role,
-      visibleTeamspaceIds,
-    }),
+    unrestrictedOwner
+      ? localOwnerNavigation(actor)
+      : Promise.all([
+          getPageTree(workspace.id, visiblePageIds),
+          getFavorites(user.id, workspace.id, visiblePageIds),
+        ]),
+    unrestrictedOwner
+      ? localOwnerShell(actor)
+      : Promise.all([
+          getUnreadNotificationCount(user.id, workspace.id),
+          // Guest and shared access always use the existing scoped queries.
+          getWorkspaceShellDatasets({
+            workspaceId: workspace.id,
+            viewerId: user.id,
+            role: access.role,
+            visibleTeamspaceIds,
+          }),
+        ]).then(([unreadCount, shell]) => ({ unreadCount, shell })),
     resolveAiConfig(workspace.id),
     searchScopeFor(user.id, workspace.id, access.role),
     access.role === "GUEST" ? undefined : readSidebar(workspace.id,user.id),
@@ -66,11 +78,15 @@ export default async function WorkspaceLayout({
     localOwner ? nextLocalWakeAt(prisma, actor).catch(() => undefined) : null,
   ]);
 
+  // Owner changed between the access check and the database snapshot.
+  if (!details) notFound();
+  const { unreadCount, shell } = details;
   const [agentProfile,agentSkills,agents]=aiConfig?.provider==="codex" && access.role==="OWNER"
     ? await Promise.all([profileFor(actor),skillsFor(actor),agentCards(actor)]) : [];
   return (
     <WorkspaceShell
       local={localMode()}
+      canSyncOneDrive={canSyncOneDrive}
       initialGuide={localOwner && workspace.ownerId === user.id ? guideStep(workspace.localGuideStep) : null}
       sidebar={sidebar}
       agentProfile={agentProfile}
@@ -109,6 +125,7 @@ export default async function WorkspaceLayout({
       unreadCount={unreadCount}
       locale={user.locale}
     >
+      {canSyncOneDrive && <OneDriveClock workspaceId={workspace.id} locale={user.locale}/>}
       {localOwner && <LocalTemplateClock workspaceId={workspace.id} initialDue={nextDue} />}
       {children}
     </WorkspaceShell>

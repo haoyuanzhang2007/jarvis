@@ -17,6 +17,23 @@ import {
 const parse = (html: string) => normalizePasteHtml(html);
 
 describe("normalizePasteHtml", () => {
+  it("keeps a checked child independent of an unchecked parent", () => {
+    const source = '<ul data-type="taskList"><li data-type="taskItem"><p>parent</p>' +
+      '<ul data-type="taskList"><li data-type="taskItem"><input type="checkbox" checked>child</li></ul>' +
+      '</li></ul>';
+    const parent = parse(source).blocks[0].content![0];
+    expect(parent.attrs?.checked).toBe(false);
+    expect(parent.content![1].content![0].attrs?.checked).toBe(true);
+  });
+
+  it("keeps a sublist placed next to its parent and a missing leading paragraph", () => {
+    const source = "<ul><li>A</li><ul><li>B</li></ul><li><ol><li>C</li></ol></li></ul>";
+    const rows = parse(source).blocks[0].content!;
+    expect(rows).toHaveLength(2);
+    expect(rows[0].content?.map(n => n.type)).toEqual(["paragraph", "bulletList"]);
+    expect(rows[1].content?.map(n => n.type)).toEqual(["paragraph", "orderedList"]);
+  });
+
   it("keeps headings 1-6 with their levels", () => {
     const html = "<h1>One</h1><h2>Two</h2><h3>Three</h3><h4>Four</h4><h5>Five</h5><h6>Six</h6>";
     expect(parse(html).blocks).toEqual([

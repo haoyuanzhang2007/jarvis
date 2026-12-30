@@ -1,3 +1,4 @@
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowUp,
@@ -5,7 +6,11 @@ import {
   CalendarDays,
   ChevronDown,
   Clock,
+  Cloud,
+  CloudCheck,
   FileText,
+  KeyRound,
+  Monitor,
   FileUp,
   GripVertical,
   Heading2,
@@ -399,8 +404,9 @@ export function DestinationPreview({
   destination: Destination;
   workspace: string;
 }) {
+  const appleKeys = useIsMac();
   return (
-    <div className="guide-practice" key={destination} aria-hidden>
+    <div className="guide-practice" key={destination} aria-hidden={destination !== "onedrive"}>
       {destination === "tour" ? (
         <div className="guide-mini">
           <div className="guide-mini-nav">
@@ -411,7 +417,7 @@ export function DestinationPreview({
             <strong>
               <Search />
               {zh ? "搜索或提问" : "Search or ask"}
-              <kbd>⌘ K</kbd>
+              <kbd>{shortcutText("⌘ K", appleKeys)}</kbd>
             </strong>
             <span>
               <LayoutTemplate />
@@ -467,6 +473,25 @@ export function DestinationPreview({
                 <h3>{zh ? "无标题" : "Untitled"}</h3>
                 <p>{zh ? "输入 / 插入区块" : "Type / for blocks"}</p>
               </>
+            ) : destination === "onedrive" ? (
+              <section className="guide-drive" aria-live="polite">
+                <Cloud aria-hidden />
+                <h3>{zh ? "OneDrive 同步" : "OneDrive sync"}</h3>
+                <dl>
+                  <dt><Monitor aria-hidden />{zh ? "第一台设备" : "On your first device"}</dt>
+                  <dd>{zh
+                    ? "选好 OneDrive 目录，点「开始同步」。把恢复码单独存好，再启用加密同步。"
+                    : "Choose your OneDrive folder and select Set up sync. Save the recovery code separately before enabling sync."}</dd>
+                  <dt><KeyRound aria-hidden />{zh ? "另一台设备" : "On another device"}</dt>
+                  <dd>{zh
+                    ? "用同一账号和连接方式，点「连接已有工作区」。输入恢复码，核对页面数后合并。"
+                    : "Use the same account and connection. Choose Join existing workspace, enter your code and check the page count before merging."}</dd>
+                  <dt><CloudCheck aria-hidden />{zh ? "切换设备前" : "Before switching"}</dt>
+                  <dd>{zh
+                    ? "点页面右上角的云朵查看状态。使用同步目录时，请再确认 OneDrive 客户端已上传完成。"
+                    : "Check the cloud icon on the page. For folder sync, confirm the upload in OneDrive on your computer."}</dd>
+                </dl>
+              </section>
             ) : destination === "import" ? (
               <>
                 <FileUp />

@@ -290,17 +290,54 @@ function rawText(el: ElementNode): string {
   return decodeEntities(out.replace(/^\r?\n/, ""));
 }
 
-function taskChecked(el: ElementNode): boolean {
+/** Only the checkbox on this row counts. Descendant tasks have their own state. */
+function taskChecked(el: ElementNode): boolean | undefined {
   const explicit = el.attrs["data-checked"] ?? el.attrs.checked;
   if (explicit !== undefined) return explicit !== "false" && explicit !== "0" && explicit !== "off";
-  const hasInput = (nodes: HtmlNode[]): boolean =>
-    nodes.some((node) =>
-      node.kind === "element"
-        ? (node.tag === "input" && (node.attrs.type ?? "checkbox") === "checkbox" && "checked" in node.attrs) ||
-          hasInput(node.children)
-        : false,
-    );
-  return hasInput(el.children);
+  const find = (nodes: HtmlNode[]): boolean | undefined => {
+    for (const node of nodes) {
+      if (node.kind !== "element" || ["li", "ul", "ol"].includes(node.tag)) continue;
+      if (node.tag === "input" && (node.attrs.type ?? "checkbox") === "checkbox")
+        return "checked" in node.attrs;
+      const value = find(node.children);
+      if (value !== undefined) return value;
+    }
+  };
+  return find(el.children);
+}
+
+/** Some clipboard producers place a sublist beside its parent li. Attach it
+ * to the preceding item and split mixed checkbox/bullet runs into valid lists. */
+function listBlocks(el: ElementNode, blockColor: string | null): RichNode[] {
+  const groups: RichNode[] = [];
+  const ordered = el.tag === "ol";
+  const tasks = el.attrs["data-type"] === "taskList";
+  let start = orderedStart(el.attrs.start);
+  let previous: RichNode | undefined;
+  for (const child of buildBlocks(el.children, [], blockColor)) {
+    if (previous && ["orderedList", "bulletList", "taskList"].includes(child.type ?? "")) {
+      previous.content!.push(child);
+      continue;
+    }
+    const task = tasks || child.type === "taskItem";
+    const row = child.type === "listItem" || child.type === "taskItem"
+      ? child
+      : { type: "listItem", content: [child] };
+    if (row.content?.[0]?.type !== "paragraph") row.content = [paragraph(), ...(row.content ?? [])];
+    if (task && row.type !== "taskItem") {
+      row.type = "taskItem";
+      row.attrs = { ...row.attrs, checked: false };
+    }
+    const type = task ? "taskList" : ordered ? "orderedList" : "bulletList";
+    if (groups.at(-1)?.type !== type) {
+      const attrs = { ...(blockColor && { blockColor }), ...(type === "orderedList" && start !== 1 && { start }) };
+      groups.push({ type, ...(Object.keys(attrs).length && { attrs }), content: [] });
+    }
+    groups.at(-1)!.content!.push(row);
+    previous = row;
+    start++;
+  }
+  return groups;
 }
 
 /**
@@ -366,23 +403,12 @@ function blockNodeFor(el: ElementNode, inheritedColor: string | null): RichNode 
           ...(el.attrs["data-caption"] ? { caption: el.attrs["data-caption"] } : {}),
         },
       };
-    case "ul": {
-      const type = el.attrs["data-type"] === "taskList" ? "taskList" : "bulletList";
-      const nodes = buildBlocks(el.children, [], blockColor);
-      if (!nodes.length) return null;
-      return { type, ...(blockColor ? { attrs: { blockColor } } : {}), content: nodes };
-    }
-    case "ol": {
-      const nodes = buildBlocks(el.children, [], blockColor);
-      if (!nodes.length) return null;
-      const start=orderedStart(el.attrs.start);
-      return {type:"orderedList",...((blockColor||start!==1)?{attrs:{...(blockColor&&{blockColor}),...(start!==1&&{start})}}:{}),content:nodes};
-    }
     case "li": {
-      if (el.attrs["data-type"] === "taskItem") {
+      const checked = taskChecked(el);
+      if (el.attrs["data-type"] === "taskItem" || checked !== undefined) {
         return {
           type: "taskItem",
-          attrs: { checked: taskChecked(el), ...(blockColor ? { blockColor } : {}) },
+          attrs: { checked: checked ?? false, ...(blockColor ? { blockColor } : {}) },
           content: content() ?? [paragraph()],
         };
       }
@@ -548,6 +574,11 @@ function buildBlocks(nodes: HtmlNode[], marks: Mark[], inheritedColor: string | 
       continue;
     }
     const inherited = blockColorOf(node) ?? inheritedColor;
+    if (node.tag === "ul" || node.tag === "ol") {
+      flush();
+      out.push(...listBlocks(node, inherited));
+      continue;
+    }
     const block = blockNodeFor(node, inherited);
     if (block) {
       flush();

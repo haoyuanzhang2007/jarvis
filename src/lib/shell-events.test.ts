@@ -6,10 +6,29 @@ import {
   SHELL_WINDOW_EVENT_PREFIX,
   shellEventName,
   shellMenuEventFrom,
+  shouldReloadWindow,
   shellWindowEvent,
 } from "./shell-events";
 
 describe("shell menu events", () => {
+  it("reloads only an unhandled platform shortcut, never a table fill or rename", () => {
+    const key = {
+      key: "r", ctrlKey: false, metaKey: true, shiftKey: false, altKey: false,
+      defaultPrevented: false, isComposing: false, keyCode: 82, repeat: false,
+    };
+    expect(shouldReloadWindow(key, true)).toBe(true);
+    expect(shouldReloadWindow(key, false)).toBe(false);
+    expect(shouldReloadWindow({ ...key, ctrlKey: true, metaKey: false }, false)).toBe(true);
+    for (const flags of [{defaultPrevented:true}, {shiftKey:true}, {altKey:true}, {isComposing:true},
+      {repeat:true}, {keyCode:229}, {key:"d"}]) {
+      expect(shouldReloadWindow({ ...key, ...flags }, true)).toBe(false);
+    }
+    const source = readFileSync(path.resolve(process.cwd(), "src-tauri/src/shell.rs"), "utf8");
+    expect(source).not.toContain('.accelerator("CmdOrCtrl+R")');
+    expect(source).toContain('with_id("reload", "Reload")');
+    expect(source).toContain('"shell://reload"');
+  });
+
   it("round-trips every id through both names", () => {
     for (const id of SHELL_MENU_EVENTS) {
       expect(shellEventName(id)).toBe(`shell://${id}`);
@@ -42,6 +61,14 @@ describe("shell menu events", () => {
 });
 
 describe("the shell and the app agree on the menu", () => {
+  it("routes both macOS text paste commands via the first responder", () => {
+    const source = readFileSync(path.resolve(process.cwd(), "src-tauri/src/shell.rs"), "utf8");
+    expect(source).toContain('.accelerator("CmdOrCtrl+Shift+V")');
+    expect(source).toContain('.accelerator("CmdOrCtrl+Alt+Shift+V")');
+    expect(source).toContain("sel!(pasteAsPlainText:)");
+    expect(source).not.toContain("NSPasteboard");
+  });
+
   /**
    * The Rust menu is the source of truth for what a click emits. This reads it
    * and fails if it emits an event this module does not know — which is exactly

@@ -96,6 +96,16 @@ describe("sanitizePaste — XSS vectors", () => {
     expect(sanitizePaste('<a href="java\nscript:alert(1)">x</a>')).toBe("<a>x</a>");
   });
 
+  it("retains page, block and phone links while rejecting disguised external paths", () => {
+    for (const href of ["tel:+12025550123", "/w/work/page#section", "#section"]) {
+      const html = '<a href="' + href + '">target</a>';
+      expect(sanitizePaste(html)).toBe(html);
+    }
+    for (const href of ["//host", "/\\host", "/_latent/choose-agent-files", "tel:\n123"]) {
+      expect(sanitizePaste('<a href="' + href + '">target</a>')).toBe("<a>target</a>");
+    }
+  });
+
   it("keeps http, https and mailto hrefs", () => {
     expect(sanitizePaste('<a href="https://safe.test">ok</a>')).toBe(
       '<a href="https://safe.test">ok</a>',
@@ -298,6 +308,12 @@ describe("sourceCleanups", () => {
 });
 
 describe("linkifyText", () => {
+  it("preserves pairs of brackets and separates adjacent Chinese prose", () => {
+    expect(linkifyText("参考https://example.org/a(b)，继续。")).toBe(
+      '参考<a href="https://example.org/a(b)">https://example.org/a(b)</a>，继续。',
+    );
+  });
+
   it("links bare URLs", () => {
     expect(linkifyText("See https://example.test/path?q=1#frag now")).toBe(
       'See <a href="https://example.test/path?q=1#frag">https://example.test/path?q=1#frag</a> now',

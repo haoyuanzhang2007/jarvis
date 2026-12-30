@@ -2,6 +2,7 @@
 
 import {Component, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from "react";
 import dynamic from "next/dynamic";
+import {documentViewport, preloadDocumentBlock} from "../document-preload";
 import {Title} from "@radix-ui/react-dialog";
 import {ChartNoAxesCombined,Check,ChevronDown,CodeXml,Copy,FileInput,Expand,FileUp,PanelsTopLeft,RotateCcw,X} from "lucide-react";
 import {toast} from "sonner";
@@ -25,7 +26,7 @@ export function preparePageVisuals(doc:unknown){
   const body=(doc as {content?:{type?:string;attrs?:{kind?:VisualKind;source?:unknown}}[]}|null)?.content;
   if(!Array.isArray(body))return;
   const types=new Set<VisualKind>();
-  for(const block of body.slice(0,6)){
+  for(const block of body.slice(0,24)){
     if(block?.type==="interactiveVisual"&&block.attrs?.source&&block.attrs.kind)types.add(block.attrs.kind);
   }
   for(const kind of types)void loadRenderer(kind).catch(()=>undefined);
@@ -61,7 +62,7 @@ function Display({spec,locale,zh,streaming,change,bind,resume}:RenderProps){
   useLayoutEffect(()=>{
     const node=ref.current;
     if(!node)return;
-    const root=node.closest(".ProseMirror")?.closest("[data-row-id][role=complementary], main")??null;
+    const root=documentViewport(node);
     // IntersectionObserver fires after layout. On a return visit that left
     // one or two frames of a short placeholder in front of an already
     // loaded chart, pushing the following paragraphs down when it appeared.
@@ -84,19 +85,12 @@ function Display({spec,locale,zh,streaming,change,bind,resume}:RenderProps){
       };
       if (ready) return mount();
       setPhase("loading");
-      void loadRenderer(kind).then(mount, () => {
+      return loadRenderer(kind).then(mount, () => {
         if (!disposed) setPhase("error");
       });
     };
-    // Offscreen blocks never start a chart engine or a sandbox.
-    if(!window.IntersectionObserver){load();return ()=>{disposed=true}}
-    // The page scrolls inside main. A viewport margin alone would still
-    // clip at the inner scroller and load the sandbox only after it appeared.
-    const observer=new IntersectionObserver(entries=>{
-      if(entries.some(entry=>entry.isIntersecting)){load();observer.disconnect()}
-    },{root,rootMargin:"500px 0px"});
-    observer.observe(node);
-    return ()=>{disposed=true;observer.disconnect()};
+    const cancel = preloadDocumentBlock(node, load, "500px 0px");
+    return () => { disposed = true; cancel(); };
   },[kind]);
   const source=streaming?deferred:spec.source;
   const props={source,initial:spec.state,streaming,zh,change};

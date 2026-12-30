@@ -1034,7 +1034,7 @@ async function buildDraft(source: ImportSourceDef, file: File, workspaceId:strin
       if (fileExt(file.name) === "pdf" || importMime(file) === "application/pdf") {
         return documentDraft(source, file, {
           itemCount: 1,
-          note: "The original and selectable text are saved on this Mac.",
+          note: "The original and selectable text are saved on this computer.",
           payload: { file },
         });
       }

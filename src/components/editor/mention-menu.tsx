@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {useCustomAgents} from "../custom-agents-context";
 import {AgentAvailable} from "../agent-available";
 import {AgentAvatar} from "../agent-avatar";
@@ -10,6 +10,10 @@ import { defaultBlockIdFactory } from "./extensions/block-ids";
 import {discussMention, editorAgents, type MentionAgent} from "./agent-mention";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/react";
+import { isHistoryTransaction } from "@tiptap/pm/history";
+import type { Transaction } from "@tiptap/pm/state";
+import { separateInsertion } from "./edit-history";
+import { dismissTrigger, triggerDismissed } from "./dismissed-trigger";
 import { AlarmClock, ArrowUpRight, Clock9, ChevronLeft, Link2, Plus, Search, UserRound } from "lucide-react";
 import { PageGlyph } from "@/components/page-glyph";
 import { useFloatingHost } from "@/components/ui/floating-layer";
@@ -17,11 +21,12 @@ import { useWorkspacePages } from "@/components/workspace-pages";
 import { dateOptions, inlineDateLabel, type DateOption } from "@/lib/inline-date";
 import { Z } from "@/lib/design-tokens";
 import { filterCandidates, highlightRanges, rankCandidates } from "@/lib/mention-candidates";
-import { mentionTrigger, type MentionTrigger, type NewMentionPage } from "@/lib/mention-trigger";
+import { mentionTrigger, previewMentionQuery, type MentionTrigger, type NewMentionPage } from "@/lib/mention-trigger";
+import { useIsMac } from "@/lib/use-is-mac";
 import { nextSlashItem } from "@/lib/slash-trigger";
 import { t } from "@/lib/i18n";
 import { mentionSearchAction, type MentionSuggestion } from "@/server/actions/mentions";
-import { useCaretMenu } from "./use-caret-menu";
+import { useCaretListbox, useCaretMenu } from "./use-caret-menu";
 
 type MentionItem = MentionAgent | DateOption | {
   id: string;
@@ -137,8 +142,12 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
   const {skills,available}=useSkills();
   const canAsk=useContext(AgentAvailable)&&available;
   const host = useFloatingHost();
+  const apple = useIsMac();
+  const listId = useId() + "-mentions";
   const [range, setRange] = useState<MentionRange | null>(null);
   const currentRange = useRef<MentionRange | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [editingLocation, setEditingLocation] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
   const [found, setFound] = useState<{ query: string; rows: MentionSuggestion[] } | null>(null);
   const [active, setActive] = useState(0);
@@ -150,6 +159,8 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
     if (!currentRange.current) return;
     currentRange.current = null;
     dateTrigger.current = null;
+    setPreview(null);
+    setEditingLocation(false);
     setRange(null);
     setSearch(null);
     setFound(null);
@@ -157,32 +168,36 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
   }, []);
 
   const locating = search !== null;
-  const query = search ?? range?.query ?? "";
+  const composing = preview !== null || editingLocation;
+  const query = search ?? preview ?? range?.query ?? "";
   const kind = locating ? "page" : range?.kind;
   const { panel, placement } = useCaretMenu(editor, range, close, 330, kind === "date" ? 109 : 300, range?.marker === "@" ? "mention" : false);
-  const lookingUp = range !== null && kind !== "date";
+  const lookingUp = range !== null && kind !== "date" && !composing;
   const loading = lookingUp && found?.query !== query;
 
   useEffect(() => {
     const dom = editor.view.dom;
-    let composing = false;
+    let marking = false;
     let frame = 0;
-    const update = (event?: {transaction: {getMeta(key:string):unknown}}) => {
-      if (editor.isDestroyed || !editor.isFocused || editor.view.composing || composing) return;
+    const update = (event?: {transaction: Transaction}) => {
+      if (editor.isDestroyed || editor.view.composing || marking) return;
+      if (event && isHistoryTransaction(event.transaction)) return close();
+      setPreview(null);
+      if (!editor.isFocused) return;
       const next = readTrigger(editor);
-      if (!next) return close();
+      if (!next || triggerDismissed(editor.state, next.from)) return close();
       if(event?.transaction.getMeta("latent:date-mention") && next.marker==="@") dateTrigger.current=next.from;
       if(next.marker==="@" && next.from===dateTrigger.current) next.kind="date";
       else dateTrigger.current=null;
       currentRange.current = next;
-      setKeyboard(false);
+      setKeyboard(true);
       setRange(next);
       setActive(0);
       setSearch(null);
     };
     const selection = ({ transaction }: { transaction: { docChanged: boolean } }) => {
       const current = currentRange.current;
-      if (current && !transaction.docChanged && !composing && !editor.view.composing &&
+      if (current && !transaction.docChanged && !marking && !editor.view.composing &&
           (!editor.state.selection.empty || editor.state.selection.from !== current.to)) close();
     };
     const blur = ({ event }: { event: FocusEvent }) => {
@@ -190,9 +205,20 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
       // outside pointerdown is already handled in useCaretMenu.
       if (event.relatedTarget instanceof Node && !panel.current?.contains(event.relatedTarget)) close();
     };
-    const start = () => { composing = true; };
+    const start = () => {
+      marking = true;
+      const current = currentRange.current;
+      if (current) {
+        setPreview(current.query);
+        setActive(0);
+      }
+    };
+    const marked = (event: CompositionEvent) => {
+      const current = currentRange.current;
+      if (marking && current) setPreview(previewMentionQuery(current.query, event.data ?? ""));
+    };
     const end = () => {
-      composing = false;
+      marking = false;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => update());
     };
@@ -200,13 +226,16 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
     editor.on("selectionUpdate", selection);
     editor.on("blur", blur);
     dom.addEventListener("compositionstart", start);
+    dom.addEventListener("compositionupdate", marked);
     dom.addEventListener("compositionend", end);
+    if (editor.isFocused) update();
     return () => {
       cancelAnimationFrame(frame);
       editor.off("update", update);
       editor.off("selectionUpdate", selection);
       editor.off("blur", blur);
       dom.removeEventListener("compositionstart", start);
+      dom.removeEventListener("compositionupdate", marked);
       dom.removeEventListener("compositionend", end);
     };
   }, [editor, close, panel]);
@@ -232,7 +261,7 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
     }
     if(kind==="date")return sections;
     const excluded = locating ? new Set<string>() : excludedIds(editor, pageId);
-    const candidates = (!loading && found?.query === query ? found.rows : [])
+    const candidates = (found && (composing || (!loading && found.query === query)) ? found.rows : [])
       .map(row => ({ id: row.id, title: row.label, kind: row.type }));
     const matches = filterCandidates(rankCandidates(candidates, query), query, {
       excludeIds: excluded, kinds: kind === "user" || kind === "page" ? [kind] : undefined, limit: 12,
@@ -270,10 +299,14 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
       else sections.push(create);
     }
     return sections.filter(section => section.items.length > 0);
-  }, [editor, pageId, found, loading, range, query, kind, locating, locale, canAsk, profile.name, skills, custom]);
+  }, [editor, pageId, found, loading, range, query, kind, composing, locating, locale, canAsk, profile.name, skills, custom]);
   const items = useMemo(() => sections.flatMap(section => section.items), [sections]);
   const chosen = Math.min(active, Math.max(0, items.length - 1));
+  const selected = items[chosen];
+  const optionId = selected && !composing ? listId + "-" + chosen : undefined;
+  useCaretListbox(!locating && range && placement && !editor.isDestroyed ? editor.view.dom : undefined, listId, optionId);
   const choose = useCallback((item: MentionItem) => {
+    if (composing || editor.isDestroyed || editor.view.composing) return;
     const live = readTrigger(editor);
     if (!range || !live || live.from !== range.from || live.to !== range.to ||
         live.marker !== range.marker || live.query !== range.query) return close();
@@ -292,7 +325,7 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
       });
       return;
     }
-    editor.chain().focus().insertContentAt({ from: range.from, to: range.to }, [
+    editor.chain().focus().command(separateInsertion).insertContentAt({ from: range.from, to: range.to }, [
       { type: "mention", attrs: {
         id: item.id, label: item.type === "date" ? inlineDateLabel(item.value,locale) : item.label, type: item.type,
         ...(item.type === "date" ? {dateValue:item.value,mentionKey:defaultBlockIdFactory()} : {}),
@@ -304,16 +337,17 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
       // Let Tiptap finish focus and block-id assignment before focusing the reply.
       requestAnimationFrame(()=>discussMention(editor,pageId,range.from,item));
     }
-  }, [editor, close, pageId, pages, range, locale, onCreate,canAsk]);
+  }, [editor, close, pageId, pages, range, locale, onCreate,canAsk,composing]);
 
   const back = useCallback(() => {
+    setEditingLocation(false);
     setSearch(null);
     setActive(0);
     editor.view.focus();
   }, [editor]);
 
   useLayoutEffect(() => {
-    if (!range || !placement) return;
+    if (!range || !placement || composing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || editor.isDestroyed ||
           editor.view.composing || event.altKey || event.metaKey || event.ctrlKey ||
@@ -325,7 +359,11 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
       if (select && !items.length && !loading) { close(); return; }
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (event.key === "Escape") return locating ? back() : close();
+      if (event.key === "Escape") {
+        if (locating) return back();
+        dismissTrigger(editor.view, range.from);
+        return close();
+      }
       if (move !== null) { setKeyboard(true); return setActive(move); }
       // Typing fast must never create a page while an existing link is loading.
       if (loading && range.marker !== "+" && items[chosen]?.type !== "date" && items[chosen]?.type !== "agent") return;
@@ -335,7 +373,7 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
     // sees Escape in its document-capture listener.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [range, placement, editor, chosen, items, choose, close, back, loading, locating]);
+  }, [range, placement, editor, chosen, items, choose, close, back, loading, locating, composing]);
 
   useLayoutEffect(() => {
     if (locating && placement && document.activeElement !== input.current) {
@@ -355,14 +393,13 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
 
   if (!range || !placement) return null;
   const title = locating ? t(locale, "addPageIn") : t(locale, "mentionHeading");
-  const selected=items[chosen];
   const completion=selected?.type==="date" && selected.value.reminder===undefined &&
     selected.label.toLowerCase().startsWith(query.toLowerCase()) ? selected.label.slice(query.length)
     : (!query && kind==="any" ? (locale.startsWith("zh")?"提及助手、页面或日期…":"Mention an agent, page, or date…") : "");
   return createPortal(
     <>
-    {!locating && placement.input && <span className="slash-typing" aria-hidden
-      style={{...placement.input,zIndex:Z.sticky-1}}>{completion}</span>}
+    {!locating && !composing && placement.input && <span className="slash-typing" aria-hidden
+      style={{...placement.input,zIndex:Z.sticky-1}}>{!placement.hideHint && completion}</span>}
     <div ref={panel} data-keyboard={keyboard||undefined} role="dialog" aria-label={title} data-above={placement.above}
       className="slash-palette mention-palette surface-raised animate-rise fixed flex flex-col overflow-hidden"
       style={{ zIndex: Z.popover, ...placement.style }}
@@ -372,10 +409,13 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
           <button type="button" aria-label={t(locale, "goBack")} onClick={back}><ChevronLeft /></button>
           <Search />
           <input ref={input} aria-label={t(locale, "search")} value={query}
-            placeholder={t(locale, "search")} onChange={event => { setSearch(event.target.value); setActive(0); }} />
+            aria-autocomplete="list" aria-controls={listId} aria-activedescendant={optionId}
+            onCompositionStart={() => setEditingLocation(true)}
+            onCompositionEnd={() => setEditingLocation(false)}
+            placeholder={t(locale, "search")} onChange={event => { setSearch(event.target.value); setActive(0); setKeyboard(true); }} />
         </div>
       )}
-      <div role="listbox" aria-label={title} aria-busy={loading} className="scrollbar-thin min-h-0 overflow-y-auto">
+      <div id={listId} role="listbox" aria-label={title} aria-activedescendant={optionId} aria-busy={loading} className="scrollbar-thin min-h-0 overflow-y-auto">
         {sections.map(section => (
           <div key={section.title} role="group" aria-label={section.title}>
             <div data-slash-group="" className="text-muted">{section.title}</div>
@@ -384,9 +424,10 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
               const page = pages.get(item.id);
               const creating = item.type === "child" || item.type === "location";
               return (
-                <button type="button" role="option" key={item.type + item.id+(item.type==="date" && item.value.reminder!==undefined?"-remind":"")} aria-selected={chosen === index}
+                <button type="button" role="option" id={listId + "-" + index} aria-disabled={composing || undefined}
+                  key={item.type + item.id+(item.type==="date" && item.value.reminder!==undefined?"-remind":"")} aria-selected={!composing && chosen === index}
                   ref={index === chosen ? activeRef : undefined} tabIndex={-1}
-                  onMouseMove={() => {setKeyboard(false);setActive(index);}} onClick={() => choose(item)}
+                  onMouseMove={() => {if (!composing) {setKeyboard(false);setActive(index);}}} onClick={() => choose(item)}
                   className="slash-option mention-option" data-entry={item.type} title={item.type==="agent"?item.label:undefined}>
                   {item.type === "child" ? <Plus /> : item.type === "location" ? <ArrowUpRight /> :
                     item.type === "agent" ? item.icon ? <span className="agent-avatar" aria-hidden>{item.icon}</span> : <AgentAvatar accessory={profile.accessory} compact/> :
@@ -402,6 +443,11 @@ export function MentionMenu({ editor, workspaceId, pageId, locale = "en", onCrea
         ))}
         {!items.length && <p className="mention-empty">{t(locale, loading ? "loading" : "noResults")}</p>}
       </div>
+      {apple && keyboard && selected && !composing && (
+        <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {[selected.label, selected.hint].filter(Boolean).join(" ")} · {chosen + 1} / {items.length}
+        </span>
+      )}
     </div>
     </>,
     host ?? document.body,

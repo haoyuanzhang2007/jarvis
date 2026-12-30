@@ -2,9 +2,12 @@
 
 import { memo, useMemo } from "react";
 import { cn } from "@/lib/utils";
-import { equationLayout } from "@/lib/equation-layout";
+import { createEquationCache, equationLayout } from "@/lib/equation-layout";
 import { validateLatex } from "@/lib/math-render";
 import { LatexOutput } from "./latex-output";
+
+// No document contents are retained in a server process or written to disk.
+export const renderLayout = typeof window === "undefined" ? equationLayout : createEquationCache();
 
 export type EquationNodeKind = "inline" | "block";
 export type EquationNodeSurfaceProps = {
@@ -29,7 +32,7 @@ export const EquationNodeSurface = memo(function EquationNodeSurface({
   const Root = kind === "block" ? "div" : "span";
   const zh = locale?.startsWith("zh") ?? false;
   const rendered = useMemo(
-    () => equationLayout(latex, kind, zh),
+    () => renderLayout(latex, kind, zh),
     [latex, kind, zh],
   );
   const problem =

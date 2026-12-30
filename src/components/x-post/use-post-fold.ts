@@ -24,10 +24,11 @@ export function usePostFold(
   const control = useRef<HTMLButtonElement>(null);
   const [long, setLong] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const chat = node.type.name === "chatShare";
   const eligible =
     !!postId &&
     !node.attrs.quoted &&
-    (node.content.size >= 240 || node.childCount >= 7);
+    (chat || node.content.size >= 240 || node.childCount >= 7);
   const key =
     eligible && node.attrs.id
       ? "jarvis:x-post:" + pageId + ":" + node.attrs.id + ":" + postId
@@ -43,9 +44,8 @@ export function usePostFold(
     }
     setExpanded(readChoice(key));
     const measure = () => {
-      setLong(
-        shouldFoldPost(body.getBoundingClientRect().height, window.innerHeight),
-      );
+      const height = body.getBoundingClientRect().height;
+      setLong(chat ? height > 480 : shouldFoldPost(height, window.innerHeight));
     };
     const reveal = () => setExpanded(true);
     const observer = new ResizeObserver(measure);
@@ -58,7 +58,7 @@ export function usePostFold(
       window.removeEventListener("resize", measure);
       box.removeEventListener(revealPostEvent, reveal);
     };
-  }, [eligible, key]);
+  }, [chat, eligible, key]);
 
   useLayoutEffect(() => {
     if (!closed) return;
@@ -94,7 +94,7 @@ export function usePostFold(
   }, [closed, editor, getPos, node.nodeSize]);
 
   const toggle = () => {
-    const card = ref.current?.closest<HTMLElement>("[data-x-post]");
+    const card = ref.current?.closest<HTMLElement>(".x-post-card");
     if (!card) return;
     const scroller = card.closest("main,.db-peek");
     const top = (scroller?.getBoundingClientRect().top ?? 0) + 56;
@@ -107,9 +107,10 @@ export function usePostFold(
         /* Reading works even with storage disabled. */
       }
     }
-    if (!closed) {
-      // WebKit can type into the last DOM range even after a button in
-      // contenteditable takes focus. Drop only a selection in this post.
+    if (!closed || chat) {
+      // WebKit can keep typing into a contenteditable range when clicking
+      // a button inside it. For chats that also reveals the initial speaker
+      // heading on expand. Drop only a selection inside this post.
       control.current?.focus({ preventScroll: true });
       const selection = card.ownerDocument.getSelection();
       if (selection?.rangeCount && selection.getRangeAt(0).intersectsNode(card))

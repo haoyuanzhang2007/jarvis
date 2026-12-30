@@ -1,6 +1,7 @@
 "use client";
 
 import { Extension, InputRule, wrappingInputRule } from "@tiptap/core";
+import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { emojiForShortcode, matchEmojiShortcode } from "@/lib/emoji";
 import {
   matchMarkdownShortcut,
@@ -8,6 +9,13 @@ import {
   type MarkdownShortcutKind,
 } from "@/lib/markdown";
 import { BlockIds } from "@/components/editor/extensions/block-ids";
+import { finishHeading, finishQuote, preserveComposingHeading } from "../line-edit";
+import { codeReturn } from "../code-edit";
+import { insertPipeTable } from "../table-clipboard";
+import { groupInput } from "../edit-history";
+import { dismissedTriggerPlugin, triggerDismissed } from "../dismissed-trigger";
+import { listTab } from "../indent-edit";
+import { plainTextLinks } from "./text-links";
 import { ClearFormatting } from "@/components/editor/extensions/clear-formatting";
 import { SmartSuggestions } from "@/components/editor/extensions/suggestions";
 import { SmartTypography } from "@/components/editor/extensions/smart-typography";
@@ -61,6 +69,70 @@ function findShortcuts(...kinds: MarkdownShortcutKind[]) {
 export const InputRules = Extension.create({
   name: "inputRules",
 
+  addStorage() {
+    return { separateNext: false };
+  },
+
+  dispatchTransaction({ transaction, next }) {
+    this.storage.separateNext = groupInput(transaction, this.storage.separateNext);
+    next(transaction);
+  },
+
+  addProseMirrorPlugins() {
+    // WebKit can skip the Enter keymap immediately after compositionend.
+    // Only take over a committed paragraph insertion, never candidate selection.
+    const headingInput = new Plugin({
+      appendTransaction: preserveComposingHeading,
+      props: {
+        handleDOMEvents: {
+          beforeinput(view, event) {
+            if (event.inputType !== "insertParagraph" || event.defaultPrevented ||
+                !event.cancelable || event.isComposing || view.composing ||
+                !view.editable || event.target !== view.dom) return false;
+            const tr = codeReturn(view.state) ?? finishQuote(view.state) ?? finishHeading(view.state);
+            if (!tr) return false;
+            event.preventDefault();
+            view.dispatch(tr);
+            return true;
+          },
+        },
+      },
+    });
+    return [plainTextLinks(), headingInput, dismissedTriggerPlugin()];
+  },
+
+  // Compact editors share the page's list keys but have no page-level handler.
+  addKeyboardShortcuts() {
+    const tab = (lift: boolean) => {
+      const { view } = this.editor;
+      if (!view.editable || view.composing) return false;
+      const tr = listTab(view.state, lift);
+      if (!tr) return false;
+      if (tr.docChanged) view.dispatch(tr);
+      return true;
+    };
+    return {
+      Tab: () => tab(false),
+      "Shift-Tab": () => tab(true),
+      Backspace: () => {
+        const { view } = this.editor;
+        if (!view.editable || view.composing) return false;
+        const tr = finishQuote(view.state, "Backspace");
+        if (!tr) return false;
+        view.dispatch(tr);
+        return true;
+      },
+      Enter: () => {
+        const { view } = this.editor;
+        if (!view.editable || view.composing) return false;
+        const tr = finishQuote(view.state) ?? finishHeading(view.state);
+        if (!tr) return false;
+        view.dispatch(tr);
+        return true;
+      },
+    };
+  },
+
   addExtensions() {
     return [
       ClearFormatting,
@@ -74,6 +146,25 @@ export const InputRules = Extension.create({
 
   addInputRules() {
     return [
+      // Stock block rules only see the start of the paragraph. A line after
+      // Shift+Enter can also be turned into a block without losing its prefix.
+      new InputRule({
+        find: /(?<=\n)(?:#{1,3}[ \u3000]|---)$/,
+        handler: ({ state, range, match }) => {
+          const pos = range.from - 1;
+          const $pos = state.doc.resolve(pos);
+          const { paragraph, heading, horizontalRule } = state.schema.nodes;
+          if ($pos.depth !== 1 || $pos.parent.type !== paragraph ||
+              $pos.nodeAfter?.type.name !== "hardBreak") return null;
+          const divider = match[0] === "---";
+          const next = divider ? { type: paragraph } : { type: heading, attrs: { level: match[0].trim().length } };
+          const tr = state.tr.delete(pos, range.to).split(pos, 1, [next]);
+          if (divider) tr.insert(pos + 1, horizontalRule.create());
+          tr.setSelection(TextSelection.create(tr.doc, pos + (divider ? 3 : 2)))
+            .setStoredMarks([]).scrollIntoView();
+        },
+      }),
+
       // `1) item` → ordered list starting at 1 (mirror of the stock `1.` rule).
       wrappingInputRule({
         find: findShortcuts("ordered"),
@@ -89,18 +180,7 @@ export const InputRules = Extension.create({
         find: findShortcuts("table"),
         handler: ({ state, range, match }) => {
           const cells = splitTableRow(String(match[0] ?? ""));
-          if (cells.length === 0) return null;
-          const { schema } = state;
-          const cell = (kind: "tableHeader" | "tableCell", content: string) =>
-            schema.nodes[kind].create(
-              null,
-              schema.nodes.paragraph.create(null, content ? schema.text(content) : undefined),
-            );
-          const table = schema.nodes.table.create(null, [
-            schema.nodes.tableRow.create(null, cells.map((value) => cell("tableHeader", value))),
-            schema.nodes.tableRow.create(null, cells.map(() => cell("tableCell", ""))),
-          ]);
-          state.tr.replaceRangeWith(range.from, range.to, table);
+          if (!insertPipeTable(state, range, cells)) return null;
         },
       }),
 
@@ -113,6 +193,7 @@ export const InputRules = Extension.create({
           return { index: match.from, text: text.slice(match.from, match.to) };
         },
         handler: ({ state, range, match }) => {
+          if (triggerDismissed(state, range.from)) return null;
           const emoji = emojiForShortcode(String(match[0] ?? "").replace(/^:|:$/g, ""));
           if (!emoji) return null;
           state.tr.insertText(emoji, range.from, range.to);

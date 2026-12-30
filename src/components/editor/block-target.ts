@@ -1,4 +1,11 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
+import type { Selection } from "@tiptap/pm/state";
+
+/** Closed top-level ranges include Escape selections, a selected atom and
+ * Select All. Text that merely spans multiple paragraphs stays a text range. */
+export function replacesBlocks(selection: Selection) {
+  return !selection.empty && selection.$from.depth === 0 && selection.$to.depth === 0;
+}
 
 /** Positions originate from hover and context-menu events, before later edits. */
 export function nodeAtOffset(doc: PMNode, position: number | null) {

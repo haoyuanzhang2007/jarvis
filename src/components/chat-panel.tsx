@@ -19,6 +19,7 @@ import { ALL_SOURCES, type AgentSources } from "@/lib/agent-sources";
 import { webSources, type WebSource } from "@/lib/web-sources";
 import { useChatWeb, WebSearchButton, WebSourceList } from "./chat-web";
 import {ChatCodexUsage} from "./chat-codex-usage";
+import { ChatExecutionTarget, CloudAgentLabel, type ExecutionTarget } from "./chat-execution-target";
 import {ChatDictation} from "./chat-dictation";
 import { ChatSourcesMenu } from "./chat-sources-menu";
 import { ChatSourcePicker } from "./chat-source-picker";
@@ -156,6 +157,7 @@ import {
 } from "@/lib/ai-context";
 
 export type ChatMessageMeta = {
+  executionTarget?: ExecutionTarget;
   discussion?:{pageId:string;rootId:string;commentId:string};
   decision?: CodexDecision;
   steps?:AgentStep[];
@@ -920,6 +922,7 @@ export const ChatMessageItem = forwardRef<HTMLLIElement, ChatMessageItemProps>(
     const model = meta?.model || (!createdAt && modelLabel !== "no model" ? modelLabel : undefined);
     const zh = locale.startsWith("zh");
     const stamp = createdAt ? time(createdAt,locale) : "";
+    const cloud = meta?.executionTarget === "cloud" ? <CloudAgentLabel zh={zh} /> : undefined;
     const metadata = [stamp, ...chips.map(chip => chip.label)].filter(Boolean).join(" · ");
     const undoLabel = isAssistant && meta?.changes?.some(change => !change.undone)
       ? agentUndoLabel(meta.changes, zh) : null;
@@ -941,7 +944,7 @@ export const ChatMessageItem = forwardRef<HTMLLIElement, ChatMessageItemProps>(
       >
         <div className={cn("flex min-w-0 flex-col", isAssistant ? "w-full" : "relative max-w-[85%] items-end")}>
           {isAssistant && (decision || steps.length) ? (
-            <AgentTimeline decision={decision} steps={steps} zh={zh}
+            <AgentTimeline decision={decision} steps={steps} zh={zh} menu={cloud}
               slug={slug} elapsedMs={meta?.elapsedMs} interrupted={meta?.interrupted}/>
           ) : isAssistant && isWorkspaceAction(meta) ? (
             <div className="flex items-center gap-1.5 pb-1 text-xs text-muted">
@@ -1032,6 +1035,7 @@ export const ChatMessageItem = forwardRef<HTMLLIElement, ChatMessageItemProps>(
             className="agent-answer-actions group-hover:opacity-100 group-focus-within:opacity-100"
             title={metadata || undefined}
           >
+            {(!isAssistant || (!decision && !steps.length)) && cloud}
             {stamp && <time className={isAssistant ? "sr-only" : "agent-message-time"} dateTime={createdAt ? toIso(createdAt) : undefined}>{stamp}</time>}
             {onCopy && (
               <button type="button" onClick={onCopy} aria-label={t(locale, "copy")}
@@ -1046,7 +1050,7 @@ export const ChatMessageItem = forwardRef<HTMLLIElement, ChatMessageItemProps>(
               </button>
             )}
             {isAssistant && !workspaceAction && onRegenerate && (
-              <button type="button" onClick={onRegenerate} aria-label={t(locale, "chatRegenerate")}
+              <button type="button" disabled={pending} onClick={onRegenerate} aria-label={t(locale, "chatRegenerate")}
                 title={t(locale, "chatRegenerate")} className="focus-ring">
                 <RefreshCw aria-hidden />
               </button>
@@ -1068,6 +1072,7 @@ type TranscriptActions = {
   undoAgent: (messageId: string, changes: AgentChange[], changeId?: string) => void;
   confirmAction: (messageId: string, proposal: ChatActionProposal) => void;
   recordFeedback: (messageId: string, helpful: boolean | null) => void;
+  recordSavedNote: (messageId: string, pageId: string, title: string) => void;
   refresh: (messageId: string) => Promise<void>;
 };
 
@@ -1150,6 +1155,7 @@ const SavedTurn = memo(function SavedTurn({
   const previous = asMeta(question?.meta);
   const canRegenerate = last && !meta?.changes?.length && !meta?.suggestions?.length &&
     !previous?.discussion && !previous?.hadView && !previous?.hadSelection && !previous?.attachments?.length;
+  const onRegenerate = canRegenerate ? () => actions.current.regenerate() : undefined;
   const workspaceAction = isWorkspaceAction(meta);
   const answerMenu = (
     <DropdownMenu>
@@ -1175,9 +1181,9 @@ const SavedTurn = memo(function SavedTurn({
           }}
           slug={slug}
           locale={locale}
-          threadId={threadId}
+          onRegenerate={pending ? undefined : onRegenerate}
           onFollowUp={(prompt) => actions.current.send(prompt)}
-          onSaved={() => undefined}
+          onSaved={(pageId, title) => actions.current.recordSavedNote(message.id, pageId, title)}
         />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -1199,7 +1205,7 @@ const SavedTurn = memo(function SavedTurn({
       />}
       menu={workspaceAction ? undefined : answerMenu}
       onCopy={() => void actions.current.copyMessage(meta?.proposal?.summary ?? message.body)}
-      onRegenerate={canRegenerate ? () => actions.current.regenerate() : undefined}
+      onRegenerate={onRegenerate}
       insertPageId={insertPageId}
       className={live ? "animate-none" : undefined}
       visualOrigin={codex ? { workspaceId, messageId: message.id, resume: live } : undefined}
@@ -1278,6 +1284,7 @@ export function ChatPanel({
   const { motion, setMotion } = useReplyMotion();
   const regenerating = useRef<string | null>(null);
   const [liveChanges, setLiveChanges] = useState<AgentChange[]>([]);
+  const [liveStage, setLiveStage] = useState<import("./agent-timeline").LiveStage>();
   const [liveSteps,setLiveSteps]=useState<AgentStep[]>([]);
   const [liveWeb, setLiveWeb] = useState<WebSource[]>([]);
   const [liveMessageId,setLiveMessageId]=useState<string>();
@@ -1286,6 +1293,25 @@ export function ChatPanel({
   const [editMode, setEditMode] = useState<"agent" | "suggest" | "ask">(initialMode ?? "agent");
   const readOnly = editMode === "ask";
   const codex = chatModel?.provider === "codex";
+  // A cloud selection lasts for this panel, never for another workspace or
+  // a fresh app launch. Opening someone else's transcript cannot opt us in.
+  const [cloudWorkspace, setCloudWorkspace] = useState<string>();
+  const executionTarget = codex && cloudWorkspace === workspaceId ? "cloud" : "local";
+  useEffect(() => {
+    if (executionTarget !== "cloud" || !visible) return;
+    const notify = (action: "prepare" | "release") => fetch("/api/desktop/codex-status", {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "x-latent-workspace": workspaceId, "x-jarvis-cloud": action },
+    }).catch(() => undefined);
+    // Do not preconnect on mount or on every keystroke. An unused connection
+    // expires on the server even if the panel disappears during navigation.
+    let started = false;
+    const timer = setTimeout(() => { started = true; void notify("prepare"); }, 0);
+    return () => {
+      clearTimeout(timer);
+      if (started) void notify("release");
+    };
+  }, [executionTarget, workspaceId, visible]);
   const { mode, exitFull } = useChatLayout();
   const restoreComposer = useRef(false);
   const full = mode === "full";
@@ -1688,6 +1714,8 @@ export function ChatPanel({
     setError(null);
     setMention(null);setSlash(null);
     setLiveWeb([]);
+    const localProgress = codex && executionTarget !== "cloud";
+    setLiveStage(localProgress ? {phase:"preparing", at:Date.now()} : undefined);
     setLiveSteps([]);setLiveDecision(undefined);setLiveMessageId(undefined);setReviewer(undefined);
     setLiveChanges([]);
     const databaseView = !intent&&codex&&followedId ? activeDatabase(followedId) : undefined;
@@ -1784,6 +1812,7 @@ export function ChatPanel({
       // Only one transport may write a question. Never re-post a rejected or
       // interrupted request through a second server action.
       try {
+        if (localProgress) setLiveStage({phase:"sending", at:Date.now()});
         const response = await fetch("/api/chat/stream", {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/x-ndjson" },
@@ -1791,6 +1820,7 @@ export function ChatPanel({
           body: JSON.stringify({
             threadId,
             body,
+            ...(executionTarget === "cloud" ? { executionTarget } : {}),
             // The page on screen, so "what page am I in?" is answerable.
             pageId: intent?.pageId??pageForRequest,
             sourcePageIds: intent?[]:chosen.map(page => page.id),
@@ -1830,6 +1860,13 @@ export function ChatPanel({
         await consumeChat(response, frame => {
           if (controller.signal.aborted) return;
           reactToFrame(frame);
+          if (localProgress) {
+            if (frame.type === "stage") setLiveStage({...frame.stage, at:Date.now()});
+            else if (frame.type === "activity" || frame.type === "progress" || frame.type === "text" ||
+                     frame.type === "web" || frame.type === "change") {
+              setLiveStage({phase:"active", at:Date.now()});
+            }
+          }
           if (frame.type === "text") {
             text += frame.delta;
             dispatch({ type: "chunk", text: frame.delta });
@@ -2057,8 +2094,9 @@ export function ChatPanel({
     regenerating.current = id;
     setMotion("thinking");
     startTransition(async () => {
-      const outcome = await safeAction(() =>
-        regenerateChatAnswerAction(id, chatModelOverride(modelChoice) ?? undefined, web.enabled),
+      const outcome = await safeAction(
+        () => regenerateChatAnswerAction(id, chatModelOverride(modelChoice) ?? undefined, web.enabled, executionTarget),
+        { locale, retries: executionTarget === "cloud" ? 0 : 1 },
       );
       if (regenerating.current === id) {
         regenerating.current = null;
@@ -2067,8 +2105,8 @@ export function ChatPanel({
       }
       if (!outcome.ok) toast.error(outcome.error);
       else if ("error" in outcome.value) toast.error(outcome.value.error);
-      else if (outcome.value.answered) {if(codex)setModelChoice(null);history.retry();toast.success("Answer regenerated");}
-      else toast.error("Could not regenerate. Your previous answer is still available.");
+      else if (outcome.value.answered) {if(codex)setModelChoice(null);history.retry();toast.success(desktopLabel(locale,"Answer regenerated"));}
+      else toast.error(chinese ? "重新生成失败，上一条回复已保留。" : "Could not regenerate. Your previous answer is still available.");
       router.refresh();
     });
   };
@@ -2306,6 +2344,7 @@ export function ChatPanel({
                 actions={{
                   send, saveTable, copyMessage, undoAgent, confirmAction, regenerate,
                   recordFeedback: history.recordFeedback,
+                  recordSavedNote: history.recordSavedNote,
                   refresh: async id => {
                     await history.refreshMessage(id);
                     router.refresh();
@@ -2318,6 +2357,7 @@ export function ChatPanel({
                   key={item.id}
                   role="user"
                   body={item.body}
+                  meta={{ executionTarget }}
                   slug={slug}
                   locale={locale}
                   className="animate-fade"
@@ -2326,7 +2366,9 @@ export function ChatPanel({
 
               {stream.phase !== "idle" ? (
                 <li data-testid="chat-streaming" data-message-role="assistant" aria-busy="true" className="animate-fade">
-                  {codex?<AgentTimeline zh={chinese} slug={slug} steps={liveSteps} reviewer={reviewer} decision={liveDecision} live responding={!!stream.text}/>:
+                  {codex?<AgentTimeline zh={chinese} slug={slug} steps={liveSteps} reviewer={reviewer} decision={liveDecision}
+                    menu={executionTarget === "cloud" ? <CloudAgentLabel zh={chinese}/> : undefined}
+                    live stage={liveStage} responding={!!stream.text}/>:
                     <div className="flex items-center gap-1.5 pb-1 text-2xs text-muted">
                       <Sparkles className="h-3 w-3 shrink-0 animate-pulse-soft text-muted" aria-hidden/>
                       <span className="font-medium text-fg">{modelLabel}</span>
@@ -2336,7 +2378,7 @@ export function ChatPanel({
                   <div className={cn(messageBubble("assistant").bubbleClassName, "animate-fade")}>
                     {stream.text ? (
                       <Markdown text={stream.text} slug={slug} compact locale={locale} loadImages={false} visuals={codex?{workspaceId,messageId:liveMessageId,pageId:rowPick?.peekId??activePageId,streaming:true}:undefined}/>
-                    ) : codex&&liveSteps.length ? null : (
+                    ) : codex&&(liveSteps.length || liveStage) ? null : (
                       <TypingIndicator label={t(locale, "chatThinking")} />
                     )}
                   </div>
@@ -2395,7 +2437,7 @@ export function ChatPanel({
             <div className="mb-2 flex items-center gap-2">
               <span className="font-medium text-fg">{desktopLabel(locale, "Conversation context")}</span>
               <span className="ms-auto" />
-              {codex && <ChatCodexUsage workspaceId={workspaceId} zh={chinese}/>}
+              {codex && <ChatCodexUsage workspaceId={workspaceId} zh={chinese} target={executionTarget}/>}
               <button type="button" aria-label={desktopLabel(locale, "Close context settings")} className="shell-icon focus-ring" onClick={() => setContextOpen(false)}><X /></button>
             </div>
             <label className="flex items-center gap-2">
@@ -2542,11 +2584,21 @@ export function ChatPanel({
             }}
             className="assistant-input min-h-10 max-h-40 resize-none"
           />
-          {suggest && <div className="ai-draft-slot">
-            {showPreview && <div className="ai-draft-preview" data-review={!!reviewCandidate(policy,preview)||undefined}>
-              <span>{reviewCandidate(policy,preview)?(chinese?"待复核":"Review on send"):(chinese?"建议":"Suggested")}
-                {" · "}{preview.level?levelNames[preview.level][chinese?1:0]:taskNames[preview.task][chinese?1:0]}</span>
-              <DecisionBadge decision={preview} zh={chinese} predicted/>
+          {codex && <div className="chat-execution-row" inert={dictating}>
+            <ChatExecutionTarget target={executionTarget} zh={chinese} disabled={pending || dictating}
+              onChange={target => {
+                if (target === executionTarget || pending || abortRef.current) return;
+                setCloudWorkspace(target === "cloud" ? workspaceId : undefined);
+                setModelChoice(null);
+                setError(null);
+                requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
+              }} />
+            {suggest && <div className="ai-draft-slot">
+              {showPreview && <div className="ai-draft-preview" data-review={!!reviewCandidate(policy,preview)||undefined}>
+                <span>{reviewCandidate(policy,preview)?(chinese?"待复核":"Review on send"):(chinese?"建议":"Suggested")}
+                  {" · "}{preview.level?levelNames[preview.level][chinese?1:0]:taskNames[preview.task][chinese?1:0]}</span>
+                <DecisionBadge decision={preview} zh={chinese} predicted/>
+              </div>}
             </div>}
           </div>}
           <div className="assistant-toolbar">
@@ -2588,7 +2640,7 @@ export function ChatPanel({
             {codex && (customSource||full) && <ChatSourcesMenu {...sourceOptions} showMode={full} />}
             <span className="flex-1" />
             {codex?(
-              <ChatCodexChoice workspaceId={workspaceId} zh={chinese} policy={policy} manual={manual} preview={preview}
+              <ChatCodexChoice workspaceId={workspaceId} zh={chinese} target={executionTarget} policy={policy} manual={manual} preview={preview}
                 busy={pending} onChange={choice=>{
                   setModelChoice(choice?encodeChoice(choice):null);
                   requestAnimationFrame(()=>composerRef.current?.focus({preventScroll:true}));

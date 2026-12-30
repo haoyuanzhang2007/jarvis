@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  hasPendingRowWrites,
   notifyRowChanges,
   notifyViewChange,
   trackRowWrite,
@@ -16,16 +17,20 @@ describe("save before assistant read", () => {
     const { promise: last, resolve: done2 } = Promise.withResolvers<{
       ok: true;
     }>();
+    expect(hasPendingRowWrites()).toBe(false);
     expect(trackRowWrite(first)).toBe(first);
+    expect(hasPendingRowWrites()).toBe(true);
     const ready = vi.fn();
     const saved = waitForRowWrites().then(ready);
     trackRowWrite(last);
     done({ ok: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(ready).not.toHaveBeenCalled();
+    expect(hasPendingRowWrites()).toBe(true);
     done2({ ok: true });
     await saved;
     expect(ready).toHaveBeenCalledWith(true);
+    expect(hasPendingRowWrites()).toBe(false);
     expect(await waitForRowWrites()).toBe(true);
   });
   it("declines a read racing a refused or interrupted write and clears settled writes", async () => {
@@ -33,6 +38,7 @@ describe("save before assistant read", () => {
     expect(await waitForRowWrites()).toBe(false);
     trackRowWrite(Promise.reject(new Error("offline")));
     expect(await waitForRowWrites()).toBe(false);
+    expect(hasPendingRowWrites()).toBe(false);
     expect(await waitForRowWrites()).toBe(true);
   });
   it("notifies a local subscriber exactly once with no browser channel", () => {

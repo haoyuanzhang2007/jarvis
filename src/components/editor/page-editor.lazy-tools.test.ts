@@ -19,11 +19,20 @@ describe("editor tool boundaries", () => {
     }
   });
 
-  it("loads editor tools only when their client surface is mounted", () => {
-    expect(source).toMatch(/const SlashMenu = lazyClient\(/);
-    expect(source).toMatch(/const MentionMenu = lazyClient\(/);
-    expect(source).toMatch(/import\("@\/components\/editor\/bubble-toolbar"\)/);
-    expect(source).toMatch(/import\("@\/components\/editor\/slash-menu"\)/);
-    expect(source).toMatch(/import\("@\/components\/editor\/equation-editor"\)/);
+  it("keeps each tool in its own deferred import with editor recovery", () => {
+    const tools = [
+      ["BubbleToolbar", "bubble-toolbar"],
+      ["SlashMenu", "slash-menu"],
+      ["MentionMenu", "mention-menu"],
+      ["EquationEditor", "equation-editor"],
+      ["HistoryControls", "history-controls"],
+      ["SuggestionsControls", "suggestions-controls"],
+    ];
+    const compact = source.replace(/\s+/g, "");
+    for (const [component, file] of tools) {
+      expect(compact).toContain(
+        `const${component}=editorTool(()=>import("@/components/editor/${file}").then(mod=>mod.${component})`,
+      );
+    }
   });
 });

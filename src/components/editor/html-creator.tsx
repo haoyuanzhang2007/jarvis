@@ -1,5 +1,7 @@
 "use client";
 
+import { isCompositionKey, keepOpenDuringComposition } from "./use-composed-input";
+
 import {
   useEffect,
   useLayoutEffect,
@@ -208,6 +210,7 @@ export function HtmlCreator({
         }}
       />
       <PopoverContent
+        onEscapeKeyDown={keepOpenDuringComposition}
         align="center"
         sideOffset={surface==="page"?-180:0}
         collisionPadding={12}
@@ -324,7 +327,7 @@ export function HtmlCreator({
                       onKeyDown={(event) => {
                         if (
                           event.key === "Enter" &&
-                          event.nativeEvent.isComposing
+                          isCompositionKey(event.nativeEvent)
                         )
                           event.preventDefault();
                       }}

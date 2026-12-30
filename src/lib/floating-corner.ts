@@ -25,10 +25,10 @@
 
 /** Distance from the viewport edges to the corner button, in rem. */
 export const FLOATING_INSET_REM = 1.25;
-/** The corner button's side, in rem (`h-10 w-10`). */
-export const FLOATING_BUTTON_REM = 2.5;
+/** The corner button's side, in rem (`h-12 w-12`). */
+export const FLOATING_BUTTON_REM = 3;
 /** Vertical gap between two stacked floating controls, in rem. */
-export const FLOATING_GAP_REM = 1.25;
+export const FLOATING_GAP_REM = 0.75;
 
 /**
  * Bottom offset of a stack slot, in rem. Slot 0 is the button itself; each

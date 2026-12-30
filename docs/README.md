@@ -4,6 +4,8 @@
 
 ## Jarvis for macOS
 
+- [OneDrive](ONEDRIVE.md) · [Cloud Agent](CLOUD_AGENT.md)
+
 - [Development and builds](MACOS_DEVELOPMENT.md) · [Release checklist](RELEASING.md)
 - [AI data boundaries](AI-BOUNDARIES.md) · [Model selection](AUTO_ROUTING.md)
 - [Meeting transcription](LOCAL_TRANSCRIPTION.md) · [LaTeX](LOCAL_LATEX.md) · [Interactive content](INTERACTIVE_CONTENT.md)

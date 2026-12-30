@@ -657,6 +657,20 @@ pub async fn start(app: &AppHandle) -> Result<SidecarInfo, SidecarError> {
         .current_dir(entry.parent().unwrap_or(Path::new(".")))
         .envs(env);
 
+    #[cfg(windows)]
+    let command = command
+        .env(
+            "JARVIS_PRIVATE_FILES",
+            if crate::agent_files::private_folder(&data_dir).is_ok() {
+                "1"
+            } else {
+                "0"
+            },
+        )
+        .env(
+            "JARVIS_ONEDRIVE_ACCOUNTS",
+            crate::windows_accounts::one_drive_folders(),
+        );
     let (receiver, child) = command
         .spawn()
         .map_err(|error| SidecarError::Spawn(error.to_string()))?;

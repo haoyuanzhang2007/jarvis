@@ -14,6 +14,14 @@ export function mergeWindows(earlier: PanelMessage[], tail: PanelMessage[]) {
   return [...(boundary < 0 ? earlier : earlier.slice(0, boundary)), ...tail];
 }
 
+/** Dropdown content unmounts as soon as an action is selected. Keep the
+ * resulting link on the answer, including in earlier pages of the transcript. */
+export function withSavedNote(message: PanelMessage, pageId: string, title: string): PanelMessage {
+  const meta = message.meta && typeof message.meta === "object" && !Array.isArray(message.meta)
+    ? message.meta : {};
+  return { ...message, meta: { ...meta, savedPageId: pageId, savedPageTitle: title } };
+}
+
 export function useChatWindow(
   workspaceId: string,
   id: string | null,
@@ -171,15 +179,21 @@ export function useChatWindow(
         : old,
     );
   };
+  function updateMessage(messageId: string, change: (message: PanelMessage) => PanelMessage) {
+    const update = <T extends { id: string; messages: PanelMessage[] }>(old: T | undefined) => {
+      if (!old || old.id !== id || !old.messages.some(message => message.id === messageId)) return old;
+      return { ...old, messages: old.messages.map(message => message.id === messageId ? change(message) : message) };
+    };
+    setRemote(update);
+    setExtra(update);
+  }
   return {
     active,
     recordFeedback(messageId: string, helpful: boolean | null) {
-      const update = <T extends {id:string;messages:PanelMessage[]}>(old:T | undefined) => {
-        if(!old || old.id!==id || !old.messages.some(m=>m.id===messageId))return old;
-        return {...old,messages:old.messages.map(m=>m.id===messageId?{...m,helpful}:m)};
-      };
-      setRemote(old=>update(old));
-      setExtra(old=>update(old));
+      updateMessage(messageId, message => ({ ...message, helpful }));
+    },
+    recordSavedNote(messageId: string, pageId: string, title: string) {
+      updateMessage(messageId, message => withSavedNote(message, pageId, title));
     },
     async readLatest(threadId: string) {
       const result = await safeAction(() => readChatWindowAction(workspaceId, threadId), {locale,retries:0});

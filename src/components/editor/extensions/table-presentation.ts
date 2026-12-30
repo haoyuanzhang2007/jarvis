@@ -7,7 +7,8 @@ import { blockColorHue } from "./block-colors";
 import { hueInk,hueSurface } from "@/lib/palette";
 import { tableDividerPlugin } from "../table-divider";
 import { FittedTable } from "../fitted-table";
-import { currentCell, editTable, verticalCell } from "../simple-table";
+import { currentCell, editTable, fillTableSelection, verticalCell } from "../simple-table";
+import { cellSelectionText } from "../table-clipboard";
 
 /** TipTap sets min-width when a fixed column is reset but leaves the old
  * inline width in place. Clear that stale width on Fit and on history undo. */
@@ -89,7 +90,9 @@ export const TablePresentation=Extension.create({
   },
   addProseMirrorPlugins(){
     return [tableDividerPlugin(),new Plugin({
-      props:{handleKeyDown:(view,event)=>{
+      props:{
+        clipboardTextSerializer: (_slice, view) => cellSelectionText(view.state),
+        handleKeyDown:(view,event)=>{
         if(!view.editable||view.composing||event.isComposing||event.keyCode===229||
           event.defaultPrevented||event.altKey||event.shiftKey)return false;
         const {state}=view;
@@ -100,17 +103,21 @@ export const TablePresentation=Extension.create({
           return true;
         }
         if(!(state.selection instanceof CellSelection))return false;
-        if(!(event.metaKey||event.ctrlKey)||event.key.toLowerCase()!=="d")return false;
+        const key = event.key.toLowerCase();
+        if (!(event.metaKey || event.ctrlKey) || (key !== "d" && key !== "r")) return false;
+        // Neither Reload nor Duplicate block should win for a cell selection,
+        // even if a merged cell prevents a safe fill.
+        event.preventDefault();
         const here=currentCell(state);
-        if(!here)return false;
+        if(!here)return true;
         const {box}=here;
         const target=state.selection.isRowSelection()&&box.bottom===box.top+1?
           {axis:"row" as const,index:box.top}:state.selection.isColSelection()&&box.right===box.left+1?
           {axis:"column" as const,index:box.left}:null;
-        if(!target)return false;
-        const tr=editTable(state,{...here,...target},{action:"duplicate"});
-        if(!tr)return false;
-        view.dispatch(tr.scrollIntoView());
+        const tr = key === "d" && target
+          ? editTable(state, { ...here, ...target }, { action: "duplicate" })
+          : fillTableSelection(state, key === "d" ? "down" : "right");
+        if (tr) view.dispatch(tr.scrollIntoView());
         return true;
       }},
     })];

@@ -15,9 +15,14 @@ export async function checkDrafts(browser, url) {
   const errors = [];
   let sends = 0;
   page.setDefaultTimeout(10000);
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", error =>
+    errors.push(/^\w*Error$/.test(error.name) ? error.name : "exception"));
   await page.addInitScript(mockSpeech);
-  await context.route("**/*", (route) => {
+  let pendingDiscussion;
+  let interrupted = false;
+  let counts = 0;
+  let reloads = 0;
+  await context.route("**/*", async (route) => {
     const path = new URL(route.request().url());
     if (path.origin !== url) return route.abort();
     if (path.pathname === "/api/chat/discussion") {
@@ -27,6 +32,23 @@ export async function checkDrafts(browser, url) {
     if (path.pathname === "/api/chat/stream") {
       sends++;
       return route.abort();
+    }
+    // The comment itself has been saved. Keep the following read in flight
+    // until a real reload interrupts it. A stale fallback used to navigate
+    // again and trigger WebKit errors in the departing document.
+    const req = route.request();
+    if (path.pathname === "/api/inbox/count") counts++;
+    if (jobs.length && req.isNavigationRequest()) reloads++;
+    if (pendingDiscussion && req.isNavigationRequest()) {
+      const read = pendingDiscussion;
+      pendingDiscussion = undefined;
+      interrupted = true;
+      await read.abort("aborted");
+    }
+    if (jobs.length && !interrupted && !pendingDiscussion && req.headers()["next-action"] &&
+        req.postData() === JSON.stringify([draftPageId])) {
+      pendingDiscussion = route;
+      return;
     }
     return route.continue();
   });
@@ -56,7 +78,10 @@ export async function checkDrafts(browser, url) {
     assert.equal(jobs[0].action, "run");
     await expect(page.getByText(/Invalid input: expected string/)).toHaveCount(0);
     await expect(line.locator("[data-comment-id]")).toHaveAttribute("data-comment-id", jobs[0].commentId);
+    await expect.poll(() => !!pendingDiscussion).toBe(true);
+    await expect.poll(() => counts).toBe(1);
     await page.reload({ waitUntil: "networkidle" });
+    assert.ok(interrupted);
     await expect(line).toHaveAttribute("data-block-id", id);
     await expect(line.locator("[data-comment-id]")).toHaveText("在空行输入");
     assert.equal(await article.textContent(), before);
@@ -67,8 +92,27 @@ export async function checkDrafts(browser, url) {
     const box = panel.locator("textarea.assistant-input");
     const trigger = panel.getByTestId("chat-model-trigger");
     await expect(trigger).toBeInViewport();
+    // Complete model discovery between pointerdown and pointerup. The menu
+    // opens upwards, so growing below Auto used to move the target mid-click.
+    const discovery = Promise.withResolvers();
+    await page.route("**/api/desktop/codex-status*", async route => {
+      await discovery.promise;
+      const models = Array.from({ length: 6 }, (_, index) => ({
+        id: "local-" + index, label: "Local " + index, efforts: ["low"],
+      }));
+      await route.fulfill({ json: { ok: true, status: { available: true, windows: [], models } } });
+    });
     await trigger.click();
-    await page.locator(".agent-auto-model").click();
+    const auto = page.locator(".agent-auto-model");
+    await auto.hover();
+    const start = await auto.boundingBox();
+    await page.mouse.down();
+    discovery.resolve();
+    await expect(page.locator(".agent-model-options [role=menuitem]")).toHaveCount(6);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const end = await auto.boundingBox();
+    await page.mouse.up();
+    assert.ok(Math.abs(start.y - end.y) < 1, "Auto moved while pressed");
     await expect(trigger).toContainText("Auto");
     await box.focus();
     await page.evaluate(() => document.fonts.ready);
@@ -159,9 +203,11 @@ export async function checkDrafts(browser, url) {
     await expect(trigger).toContainText("Astra");
     await expect(panel.locator(".ai-draft-slot")).toHaveCount(0);
     assert.equal(sends, 0);
+    assert.equal(reloads, 1, "An interrupted comment read must not reload the note again");
+    assert.equal(counts, 1);
     assert.deepEqual(errors, []);
     return { anchored: true, reopened: true, interceptedAssignments: jobs.length,
-      ime: true, samples: samples.length, drift, modelRequests: sends };
+      ime: true, samples: samples.length, drift, modelRequests: sends, counts, reloads };
   } finally {
     await context.close();
   }

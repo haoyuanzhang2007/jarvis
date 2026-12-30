@@ -1,5 +1,7 @@
 import PDFDocument from "pdfkit";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { exportedMedia } from "./media-export";
 import { estimateBlockHeight, LINE_HEIGHT, paginateBlocks, type PrintBlock } from "./print-layout";
 import type { RichNode } from "./blocks";
 
@@ -13,14 +15,14 @@ const PT_PER_PX = 0.75;
 const ROW_HEIGHT_PX = 32;
 
 /**
- * The base-14 PDF fonts only encode Latin-1. A bundled font is ideal, but the
- * deployment may be offline and the repository does not ship one, so the
- * exporter probes for a Unicode-capable system face and falls back to the
- * standard fonts (with Latin-only cleaning) when none is present.
+ * System UI fonts don't all contain CJK glyphs. PDFKit embeds a subset of
+ * one local face, and cannot ask the browser to supply missing characters.
  */
+const bundled = join(process.cwd(), "assets", "fonts", "NotoSansCJKsc-Regular.otf");
+const eastAsian = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]/u;
+export const needsCjkFace = (text: string) => eastAsian.test(text);
 const UNICODE_FONT_CANDIDATES = {
   regular: [
-    process.env.LATENT_PDF_FONT,
     "C:\\Windows\\Fonts\\segoeui.ttf",
     "C:\\Windows\\Fonts\\arial.ttf",
     "C:\\Windows\\Fonts\\calibri.ttf",
@@ -31,7 +33,6 @@ const UNICODE_FONT_CANDIDATES = {
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
   ].filter((path): path is string => Boolean(path)),
   bold: [
-    process.env.LATENT_PDF_FONT_BOLD,
     "C:\\Windows\\Fonts\\segoeuib.ttf",
     "C:\\Windows\\Fonts\\arialbd.ttf",
     "C:\\Windows\\Fonts\\calibrib.ttf",
@@ -55,18 +56,28 @@ function firstExistingFont(paths: readonly string[]): string | null {
 }
 
 /** Register a Unicode font when one is available. */
-export function registerFonts(pdf: PDFKit.PDFDocument): {
+export function registerFonts(pdf: PDFKit.PDFDocument, cjk = false): {
   body: string;
   bold: string;
   unicode: boolean;
 } {
-  const regular = firstExistingFont(UNICODE_FONT_CANDIDATES.regular);
+  const prefer = cjk ? [bundled] : [];
+  const regular = firstExistingFont([
+    process.env.LATENT_PDF_FONT ?? "",
+    ...prefer,
+    ...UNICODE_FONT_CANDIDATES.regular,
+    bundled,
+  ]);
   if (!regular) return { body: "Helvetica", bold: "Helvetica-Bold", unicode: false };
-  const bold = firstExistingFont(UNICODE_FONT_CANDIDATES.bold) ?? regular;
+  const bold = firstExistingFont([
+    process.env.LATENT_PDF_FONT_BOLD ?? "",
+    ...prefer,
+    ...UNICODE_FONT_CANDIDATES.bold,
+  ]) ?? regular;
   try {
     pdf.registerFont("JarvisBody", regular);
-    pdf.registerFont("JarvisBold", bold);
-    return { body: "JarvisBody", bold: "JarvisBold", unicode: true };
+    if (bold !== regular) pdf.registerFont("JarvisBold", bold);
+    return { body: "JarvisBody", bold: bold === regular ? "JarvisBody" : "JarvisBold", unicode: true };
   } catch {
     return { body: "Helvetica", bold: "Helvetica-Bold", unicode: false };
   }
@@ -89,6 +100,22 @@ function inline(nodes: RichNode[] = []): string {
     .join("");
 }
 
+function exportedLabel(node: RichNode): string {
+  if (node.type === "blockMath") return String(node.attrs?.latex ?? "");
+  const media = exportedMedia(node);
+  const name = String(node.attrs?.name || media.label || media.kind).replace(/[\r\n]+/g, " ");
+  return "[" + name + "]" + (media.caption ? " " + media.caption : "");
+}
+
+function nodeNeedsCjk(node: RichNode): boolean {
+  if (node.text && needsCjkFace(node.text)) return true;
+  for (const key of ["title", "label", "name", "caption", "alt", "latex"]) {
+    const value = node.attrs?.[key];
+    if (typeof value === "string" && needsCjkFace(value)) return true;
+  }
+  return node.content?.some(nodeNeedsCjk) ?? false;
+}
+
 /** A top-level block plus the measurement the paginator consumes. */
 type LayoutBlock = PrintBlock & { node: RichNode | null };
 
@@ -105,7 +132,10 @@ function measure(node: RichNode): number {
     case "table":
       return estimateBlockHeight({ type, count: node.content?.length });
     case "image":
-      return estimateBlockHeight({ type, height: Number(node.attrs?.height) });
+    case "pdfPreview":
+    case "animatedImage":
+    case "blockMath":
+      return estimateBlockHeight({ type: "paragraph", text: exportedLabel(node) });
     case "horizontalRule":
     case "divider":
       return estimateBlockHeight({ type });
@@ -130,7 +160,9 @@ export function docToPdf(title: string, doc: unknown): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
       const pdf = new PDFDocument({ size: "A4", margin: 56 });
-      const fonts = registerFonts(pdf);
+      const root = doc as RichNode | null;
+      const nodes: RichNode[] = Array.isArray(root?.content) ? root.content : [];
+      const fonts = registerFonts(pdf, needsCjkFace(title) || nodes.some(nodeNeedsCjk));
       const cleanText = (value: string) => clean(value, fonts.unicode);
       const chunks: Buffer[] = [];
       pdf.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -148,8 +180,6 @@ export function docToPdf(title: string, doc: unknown): Promise<Buffer> {
       };
 
       const titleText = cleanText(title || "Untitled");
-      const root = doc as RichNode | null;
-      const nodes: RichNode[] = Array.isArray(root?.content) ? root.content : [];
 
       const blocks: LayoutBlock[] = [
         {
@@ -247,11 +277,14 @@ export function docToPdf(title: string, doc: unknown): Promise<Buffer> {
             });
             break;
           case "image":
+          case "pdfPreview":
+          case "animatedImage":
+          case "blockMath":
             pdf
               .font(fonts.body)
-              .fontSize(10)
-              .fillColor("#666666")
-              .text("[image]", leftMargin, y)
+              .fontSize(node.type === "blockMath" ? 11 : 10)
+              .fillColor(node.type === "blockMath" ? "#000000" : "#666666")
+              .text(cleanText(exportedLabel(node)), leftMargin, y)
               .fillColor("#000000");
             break;
           default:

@@ -9,4 +9,5 @@
 Cargo.lock.bak
 *.log
 /server/
+/native/
 /dist/output/

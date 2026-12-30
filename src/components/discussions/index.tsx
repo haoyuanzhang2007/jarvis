@@ -1,5 +1,7 @@
 "use client";
 
+import { reasonId, type ShelfDiscussion } from "@/lib/shelf";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import dynamic from "next/dynamic";
 import { COLUMN_COMMENT, type ColumnRequest } from "../database/cell-comment";
 import {
@@ -54,10 +56,12 @@ const CellThread = dynamic(
   () => import("./property").then((module) => module.CellThread),
   { ssr: false },
 );
+const ReasonAction = dynamic(() => import("../shelf/reason").then(m => m.ReasonAction), { ssr:false });
 type Props = ComponentProps<typeof import("../comment-panel").CommentPanel> & {
   workspaceId: string;
   viewer?: CommentAuthor;
   recordPage?: boolean;
+  saved?: ShelfDiscussion;
 };
 type Surface = {
   anchor: CommentRequest;
@@ -127,9 +131,11 @@ export function Discussions({
   onChanged,
   alongsideEditor = false,
   recordPage = false,
+  saved,
   viewer,
 }: Props) {
   const router = useRouter();
+  const appleKeys = useIsMac();
   const zh = locale.startsWith("zh");
   const documentState = useDiscussionDocument(pageId);
   const stored = documentState?.snapshot?.comments ?? initialComments;
@@ -462,7 +468,8 @@ export function Discussions({
     scroll(undefined);
   }, [comments, docked, jumpId, pageId]);
   const open = comments.filter((c) => !c.resolved);
-  const pageThreads = open.filter((c) => !c.blockId && !c.propertyId);
+  const reason = saved ? comments.find(c => c.id === reasonId(pageId)) : undefined;
+  const pageThreads = open.filter((c) => !c.blockId && !c.propertyId && c !== reason);
   const popup = parentOf(comments, floating?.threadId);
   useEffect(() => {
     if (floating?.threadId && (!popup || popup.resolved)) closeFloat(false);
@@ -707,7 +714,7 @@ export function Discussions({
         hidden={!showPageDiscussions}
         className="disc-page"
         data-has-comments={
-          !!pageThreads.length ||
+          !!reason || !!pageThreads.length ||
           !!pageDraft ||
           (recordPage && canComment) ||
           undefined
@@ -717,7 +724,18 @@ export function Discussions({
         {showPageDiscussions && (
           <>
             {recordPage && (
-              <h3 className="disc-page-label">{zh ? "评论" : "Comments"}</h3>
+              <div className={saved ? "flex items-center justify-between mb-1" : undefined}>
+                <h3 className="disc-page-label">{zh ? "评论" : "Comments"}</h3>
+                {saved?.editable && canComment && (
+                  <ReasonAction workspaceId={workspaceId} pageId={pageId} locale={locale}
+                    title={saved.title} legacy={saved.initial} body={reason?.body}/>
+                )}
+              </div>
+            )}
+            {reason && !reason.resolved && (
+              <Thread key={reason.id} placement="page" thread={reason}
+                reveal={!!search.trim() || !!jumpId && reason.replies.some(child => child.id === jumpId)}
+                active={selected === reason.id} />
             )}
             {pageThreads.length > 2 && !allPage && (
               <button
@@ -854,8 +872,8 @@ export function Discussions({
               {canComment && !search && filter.comments && !filter.agent && (filter.unread || filter.read) && (
                 <span>
                   {zh
-                    ? "选中文字后按 ⌘ ⇧ M 添加评论。"
-                    : "Select text and press ⌘ ⇧ M to comment."}
+                    ? shortcutText("选中文字后按 ⌘ ⇧ M 添加评论。",appleKeys)
+                    : shortcutText("Select text and press ⌘ ⇧ M to comment.",appleKeys)}
                 </span>
               )}
             </div>

@@ -1,13 +1,42 @@
 import { requestBookmarkPreview } from "./bookmark-preview";
-import { closeHistory } from "@tiptap/pm/history";
+import { separateEdit } from "./edit-history";
 import {
   NodeSelection,
   TextSelection,
   type EditorState,
 } from "@tiptap/pm/state";
+import { continueAfterBlock } from "./line-edit";
 import { normalizeUrl, resolveEmbed } from "@/lib/embeds";
 import { safeLink } from "./link-actions";
-import { webTitle, type PasteStyle } from "./paste-link";
+import { pastedHref, webTitle, type PasteStyle } from "./paste-link";
+
+/** Recover the bookmark choice after the paste menu is gone. One whole
+ * link only. A paragraph of prose, inline code or a list title stays put. */
+export function bookmarkForLine(state: EditorState, at: number) {
+  if (!Number.isInteger(at) || at < 0 || at >= state.doc.content.size) return null;
+  const row = state.doc.nodeAt(at);
+  const text = row?.firstChild;
+  const { bookmark } = state.schema.nodes;
+  if (!bookmark || row?.type.name !== "paragraph" || row.childCount !== 1 ||
+      !text?.isText || text.marks.some(mark => mark.type.spec.code)) return null;
+  const link = text.marks.find(mark => mark.type.name === "link");
+  const raw = link ? link.attrs.href : text.text!.trim();
+  if (typeof raw !== "string") return null;
+  const href = pastedHref(raw);
+  if (!href || !/^https?:\/\//i.test(href)) return null;
+  const $at = state.doc.resolve(at);
+  const parent = $at.parent, index = $at.index();
+  if ((index === 0 && (parent.type.name === "indentGroup" ||
+       (parent.type.name === "toggle" && parent.attrs.titleFirst))) ||
+      !parent.canReplaceWith(index, index + 1, bookmark)) return null;
+  const url = new URL(href);
+  const card = bookmark.create({
+    id: row.attrs.id, url: href, host: url.hostname.replace(/^www\./i, ""),
+    title: link && text.text!.trim() !== href ? text.text!.trim() : webTitle(url),
+  });
+  const tr = separateEdit(state.tr).replaceWith(at, at + row.nodeSize, card);
+  return requestBookmarkPreview(continueAfterBlock(tr, at), at);
+}
 
 export function cardAddress(value: string, origin: string) {
   const href = safeLink(normalizeUrl(value));
@@ -95,14 +124,16 @@ export function changeLinkStyle(
   const following=$pos.parent.maybeChild($pos.index()+1);
   if (style==="empty" && following?.type===nodes.paragraph && !following.content.size &&
       $pos.parent.canReplace($pos.index(),$pos.index()+1)) {
-    const tr=closeHistory(state.tr).delete(at,at+old.nodeSize);
+    const tr=separateEdit(state.tr).delete(at,at+old.nodeSize);
     return tr.setSelection(TextSelection.create(tr.doc,at+1)).setStoredMarks([]).scrollIntoView();
   }
-  const tr = closeHistory(state.tr).replaceWith(at, at + old.nodeSize, next);
+  const tr = separateEdit(state.tr).replaceWith(at, at + old.nodeSize, next);
   if (next.isTextblock) {
     tr.setSelection(
       TextSelection.create(tr.doc, at + next.nodeSize - 1),
     ).setStoredMarks([]);
+  } else if (!old.attrs.url) {
+    continueAfterBlock(tr, at);
   } else {
     const after = tr.doc.nodeAt(at + next.nodeSize);
     tr.setSelection(

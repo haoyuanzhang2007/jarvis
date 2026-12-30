@@ -15,7 +15,9 @@ import {
   type TexIssue,
   type TexKind,
 } from "@/lib/full-latex";
+import { pdfCharacterMaps } from "@/lib/pdf-text";
 import { downloadLatex } from "@/lib/latex-download";
+import { preloadDocumentBlock } from "./document-preload";
 import { TypesetDocument } from "./editor/pdf-attachment";
 
 type Props = {
@@ -181,6 +183,7 @@ export const LatexOutput = memo(function LatexOutput({
         if (signal.aborted) return;
         const pdfBlob = new Blob([bytes], { type: "application/pdf" });
         task = getDocument({
+          ...pdfCharacterMaps(),
           data: new Uint8Array(bytes),
           useSystemFonts: true,
           useWasm: false,
@@ -204,20 +207,12 @@ export const LatexOutput = memo(function LatexOutput({
           });
       }
     }
-    // Compile visible notes only. The draft waits for a typing pause.
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        observer.disconnect();
-        void load();
-      },
-      { rootMargin: "260px" },
-    );
+    // Drafts keep their typing delay, independent of the document queue.
+    const cancel = editing ? undefined : preloadDocumentBlock(host, load, "260px");
     if (editing) timer = window.setTimeout(() => void load(), 480);
-    else observer.observe(host);
     return () => {
       window.clearTimeout(timer);
-      observer.disconnect();
+      cancel?.();
       controller.abort();
       void task?.destroy().catch(() => {});
     };

@@ -62,6 +62,7 @@ export function SidebarItemOptions({
   const {
     workspace,layout,
     tab: current,
+    sample,
     busy,
     edit,
     locale,
@@ -121,9 +122,13 @@ export function SidebarItemOptions({
     if (!target) activate(nextTab);
   }
   const trigger = t("More actions") + " · " + name;
+  // The live sidebar and a preset preview can show the same section.
+  // Use the data identity instead of a streamed React tree position.
+  const surface = editing ? (preset ? "preset" : "edit") : sample?.tab === tab ? "preview" : "panel";
+  const triggerId = `sidebar-item-${surface}-${tab.id}-${id}`;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger asChild id={triggerId}>
         <button
           type="button"
           aria-label={trigger}
@@ -136,7 +141,7 @@ export function SidebarItemOptions({
       <DropdownMenuContent
         align="start"
         className="side-options"
-        aria-label={trigger}
+        aria-labelledby={triggerId}
         sideOffset={3}
       >
         {id==="chats"&&<>

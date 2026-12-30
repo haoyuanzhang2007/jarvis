@@ -6,7 +6,6 @@ import { pageScopeFor } from "@/lib/guest-access";
 import { prisma } from "@/lib/db";
 import { PAGE_EXPORT_FORMATS, parseExportFormat } from "@/lib/export-format";
 import { documentToHtml } from "@/lib/html-export";
-import { docToPdf } from "@/lib/pdf";
 import {
   buildMarkdownExport,
   buildPrintExport,
@@ -119,6 +118,8 @@ export async function GET(
       });
     }
 
+    // Keep the text, JSON and print-HTML paths independent of the binary renderer.
+    const { docToPdf } = await import("@/lib/pdf");
     const pdf = await docToPdf(page.title, page.content);
     return new NextResponse(new Uint8Array(pdf), {
       headers: {

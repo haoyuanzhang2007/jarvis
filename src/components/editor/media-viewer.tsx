@@ -31,6 +31,7 @@ type Props = {
   alt: string;
   locale: string;
   onClose: () => void;
+  returnFocus?: () => void;
   original: Crop | null;
   save?: (value: Crop | null) => void;
 };
@@ -52,6 +53,7 @@ export function MediaViewer({
   alt,
   locale,
   onClose,
+  returnFocus,
   original,
   save,
 }: Props) {
@@ -198,6 +200,10 @@ export function MediaViewer({
             e.preventDefault();
             root.current?.focus({ preventScroll: true });
           }}
+          onCloseAutoFocus={returnFocus && (event => {
+            event.preventDefault();
+            returnFocus();
+          })}
         >
           <Title className="sr-only">{title}</Title>
           <div className="media-viewer-top">

@@ -30,7 +30,7 @@ impl Default for Preferences {
             shortcut: "Cmd+Shift+K".into(),
             ai_enabled: false,
             assistant: "Cmd+Shift+J".into(),
-            menu_bar: false,
+            menu_bar: cfg!(windows),
         }
     }
 }
@@ -120,6 +120,14 @@ fn shortcut(input: &str) -> Option<HotKey> {
     ) {
         return None;
     }
+    // "Cmd" means the primary shortcut modifier in the stored preferences.
+    // On Windows never register the system Win key or remap Cmd+Ctrl.
+    if cfg!(windows) {
+        if input.contains("Ctrl") {
+            return None;
+        }
+        return input.replacen("Cmd+", "Ctrl+", 1).parse().ok();
+    }
     input.parse().ok()
 }
 
@@ -182,9 +190,14 @@ fn replace_keys(
     Ok(())
 }
 
+// Both setup and configure run on the Tauri event loop. In particular
+// Windows keeps the hotkey message HWND on the thread that created it.
+thread_local! {
+    static MANAGER: std::cell::RefCell<Option<GlobalHotKeyManager>> = const { std::cell::RefCell::new(None) };
+}
+
 #[derive(Default)]
 struct Bindings {
-    manager: Option<GlobalHotKeyManager>,
     current: Preferences,
     startup_error: Option<&'static str>,
 }
@@ -203,19 +216,24 @@ fn set_menu_bar_icon(app: &AppHandle, visible: bool) -> tauri::Result<()> {
 impl Bindings {
     fn apply(&mut self, app: &AppHandle, next: Preferences) -> Result<(), &'static str> {
         next.keys()?;
-        if self.manager.is_none() && (next.enabled || next.ai_enabled) {
-            self.manager = Some(GlobalHotKeyManager::new().map_err(|_| "unavailable")?);
-        }
-        if let Some(manager) = &self.manager {
-            replace_keys(manager, &self.current, &next)?;
-        }
-        if next.menu_bar != self.current.menu_bar && set_menu_bar_icon(app, next.menu_bar).is_err()
-        {
-            if let Some(manager) = &self.manager {
-                let _ = replace_keys(manager, &next, &self.current);
+        MANAGER.with(|slot| {
+            let mut manager = slot.try_borrow_mut().map_err(|_| "unavailable")?;
+            if manager.is_none() && (next.enabled || next.ai_enabled) {
+                *manager = Some(GlobalHotKeyManager::new().map_err(|_| "unavailable")?);
             }
-            return Err("tray");
-        }
+            if let Some(manager) = manager.as_ref() {
+                replace_keys(manager, &self.current, &next)?;
+            }
+            if next.menu_bar != self.current.menu_bar
+                && set_menu_bar_icon(app, next.menu_bar).is_err()
+            {
+                if let Some(manager) = manager.as_ref() {
+                    let _ = replace_keys(manager, &next, &self.current);
+                }
+                return Err("tray");
+            }
+            Ok(())
+        })?;
         self.current = next;
         self.startup_error = None;
         Ok(())
@@ -348,6 +366,7 @@ fn position_for_width(window: &WebviewWindow, width: f64) {
     let _ = window.set_position(tauri::PhysicalPosition::new(center, position.y));
 }
 
+#[cfg(target_os = "macos")]
 fn style(panel: &WebviewWindow) {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{
@@ -466,10 +485,15 @@ pub fn launch(app: &AppHandle, assistant: bool) {
         }
     } else {
         let (width, height) = dimensions(&target, state::pref(app, "commandPreview", true));
-        WebviewWindowBuilder::new(app, PANEL, WebviewUrl::External(url))
-            .title("Command Search")
+        let panel_builder = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::External(url))
+            .title("Command Search");
+        #[cfg(target_os = "macos")]
+        let panel_builder = panel_builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true)
+            .hidden_title(true);
+        #[cfg(windows)]
+        let panel_builder = panel_builder.decorations(false);
+        panel_builder
             .inner_size(width, height)
             .resizable(false)
             .minimizable(false)
@@ -482,6 +506,7 @@ pub fn launch(app: &AppHandle, assistant: bool) {
             .focused(false)
             .build()
             .inspect(|panel| {
+                #[cfg(target_os = "macos")]
                 style(panel);
                 let handle = app.clone();
                 panel.on_window_event(move |event| {
@@ -599,16 +624,23 @@ mod tests {
     }
 
     #[test]
-    fn status_item_is_opt_in_and_keeps_an_explicit_preference() {
+    fn status_item_uses_platform_default_and_keeps_either_explicit_preference() {
+        // The Windows tray is visible on first run so a closed window can be
+        // reopened from the notification area. The macOS menu item is opt-in.
         let defaults = Preferences::default();
+        #[cfg(windows)]
+        assert!(defaults.menu_bar);
+        #[cfg(not(windows))]
         assert!(!defaults.menu_bar);
-        let saved = Preferences {
-            menu_bar: true,
-            ..defaults
-        };
-        let json = serde_json::to_value(&saved).unwrap();
-        assert_eq!(json["menuBar"], true);
-        assert_eq!(serde_json::from_value::<Preferences>(json).unwrap(), saved);
+        for visible in [true, false] {
+            let saved = Preferences {
+                menu_bar: visible,
+                ..defaults.clone()
+            };
+            let json = serde_json::to_value(&saved).unwrap();
+            assert_eq!(json["menuBar"], visible);
+            assert_eq!(serde_json::from_value::<Preferences>(json).unwrap(), saved);
+        }
     }
 
     #[test]
@@ -643,7 +675,7 @@ mod tests {
         let previous = manager.0.borrow().clone();
         let next = Preferences {
             enabled: true,
-            shortcut: "Cmd+Ctrl+Alt+Space".into(),
+            shortcut: if cfg!(windows) { "Cmd+Alt+K" } else { "Cmd+Ctrl+Alt+Space" }.into(),
             ai_enabled: true,
             ..Default::default()
         };
@@ -680,7 +712,11 @@ mod tests {
             "Cmd+Alt+Shift+Space",
             "Cmd+Alt+V",
         ] {
-            assert!(shortcut(s).is_some(), "{s}");
+            assert_eq!(
+                shortcut(s).is_some(),
+                !cfg!(windows) || !s.contains("Ctrl"),
+                "{s}"
+            );
         }
     }
 

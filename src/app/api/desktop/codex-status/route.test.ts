@@ -1,15 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
-const { status, user, limit } = vi.hoisted(() => ({
+const { status, user, limit, owner, config, prepare, release } = vi.hoisted(() => ({
+  owner: vi.fn(), config: vi.fn(), prepare: vi.fn(), release: vi.fn(),
   status: vi.fn(), user: vi.fn(), limit: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: user }));
 vi.mock("@/lib/api-guard", () => ({ rateLimit: limit }));
 vi.mock("@/server/actions/codex", () => ({ codexStatusAction: status }));
 
-function read(overrides: Record<string, string> = {}) {
-  return GET(new Request("http://127.0.0.1:3210/api/desktop/codex-status", {
+vi.mock("@/server/codex/access", () => ({ codexOwner: owner }));
+vi.mock("@/lib/ai-provider", () => ({ resolveAiConfig: config }));
+vi.mock("@/server/codex/cloud/client", () => ({ prepareCloud: prepare, releaseCloud: release }));
+
+function select(action: string, extra?: Record<string,string>) {
+  return POST(new Request("http://127.0.0.1:3210/api/desktop/codex-status", {
+    method: "POST",
+    headers: { host: "127.0.0.1:3210", "sec-fetch-site": "same-origin",
+      "x-latent-workspace": "owner-ws_1", "x-jarvis-cloud": action, ...extra },
+  }));
+}
+
+function read(overrides: Record<string, string> = {}, query = "") {
+  return GET(new Request("http://127.0.0.1:3210/api/desktop/codex-status" + query, {
     headers: { host: "127.0.0.1:3210", "sec-fetch-site": "same-origin",
       "x-latent-workspace": "owner-ws_1", ...overrides },
   }));
@@ -50,6 +63,30 @@ describe("local model availability check", () => {
     expect((await read()).status).toBe(401);
     limit.mockReturnValueOnce(new Response(null, { status: 429 }));
     expect((await read()).status).toBe(429);
+    expect(status).not.toHaveBeenCalled();
+  });
+
+  it("only dispatches a single valid cloud target after the local access check", async () => {
+    for (const query of ["?target=host", "?target=cloud&target=local", "?target="])
+      expect((await read({}, query)).status).toBe(400);
+    expect((await read({host:"example.org"}, "?target=cloud")).status).toBe(403);
+    expect(status).not.toHaveBeenCalled();
+    expect((await read({}, "?target=cloud")).status).toBe(200);
+    expect(status).toHaveBeenCalledExactlyOnceWith("owner-ws_1", "cloud", expect.any(AbortSignal));
+  });
+
+  it("prepares only an enabled owner session from this Mac, no model or command selection", async () => {
+    expect((await select("ssh")).status).toBe(400);
+    expect((await select("prepare", {"sec-fetch-site":"cross-site"})).status).toBe(403);
+    expect((await select("prepare")).status).toBe(403);
+    owner.mockResolvedValue("alice");
+    expect((await select("prepare")).status).toBe(403);
+    expect(prepare).not.toHaveBeenCalled();
+    config.mockResolvedValue({provider:"codex"});
+    expect((await select("prepare")).status).toBe(204);
+    expect(prepare).toHaveBeenCalledExactlyOnceWith("owner-ws_1");
+    expect((await select("release")).status).toBe(204);
+    expect(release).toHaveBeenCalledExactlyOnceWith("owner-ws_1");
     expect(status).not.toHaveBeenCalled();
   });
 

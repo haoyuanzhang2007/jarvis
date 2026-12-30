@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, useRef } from "react";
+import { useLayoutEffect, useEffect, useState, useRef, type CSSProperties } from "react";
 import {
   Eye,
   EyeOff,
@@ -106,6 +106,21 @@ export function SidebarTabStrip({ onReveal, onHome }: {
     });
   const { grab, drag, over } = useSlotMove(strip, "[data-mode]", ids, move);
   useFlipList(strip, [ids.join(",")]);
+  // Measure only the unwrapped active name. Its width is independent of the
+  // animated tracks, even on the first frame of a reversed transition.
+  const activeLabel = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const label = activeLabel.current;
+    const root = strip.current;
+    if (!label || !root) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.borderBoxSize?.[0]?.inlineSize ?? label.offsetWidth;
+      root.style.setProperty("--mode-label", `${width}px`);
+    });
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, [tab.id]);
+
   const focusSelected = () =>
     requestAnimationFrame(() =>
       strip.current
@@ -166,6 +181,14 @@ export function SidebarTabStrip({ onReveal, onHome }: {
         role="tablist"
         aria-label={t(locale, "sidebarNavigation")}
         className="sidebar-tabs"
+        style={{
+          "--mode-index": Math.max(0, ids.indexOf(tab.id)),
+          "--mode-count": tabs.length,
+          // Animate all labels as one track list, even when a switch is interrupted.
+          gridTemplateColumns: tabs.map((item) =>
+            `var(--mode-icon-track) minmax(0, ${item.id === tab.id ? 1 : 0}fr)`
+          ).join(" "),
+        } as CSSProperties}
         data-size={tabs.length}
         data-hide-names={layout.hideNames || undefined}
         data-edit={customizing || undefined}
@@ -283,6 +306,11 @@ export function SidebarTabStrip({ onReveal, onHome }: {
                     <Icon aria-hidden />
                   )}
                   <span>
+                    {current && (
+                      <span ref={activeLabel} aria-hidden className="sidebar-mode-measure">
+                        {name || label("Tab name")}
+                      </span>
+                    )}
                     <span className="truncate">
                       {name || label("Tab name")}
                     </span>
@@ -341,7 +369,7 @@ export function SidebarTabStrip({ onReveal, onHome }: {
                   open={menu === item.id}
                   onOpenChange={(value) => setMenu(value ? item.id : undefined)}
                 >
-                  <DropdownMenuTrigger asChild>
+                  <DropdownMenuTrigger asChild id={"sidebar-menu-anchor-" + item.id}>
                     <span
                       tabIndex={-1}
                       aria-hidden
@@ -352,7 +380,7 @@ export function SidebarTabStrip({ onReveal, onHome }: {
                     className="side-options"
                     sideOffset={4}
                     align="start"
-                    aria-label={name}
+                    aria-labelledby={"sidebar-tab-" + item.id}
                     onCloseAutoFocus={(e) => {
                       e.preventDefault();
                       const pending = pendingRename.current;

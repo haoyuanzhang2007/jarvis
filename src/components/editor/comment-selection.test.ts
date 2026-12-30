@@ -10,7 +10,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { selectionSpans } from "./comment-selection";
 import { prepareBlockAnchors } from "./extensions/block-ids";
 import { commentRange } from "../discussions/comment-range";
-import { liveTextSelection, syncPointerSelection } from "./live-selection";
+import { clipboardSelectionHandlers, liveTextSelection, selectionBeforeKey, syncNativeSelection } from "./live-selection";
 
 const schema = new Schema({
   nodes: {
@@ -97,23 +97,24 @@ describe("Fast comment shortcuts", () => {
   });
 });
 
-describe("first key after a pointer selection", () => {
+describe("first key after a native selection", () => {
   function editable(anchor: number, head: number) {
     const view = fixture(anchor, head);
     const applied: Transaction[] = [];
     const editor = Object.assign(view, {
       editable: true,
       composing: false,
-      dispatch: (tr: Transaction) => applied.push(tr),
+      dispatch: (tr: Transaction) => { applied.push(tr); },
     });
     return { editor, applied };
   }
 
   it("uses the clicked paragraph for Enter without adding an undo step", () => {
     const { editor, applied } = editable(start + 2, start + 2);
-    syncPointerSelection(editor, editor.state.selection);
+    syncNativeSelection(editor, editor.state.selection, "pointer");
     expect(applied).toHaveLength(1);
     const tr = applied[0];
+    expect(tr.getMeta("pointer")).toBe(true);
     expect(tr.docChanged).toBe(false);
     expect(tr.getMeta("addToHistory")).toBe(false);
     const state = editor.state.apply(tr);
@@ -125,16 +126,87 @@ describe("first key after a pointer selection", () => {
 
   it("keeps a backward drag and ignores a current, composing or superseded selection", () => {
     const { editor, applied } = editable(start + 7, start);
-    syncPointerSelection(editor, editor.state.selection);
+    syncNativeSelection(editor, editor.state.selection, "pointer");
     expect(applied[0].selection.anchor).toBe(start + 7);
     expect(applied[0].selection.head).toBe(start);
-    syncPointerSelection(editor, TextSelection.create(doc, 3));
+    syncNativeSelection(editor, TextSelection.create(doc, 3), "pointer");
     editor.composing = true;
-    syncPointerSelection(editor, editor.state.selection);
+    syncNativeSelection(editor, editor.state.selection, "pointer");
     expect(applied).toHaveLength(1);
     const unchanged = editable(7, 7);
-    syncPointerSelection(unchanged.editor, unchanged.editor.state.selection);
+    syncNativeSelection(unchanged.editor, unchanged.editor.state.selection, "pointer");
     expect(unchanged.applied).toHaveLength(0);
+  });
+
+  const key = (key: string, attrs = {}) => ({ key, ...attrs }) as KeyboardEvent;
+  it.each(["copy", "cut"] as const)("reads a reversed native range before %s without keydown", type => {
+    const { editor, applied } = editable(start + 4, 3);
+    editor.state = EditorState.create({ doc, selection: TextSelection.create(doc, start + 3, 3) });
+    editor.dispatch = (tr) => {
+      applied.push(tr);
+      editor.state = editor.state.apply(tr);
+    };
+    const pending = { current: selectionBeforeKey(editor, key("ArrowLeft"), null) };
+    const handlers = clipboardSelectionHandlers(pending, view =>
+      view.state.selection.anchor === start + 4 && view.state.selection.head === 3);
+    expect(handlers[type](editor, { type } as ClipboardEvent)).toBe(true);
+    expect(pending.current).toBeNull();
+    expect(applied).toHaveLength(1);
+    expect(applied[0].getMeta("addToHistory")).toBe(false);
+  });
+
+  it("targets paste at the new caret and leaves the actual insert to the normal parser", () => {
+    const { editor, applied } = editable(start + 2, start + 2);
+    editor.state = EditorState.create({ doc, selection: TextSelection.create(doc, 2, start + 2) });
+    const handlers = clipboardSelectionHandlers({ current: null }, () => true);
+    expect(handlers.paste(editor, { type: "paste", defaultPrevented: true } as ClipboardEvent)).toBe(false);
+    expect(applied).toHaveLength(0);
+    expect(handlers.paste(editor, { type: "paste" } as ClipboardEvent)).toBe(false);
+    expect(applied[0].selection.empty).toBe(true);
+    expect(applied[0].selection.from).toBe(start + 2);
+    expect(applied[0].docChanged).toBe(false);
+  });
+
+  it("never replaces a node selection with its hidden DOM caret during a clipboard command", () => {
+    const { editor, applied } = editable(start, start);
+    editor.state = EditorState.create({ doc, selection: NodeSelection.create(doc, 0) });
+    const handlers = clipboardSelectionHandlers({ current: null });
+    expect(handlers.cut(editor, { type: "cut" } as ClipboardEvent)).toBe(false);
+    expect(applied).toHaveLength(0);
+  });
+
+  it.each(["ArrowDown", "ArrowLeft", "End", "PageUp"])(
+    "collapses the old cross-paragraph range after %s before Enter consumes it", name => {
+      const end = doc.content.size - 1;
+      const { editor, applied } = editable(end, end);
+      editor.state = EditorState.create({ doc, selection: TextSelection.create(doc, 4, start + 3) });
+      const pending = selectionBeforeKey(editor, key(name), null);
+      expect(selectionBeforeKey(editor, key("Meta"), pending)).toBe(pending);
+      expect(applied).toHaveLength(0);
+      expect(selectionBeforeKey(editor, key("Enter"), pending)).toBeNull();
+      expect(applied).toHaveLength(1);
+      expect(applied[0].getMeta("pointer")).toBeUndefined();
+      expect(applied[0].getMeta("addToHistory")).toBe(false);
+      const state = editor.state.apply(applied[0]);
+      expect(state.selection.from).toBe(end);
+      expect(state.selection.empty).toBe(true);
+      expect(state.tr.split(state.selection.from).doc.textContent).toBe(doc.textContent);
+    },
+  );
+
+  it("keeps a reverse keyboard range for copy and skips IME or a newer selection", () => {
+    const { editor, applied } = editable(start + 3, 4);
+    const before = selectionBeforeKey(editor, key("ArrowUp", { shiftKey: true }), null);
+    selectionBeforeKey(editor, key("c", { metaKey: true }), before);
+    expect(applied[0].selection.anchor).toBe(start + 3);
+    expect(applied[0].selection.head).toBe(4);
+    for (const flags of [{ isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }]) {
+      expect(selectionBeforeKey(editor, key("Enter", flags), before)).toBeNull();
+    }
+    editor.state = editor.state.apply(editor.state.tr.setSelection(TextSelection.create(doc, 5)));
+    selectionBeforeKey(editor, key("Backspace"), before);
+    expect(applied).toHaveLength(1);
+    expect(selectionBeforeKey(editor, key("Enter"), null)).toBeNull();
   });
 });
 

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { describeActionError } from "@/lib/actions-client";
+import { observePageDeparture } from "@/lib/page-departure";
 
 /**
  * Safety net for Server Action failures.
@@ -12,6 +13,7 @@ import { describeActionError } from "@/lib/actions-client";
  * rejection that looks like a failed action now surfaces a toast instead.
  */
 export function ActionErrorGuard({ locale = "en" }: { locale?: string }) {
+  useEffect(observePageDeparture, []);
   useEffect(() => {
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason = event.reason;

@@ -13,6 +13,7 @@
  */
 
 import { emojiForShortcode } from "@/lib/emoji";
+import { textLinkAt, trimLinkEnd } from "./text-links";
 
 export type CommentSegmentType = "text" | "mention" | "link" | "emoji";
 
@@ -33,11 +34,10 @@ export type CommentSegment =
 /** Wire token for a mention: `@[Label](userId)`. */
 const MENTION_RE = /^@\[([^\]]*)\]\(([^)]*)\)/;
 /**
- * Bare URL at the start of a string. Absolute http(s)/www links are external;
  * `/api/files/...` is the app's own uploaded-asset path, which the attach
  * control writes into a comment so a PDF or spreadsheet stays clickable.
  */
-const LINK_RE = /^(?:https?:\/\/|www\.|\/api\/files\/)[^\s<>"']+/;
+const ASSET_RE = /^\/api\/files\/[^\s<>"'，。！？；、）】]+/;
 /** `:shortcode:` token candidate — resolved through `emojiForShortcode`. */
 const EMOJI_RE = /^:([a-z0-9_+\-]{1,64}):/i;
 /** A shortcode only counts at the start of the text or after whitespace/bracket/colon. */
@@ -128,29 +128,6 @@ export function commentMentionToken(suggestion: {
   return `@[${label}](${target})`;
 }
 
-/** Strip trailing sentence punctuation (and an unbalanced `)`) off a URL. */
-function trimLinkEnd(url: string): string {
-  let end = url.length;
-  while (end > 0) {
-    const ch = url[end - 1];
-    if (".,;:!?".includes(ch)) {
-      end -= 1;
-      continue;
-    }
-    if (ch === ")") {
-      const before = url.slice(0, end);
-      const opens = (before.match(/\(/g) ?? []).length;
-      const closes = (before.match(/\)/g) ?? []).length;
-      if (closes > opens) {
-        end -= 1;
-        continue;
-      }
-    }
-    break;
-  }
-  return url.slice(0, end);
-}
-
 /**
  * Split a comment body into ordered segments. Well-formed input round-trips
  * through {@link toCommentBody}; anything unrecognized stays literal text.
@@ -188,16 +165,15 @@ export function parseCommentBody(
       }
     }
 
-    if ((ch === "h" || ch === "w" || ch === "/") && atBoundary) {
-      const match = LINK_RE.exec(src.slice(i));
-      if (match) {
-        const url = trimLinkEnd(match[0]);
-        if (url.length > 0) {
-          flushText(i);
-          segments.push({ type: "link", value: url });
-          i += url.length;
-          continue;
-        }
+    if (ch === "h" || ch === "w" || ch === "H" || ch === "W" || (ch === "/" && atBoundary)) {
+      const url = ch === "/"
+        ? trimLinkEnd(ASSET_RE.exec(src.slice(i))?.[0] ?? "")
+        : textLinkAt(src, i)?.text;
+      if (url) {
+        flushText(i);
+        segments.push({ type: "link", value: url });
+        i += url.length;
+        continue;
       }
     }
 

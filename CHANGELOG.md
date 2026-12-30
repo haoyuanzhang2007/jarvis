@@ -1,5 +1,12 @@
 # Jarvis release notes
 
+## [1.5.0 · J173](https://github.com/haoyuanzhang2007/jarvis/releases/tag/macos-v1.5.0-J173) · 2026-12-30
+
+- Drag one or more blocks with a live preview, an insertion line and persistent selection.
+- Save articles and shared conversations to the shelf and search their contents.
+- Sync a workspace with [OneDrive](docs/ONEDRIVE.md) or configure a [Cloud Agent](docs/CLOUD_AGENT.md).
+- Load long documents in sections and export PDFs with bundled CJK fonts.
+
 ## [1.0.0](https://github.com/haoyuanzhang2007/jarvis/releases/tag/v1.0.0) · 2026-12-27
 
 First stable Jarvis release for Apple Silicon Macs. Jarvis starts its own version history here. [Noema](https://github.com/Guembri01/noema) is the upstream project.

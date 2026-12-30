@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { stripLoneSurrogates } from "@/lib/utils";
+import { pageSearchText } from "@/lib/search";
 import { requireUser } from "@/lib/auth";
 import { getWorkspaceAccess, canEditContent } from "@/lib/permissions";
 import { linkifyReferences } from "@/lib/chat-context";
@@ -232,10 +233,11 @@ async function replyAsAssistant(
     model?: string | null;
     /** The caller, for usage attribution. */
     userId?: string;
+    executionTarget?: "local" | "cloud";
   },
 ): Promise<boolean> {
   const config = await resolveAiConfig(input.workspaceId);
-  if (!config || ((input.sources||input.skillPageId||input.agentId) && config.provider!=="codex")) return false;
+  if (!config || ((input.sources||input.skillPageId||input.agentId||input.executionTarget==="cloud") && config.provider!=="codex")) return false;
 
   // The conversation's model, when one was chosen. Only the model *id* can
   // come from a caller, so the provider, endpoint and key stay the workspace's.
@@ -247,7 +249,7 @@ async function replyAsAssistant(
     const assigned=input.agentId?await (await import("@/server/agent/custom")).getCustomAgent(
       {workspaceId:input.workspaceId,userId:input.userId},input.agentId,threadId):null;
     if(input.agentId&&!assigned)return false;
-    const routed=routedConfig(config,chatHint(input),input.model??assigned?.model);
+    const routed=routedConfig({...config,executionTarget:input.executionTarget},chatHint(input),input.model??assigned?.model);
     return agentAnswer({
       workspaceId: input.workspaceId, threadId, userId: input.userId, question: input.question,
       model: routed.model, config: routed, history: 0,assigned,
@@ -319,13 +321,11 @@ export async function saveChatAnswerAction(
 ): Promise<ChatResult<{ pageId: string; title: string }>> {
   const user = await requireUser();
   const message = await prisma.chatMessage.findUnique({
-    where: { id: messageId, ...(localMode() ? { thread: { createdById: user.id } } : {}) },
+    where: { id: messageId, role: "assistant", userId: null, ...(localMode() ? { thread: { createdById: user.id } } : {}) },
     select: {
       id: true,
-      role: true,
       body: true,
-      meta: true,
-      thread: { select: { id: true, workspaceId: true, pageId: true, title: true } },
+      thread: { select: { id: true, workspaceId: true, pageId: true } },
     },
   });
   if (!message) return { error: "Message not found." };
@@ -339,7 +339,8 @@ export async function saveChatAnswerAction(
   const answer = stripLoneSurrogates(message.body);
   if(answer.length>1_000_000)return {error:"This answer is too long for one page."};
   const blocks = markdownToTipTap(answer);
-  if(Buffer.byteLength(JSON.stringify({type:"doc",content:blocks}))>2_000_000)return {error:"This answer exceeds the 2 MB page limit."};
+  const content = { type: "doc", content: blocks };
+  if(Buffer.byteLength(JSON.stringify(content))>2_000_000)return {error:"This answer exceeds the 2 MB page limit."};
 
   // Title: the first heading if there is one, else the first non-empty line.
   const firstLine = answer.split("\n").map((line) => line.trim()).find(Boolean) ?? "AI answer";
@@ -348,48 +349,52 @@ export async function saveChatAnswerAction(
     (heading ?? firstLine.replace(/^[>*-]\s*/, "")).replace(/[*_`#]/g, "").trim().slice(0, 80) ||
     "AI answer";
 
-  // Sit next to the discussion's own page when it has one, otherwise at the root.
-  // `ChatThread.pageId` is a plain foreign key, so the thread row does not prove
-  // that the page lives in the thread's workspace — check it before the new
-  // page is written under it (B08).
-  const parent = await assertEditableParent({
-    workspaceId: message.thread.workspaceId,
-    parentId: message.thread.pageId ?? null,
-    userId: user.id,
-    role: access.role,
-  });
-  if ("error" in parent) return parent;
-  const parentId = parent.parentId;
-  const last = await prisma.page.findFirst({
-    where: { workspaceId: message.thread.workspaceId, parentId },
-    orderBy: { position: "desc" },
-    select: { position: true },
-  });
+  const { workspaceId } = message.thread;
+  const searchText = pageSearchText(title, content);
+  const result = await prisma.$transaction(async (tx): Promise<ChatResult<{ pageId: string; title: string }>> => {
+    const parent = await assertEditableParent({
+      workspaceId, parentId: message.thread.pageId, userId: user.id, role: access.role,
+    }, tx);
+    if ("error" in parent) return parent;
 
-  const page = await prisma.page.create({
-    data: {
-      workspaceId: message.thread.workspaceId,
-      parentId,
-      title,
-      icon: "✨",
-      createdById: user.id,
-      position: (last?.position ?? 0) + 1000,
-      content: { type: "doc", content: blocks } as Prisma.InputJsonValue,
-    },
-    select: { id: true, title: true },
+    // Serialize saves of this answer only. Re-read the latest metadata after
+    // acquiring the lock so a retry cannot create a second page or lose edits.
+    const [current] = await tx.$queryRaw<{ body: string; meta: Prisma.JsonValue }[]>`
+      SELECT "body", "meta" FROM "ChatMessage"
+      WHERE "id" = ${messageId} AND "threadId" = ${message.thread.id}
+        AND "role" = 'assistant' AND "userId" IS NULL
+      FOR UPDATE`;
+    if (!current || current.body !== message.body) return { error: "This answer changed. Reopen it and try again." };
+    const meta = current.meta && typeof current.meta === "object" && !Array.isArray(current.meta) ? current.meta : {};
+    if (typeof meta.savedPageId === "string" && meta.savedPageId) {
+      const saved = await tx.page.findFirst({
+        where: { id: meta.savedPageId, workspaceId, deletedAt: null },
+        select: { id: true, title: true },
+      });
+      if (saved) return { ok: true, pageId: saved.id, title: saved.title };
+    }
+    const parentId = parent.parentId;
+    const last = await tx.page.findFirst({
+      where: { workspaceId, parentId },
+      orderBy: { position: "desc" },
+      select: { position: true },
+    });
+    const page = await tx.page.create({
+      data: {
+        workspaceId, parentId, title, icon: "✨", createdById: user.id,
+        position: (last?.position ?? 0) + 1000,
+        content: content as Prisma.InputJsonValue, searchText,
+      },
+      select: { id: true, title: true },
+    });
+    await tx.chatMessage.update({
+      where: { id: messageId },
+      data: { meta: { ...meta, savedPageId: page.id, savedPageTitle: page.title } },
+    });
+    return { ok: true, pageId: page.id, title: page.title };
   });
-
-  const meta =
-    message.meta && typeof message.meta === "object" && !Array.isArray(message.meta)
-      ? (message.meta as Record<string, unknown>)
-      : {};
-  await prisma.chatMessage.update({
-    where: { id: messageId },
-    data: { meta: { ...meta, savedPageId: page.id, savedPageTitle: page.title } },
-  });
-
-  revalidatePath("/w", "layout");
-  return { ok: true, pageId: page.id, title: page.title };
+  if ("ok" in result) revalidatePath("/w", "layout");
+  return result;
 }
 
 /** Replace the last answer with a fresh one (same question, new generation). */
@@ -398,7 +403,10 @@ export async function regenerateChatAnswerAction(
   /** The model chosen for this conversation; the configured one when omitted. */
   model?: string | null,
   allowWeb = false,
+  executionTarget: "local" | "cloud" = "local",
 ): Promise<ChatResult<{ answered: boolean }>> {
+  if (executionTarget !== "local" && executionTarget !== "cloud") return { error: "Unknown execution target." };
+  if (executionTarget === "cloud" && !localMode()) return { error: "Local owner only." };
   const user = await requireUser();
   const thread = await prisma.chatThread.findUnique({
     where: { id: threadId, ...(localMode() ? { createdById: user.id } : {}) },
@@ -440,6 +448,7 @@ export async function regenerateChatAnswerAction(
     workspaceId: thread.workspaceId,agentId:thread.agentId,
     pageId: thread.pageId,
     question: lastQuestion?.body ?? "",
+    executionTarget,
     sourcePageIds,
     skillPageId:requestMeta?.skill?.pageId,
     activePageId: sources?(typeof requestMeta?.activePageId==="string"?requestMeta.activePageId:null):sourcePageIds[0],

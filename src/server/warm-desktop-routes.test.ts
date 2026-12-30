@@ -64,12 +64,12 @@ describe("desktop route compilation", () => {
     expect(request).toHaveBeenCalledTimes(1);
     await done;
     expect(request.mock.calls.map(([url]) => url)).toEqual([
-      "http://127.0.0.1:35861/w/~/~", "http://127.0.0.1:35861/w/~/settings",
+      "http://127.0.0.1:35861/w/~/~", "http://127.0.0.1:35861/w/~/settings", "http://127.0.0.1:35861/api/chat/stream",
     ]);
-    for (const [, init] of request.mock.calls) {
+    for (const [url, init] of request.mock.calls) {
       expect(init).toMatchObject({
         method: "HEAD", redirect: "manual", cache: "no-store",
-        headers: { RSC: "1", "Next-Url": "/w/~" },
+        headers: url.endsWith("/api/chat/stream") ? {} : { RSC: "1", "Next-Url": "/w/~" },
       });
       expect(init.body).toBeUndefined();
     }

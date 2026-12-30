@@ -11,7 +11,9 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { windowsHost } from "@/lib/desktop-host";
+import { privateEntry, openPrivateFile } from "../desktop-files";
+import { basename, join, isAbsolute } from "node:path";
 import { attachmentFormat } from "@/lib/agent-files";
 import { localMode } from "@/lib/local-mode";
 import { asObject, check, str, ToolError, type Actor } from "./common";
@@ -30,22 +32,24 @@ export async function attachmentFolder() {
   check(
     localMode() &&
       data &&
-      data.startsWith("/") &&
-      process.getuid &&
-      constants.O_NOFOLLOW,
+      isAbsolute(data) &&
+      (windowsHost() ? process.env.JARVIS_PRIVATE_FILES === "1" : process.getuid && constants.O_NOFOLLOW),
     unavailable,
   );
   const root = await realpath(data);
   const grants = join(root, "agent-attachments");
   const dir = await lstat(grants);
   check(
-    dir.isDirectory() && !(dir.mode & 0o077) && dir.uid === process.getuid(),
+    dir.isDirectory() && privateEntry(dir) && (await realpath(grants)) === grants,
     unavailable,
   );
   return { root, grants };
 }
 
 async function syncDirectory(path: string) {
+  // Windows cannot fsync a directory through libuv. Each recovery file
+  // itself is still written with flush:true before touching an original.
+  if (windowsHost()) return;
   const dir = await open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY,
@@ -76,8 +80,7 @@ async function recover(folder: string, name: string) {
   const meta = await lstat(lock);
   check(
     meta.isDirectory() &&
-      meta.uid === process.getuid?.() &&
-      !(meta.mode & 0o077),
+      privateEntry(meta),
     unavailable,
   );
   const entries = await readdir(lock);
@@ -93,8 +96,7 @@ async function recover(folder: string, name: string) {
   check(
     stat.isFile() &&
       stat.nlink === 1 &&
-      stat.uid === process.getuid?.() &&
-      !(stat.mode & 0o077),
+      privateEntry(stat),
     unavailable,
   );
   await keep(folder, lock, copy);
@@ -167,17 +169,13 @@ export async function reserveCopy(
 
 async function readCopy(folder: string, owner: Actor, id: string) {
   check(token.test(id), unavailable);
-  const file = await open(
-    join(folder, id + ".recovery"),
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-  );
+  const file = await openPrivateFile(join(folder, id + ".recovery"));
   try {
     const stat = await file.stat();
     check(
       stat.isFile() &&
         stat.nlink === 1 &&
-        stat.uid === process.getuid?.() &&
-        !(stat.mode & 0o077) &&
+        privateEntry(stat) &&
         stat.size <= 4 * 1024 * 1024 + 16384,
       unavailable,
     );

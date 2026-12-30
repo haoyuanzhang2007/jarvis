@@ -7,7 +7,7 @@
  * that module's re-export. The ProseMirror plugin that plays the drag
  * effects stays with the editor.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { watchRowGrip } from "./grip-motion";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { useIsMac } from "@/lib/use-is-mac";
@@ -126,6 +126,7 @@ export function EditorRowChrome({
 }) {
   const visible = Boolean(state.hovered || state.focused || state.selected);
   const chrome = useRef<HTMLSpanElement>(null);
+  const [gripTip, setGripTip] = useState(false);
   useEffect(() => {
     if (chrome.current) return watchRowGrip(chrome.current);
   }, []);
@@ -144,14 +145,19 @@ export function EditorRowChrome({
       data-chrome-visible={visible ? "true" : "false"}
     >
       {onMenu ? (
-        <Tooltip className="row-action-tip" delayDuration={360} sideOffset={4} disableHoverableContent label={<>
+        <Tooltip className="row-action-tip" open={gripTip} onOpenChange={open =>
+          setGripTip(open && !chrome.current?.ownerDocument.body.dataset.dragging)}
+          delayDuration={360} sideOffset={4} disableHoverableContent label={<>
           <span><strong>{zh?"拖动":"Drag"}</strong>{zh?"以移动":" to move"}</span>
+          <span><strong>{alt}{zh?" 拖动":"-drag"}</strong>{zh?"以复制":" to copy"}</span>
           <span><strong>{zh?"点击":"Click"}</strong>{zh?"或按 ":" or "}<strong>{command}</strong>{zh?" 打开菜单":" to open menu"}</span>
         </>}>
         <button
           className="latent-drag-handle focus-ring"
           type="button"
           aria-label={desktopLabel(locale, "Block actions")}
+          onPointerDownCapture={() => setGripTip(false)}
+          onPointerMove={event => { if (event.buttons) event.preventDefault(); }}
           onClick={(event) => {
             // Radix cancels its pending hover timer after this click. Marking
             // the click as prevented lets a late tip intercept the menu's Esc.

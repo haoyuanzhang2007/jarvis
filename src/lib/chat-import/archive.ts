@@ -159,7 +159,7 @@ export function jsonScanner(add: Add) {
   };
 }
 
-async function reader(
+export async function conversationReader(
   name: string,
   add: Add,
   spend: (size: number) => void,
@@ -273,7 +273,7 @@ export async function readConversations(
       : file;
     await data
       .stream()
-      .pipeTo(await reader(file.name, collect(file.name), spend));
+      .pipeTo(await conversationReader(file.name, collect(file.name), spend));
     return;
   }
   const zip = await openZip(file);
@@ -311,7 +311,7 @@ export async function readConversations(
       // No extraction to a path. Ignore the rest of the account archive.
       const before = bytes;
       await item.getData(
-        await reader(item.filename, collect(item.filename), spend, only?.range),
+        await conversationReader(item.filename, collect(item.filename), spend, only?.range),
       );
       if (bytes - before !== item.uncompressedSize)
         throw new ImportProblem("archive");

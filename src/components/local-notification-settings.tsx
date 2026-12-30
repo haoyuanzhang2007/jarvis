@@ -33,7 +33,7 @@ export function LocalNotificationSettings({workspaceId,locale}:{workspaceId:stri
     label("Couldn’t check notification access. Reopen the app and try again.","无法检查通知权限。请重新打开应用后重试。"):
     denied?
     label("Allow Jarvis in System Settings › Notifications, then return here.","在「系统设置 › 通知」中允许 Jarvis 发送通知，然后返回这里。"):
-    preview?label("System banners require the installed Mac app. In-app alerts are available here.","系统横幅需要安装版 Mac 应用，此处可使用应用内提醒。"):
+    preview?label("System banners require the installed desktop app. In-app alerts are available here.","系统横幅需要桌面版应用，此处可使用应用内提醒。"):
     label("Show a banner when Jarvis is in the background. Page content stays private.","在 Jarvis 位于后台时显示横幅。页面内容不会出现在横幅中。");
   async function engage(){
     if(pending||preview)return;
@@ -95,7 +95,7 @@ export function LocalNotificationSettings({workspaceId,locale}:{workspaceId:stri
       {row("reminder",label("Page reminders","页面提醒"),label("Get notified when a reminder you set on a page is due.","页面中设置的提醒到期时通知你。"))}
       {row("calendar",label("Calendar events","日历活动"),label("Get notified when an upcoming meeting starts while the workspace is open.","工作区打开期间，在日历会议开始时提醒你。"))}
       {row("agent",label("Agent tasks","智能体任务"),label("Let me know when an agent finishes a background task.","智能体完成后台任务时通知我。"))}
-      {row("audible",sound,label("Choose whether your Mac plays a sound for desktop notifications.","选择桌面通知是否播放提示音。"),
+      {row("audible",sound,label("Choose whether your computer plays a sound for desktop notifications.","选择桌面通知是否播放提示音。"),
         <select value={prefs.audible?"default":"none"} aria-label={sound} onChange={e=>update({audible:e.target.value==="default"})}>
           <option value="default">{label("Default","默认")}</option>
           <option value="none">{label("None","无")}</option>

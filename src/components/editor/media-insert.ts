@@ -11,6 +11,7 @@ import {
 import { DOCUMENT_ATTACHMENT_ACCEPT } from "@/lib/file-type";
 import { sanitizeFileUrl } from "@/lib/validation";
 
+export const PREVIEW_IMAGE = "jarvis:preview-image";
 export const mediaKinds = ["Image", "File", "Video", "Audio", "PDF"] as const;
 export type AttachmentKind = (typeof mediaKinds)[number];
 export type MediaRequest = {

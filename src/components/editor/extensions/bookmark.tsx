@@ -1,17 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { DUR, EASE } from "@/lib/design-tokens";
 import {
-  prepareBookmarkPreview, readBookmarkPreview, requestBookmarkPreview, takeBookmarkPreview,
+  createdBookmark, prepareBookmarkPreview, readBookmarkPreview, REPLACE_BOOKMARK, requestBookmarkPreview, takeBookmarkPreview,
   type BookmarkDestination, type BookmarkDetails,
 } from "../bookmark-preview";
 import { BookmarkLink } from "@/components/bookmark-link";
 import { toast } from "sonner";
 import { LinkBlockActions,LinkBlockForm,changeCard,EmptyLinkBlock,linkBlockAttrs,useLinkEditing } from "../link-block-actions";
 import { cardAddress } from "../link-block";
+import { continueAfterBlock } from "../line-edit";
 import { PdfAttachment } from "../pdf-attachment";
 import { requestMediaReplacement, type MediaRequest } from "../media-insert";
-import { closeHistory } from "@tiptap/pm/history";
+import { separateEdit } from "../edit-history";
+import { isCompositionKey } from "../use-composed-input";
 import { Node, mergeAttributes } from "@tiptap/core";
 import {
   NodeViewWrapper,
@@ -98,6 +101,10 @@ export const Bookmark = Node.create<BookmarkOptions>({
 
   parseHTML() {
     return [{ tag: "div[data-bookmark]" }];
+  },
+
+  renderText({ node }) {
+    return typeof node.attrs.url === "string" ? node.attrs.url : "";
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -435,8 +442,41 @@ export function BookmarkCardSurface({
 export function BookmarkView(props:NodeViewProps & BookmarkOptions){
   const {node,editor,locale,deleteNode,getPos,destination}=props;
   const url=typeof node.attrs.url==="string"?node.attrs.url:"";
-  const [editing,setEditing]=useLinkEditing(props);
+  const [editing,setEditing,creating]=useLinkEditing(props);
   const [value,setValue]=useState(url);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const description = useRef(node.attrs.description);
+  useLayoutEffect(() => {
+    const previous = description.current;
+    description.current = node.attrs.description;
+    if (previous || !node.attrs.description || !wrapper.current) return;
+    const summary = wrapper.current.querySelector<HTMLElement>(".latent-bookmark-desc");
+    const win = summary?.ownerDocument.defaultView;
+    if (!summary?.animate || !win || win.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        editor.view.composing || !summary.offsetHeight) return;
+    // An asynchronous description adds one or two lines plus the flex gap.
+    // Expand both together, without replaying the card on document load.
+    const gap = win.getComputedStyle(summary.parentElement!).rowGap;
+    const animation = summary.animate([
+      { maxHeight: "0px", marginBlockStart: "-" + gap, opacity: 0 },
+      { maxHeight: summary.offsetHeight + "px", marginBlockStart: "0px", opacity: 1 },
+    ], { id: "latent-block-summary", duration: DUR.fast, easing: EASE.smooth });
+    return () => animation.cancel();
+  }, [editor, node.attrs.description]);
+  const [replacing, setReplacing] = useState(false);
+  useEffect(() => {
+    const root = wrapper.current;
+    if (!root) return;
+    const replace = () => {
+      if (editor.isDestroyed || !editor.isEditable) return;
+      setReplacing(true);
+      setValue("");
+      setError(null);
+      setEditing(true);
+    };
+    root.addEventListener(REPLACE_BOOKMARK, replace);
+    return () => root.removeEventListener(REPLACE_BOOKMARK, replace);
+  }, [editor, setEditing]);
   const [error,setError]=useState<string|null>(null);
   const [loading,setLoading]=useState(false);
   const running=useRef<AbortController|null>(null);
@@ -449,6 +489,7 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
   }, []);
 
   const dismiss = () => {
+    setReplacing(false);
     setEditing(false);
     setValue(url);
     setError(null);
@@ -476,10 +517,12 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
           ...node.attrs, url: target.url, title: card.title, host: card.host,
           description: null, image: null, icon: null, embed: null,
         });
-        editor.view.dispatch(closeHistory(tr));
+        if (!url) continueAfterBlock(tr, pos).setMeta(createdBookmark, pos);
+        editor.view.dispatch(separateEdit(tr));
       }
       setError(null);
       setEditing(false);
+      setReplacing(false);
       setValue(target.url);
       editor.view.focus();
     }
@@ -506,7 +549,7 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
         if (next && next !== expected.attrs[field]) tr.setNodeAttribute(at, field, next);
       }
       if (!tr.docChanged) return;
-      editor.view.dispatch(refresh ? closeHistory(tr) : tr.setMeta("addToHistory", false));
+      editor.view.dispatch(refresh ? separateEdit(tr) : tr.setMeta("addToHistory", false));
       expected = tr.doc.nodeAt(at)!;
     };
 
@@ -553,11 +596,11 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
     return () => { active = false; };
   }, [editor, node, save, url]);
 
-  return <NodeViewWrapper className="latent-bookmark" data-bookmark="">
+  return <NodeViewWrapper ref={wrapper} className="latent-bookmark" data-bookmark="">
     {editor.isEditable&&!url&&<EmptyLinkBlock kind="bookmark" locale={locale} open={()=>setEditing(true)}/>}
     {editor.isEditable&&editing&&(
-      <LinkBlockForm block={props} locale={locale} value={value} error={error} onChange={next=>{setValue(next);setError(null)}}
-        placeholder={zh?"粘贴 https://…":"Paste in https://…"} editing={!!url} onSubmit={()=>save("edit")} onDismiss={dismiss}/>
+      <LinkBlockForm block={props} creating={creating} locale={locale} value={value} error={error} onChange={next=>{setValue(next);setError(null)}}
+        placeholder={zh?"粘贴 https://…":"Paste in https://…"} editing={!!url&&!replacing} onSubmit={()=>save("edit")} onDismiss={dismiss}/>
     )}
     {url?<BookmarkCardSurface state="ready" refreshing={loading} url={url}
       title={typeof node.attrs.title==="string"?node.attrs.title:null}
@@ -565,7 +608,7 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
       image={node.attrs.image} icon={node.attrs.icon} host={host} embedUrl={embedUrl} locale={locale}
       actions={editor.isEditable?<LinkBlockActions block={props} locale={locale} href={url}
         title={typeof node.attrs.title==="string"?node.attrs.title:undefined}
-        onEdit={()=>{running.current?.abort();running.current=null;setLoading(false);setValue(url);setEditing(true)}} onRemove={deleteNode}
+        onEdit={()=>{setValue(url);setEditing(true)}} onRemove={deleteNode}
         refresh={()=>save("refresh")} refreshing={loading}/>:null}/> : null}
   </NodeViewWrapper>;
 }
@@ -654,6 +697,10 @@ export const Embed = Node.create<EmbedOptions>({
     return [{ tag: "div[data-embed]" }];
   },
 
+  renderText({ node }) {
+    return typeof node.attrs.url === "string" ? node.attrs.url : "";
+  },
+
   renderHTML({ HTMLAttributes }) {
     return ["div", mergeAttributes(HTMLAttributes, { "data-embed": "" })];
   },
@@ -679,7 +726,7 @@ function EmbedView(props:NodeViewProps & EmbedOptions){
   const {node,locale,editor,deleteNode}=props;
   const url=typeof node.attrs.url==="string"?node.attrs.url:"";
   const [value,setValue]=useState(url);
-  const [editing,setEditing]=useLinkEditing(props);
+  const [editing,setEditing,creating]=useLinkEditing(props);
   const [error,setError]=useState<string|null>(null);
   const zh=locale.startsWith("zh");
   const card=url?cardAddress(url,typeof location!=="undefined"?location.origin:"https://latent.invalid"):null;
@@ -699,7 +746,7 @@ function EmbedView(props:NodeViewProps & EmbedOptions){
   return <NodeViewWrapper className="latent-embed" data-embed="">
     {editor.isEditable&&!url&&<EmptyLinkBlock kind="embed" locale={locale} provider={providerName||undefined} open={()=>setEditing(true)}/>}
     {editor.isEditable&&editing&&(
-      <LinkBlockForm block={props} embed locale={locale} value={value} error={error} editing={!!url}
+      <LinkBlockForm block={props} creating={creating} embed locale={locale} value={value} error={error} editing={!!url}
         placeholder={providerName ? zh ? "粘贴 "+providerName+" 链接" : "Paste a "+providerName+" link" : zh?"粘贴 https://…":"Paste in https://…"} onSubmit={submit}
         upload={!providerName&&props.upload?file=>requestMediaReplacement(editor,props.getPos,node,"File",slot=>props.upload?.(slot,[file])):undefined}
         onChange={next=>{setValue(next);setError(null)}}
@@ -804,6 +851,7 @@ function PdfPreviewView({
               if (error) setError(null);
             }}
             onKeyDown={(e) => {
+              if (isCompositionKey(e.nativeEvent)) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 submit();

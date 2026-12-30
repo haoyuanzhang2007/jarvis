@@ -1,5 +1,6 @@
 "use server";
 
+import { supportsDesktopServices } from "@/lib/desktop-host";
 import type { Prisma } from "@prisma/client";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -92,9 +93,13 @@ export async function saveLocalGuideAction(input: Change) {
               deletedAt: null,
               isArchived: false,
               locked: false,
-              // Older installations used the same text without block ids.
-              // Match only an exact, untouched copy of either seed.
-              OR: [seed, localGuidePage(before.locale, true)].map(({ content }) => ({
+              // Only translate untouched starter notes, including versions
+              // from before stable block ids or OneDrive setup.
+              OR: [
+                seed,
+                localGuidePage(before.locale, true),
+                ...(supportsDesktopServices() ? [localGuidePage(before.locale, "beforeSync")] : []),
+              ].map(({ content }) => ({
                 content: { equals: content as unknown as Prisma.InputJsonValue },
               })),
             },

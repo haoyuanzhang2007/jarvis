@@ -100,7 +100,7 @@ export function AudioImportDialog({locale,workspace,initialFile,close}:Props){
   }
   const textValue=captured?transcriptText(captured.transcript):text;
   const hasText=!!textValue.trim();
-  const info=zh?"在 Mac 上转写音频，或导入已有的转写文字。":"Transcribe audio on your Mac or import an existing transcript.";
+  const info=zh?"在本机转写音频，或导入已有的转写文字。":"Transcribe audio on this computer or import an existing transcript.";
   return <Dialog open onOpenChange={open=>{if(!open&&!saving&&!speech.active)close()}}>
     <DialogContent className="import-audio-dialog" overlayClassName="import-overlay" onOpenAutoFocus={e=>e.preventDefault()}>
       <DialogClose disabled={saving||speech.active} className="focus-ring import-dismiss" aria-label={t("Close")}><X/></DialogClose>
@@ -120,9 +120,9 @@ export function AudioImportDialog({locale,workspace,initialFile,close}:Props){
           <FileAudio/>
           <strong>{zh?"选择音频文件":"Choose audio file"}</strong>
           <span>{!enabled?(zh?"本机转写已关闭":"On-device transcription is off"):
-            !speech.native?(zh?"请在 Mac 桌面版中打开":"Open in the Mac app"):
-            initialFile&&!isCaptionFile(initialFile.name)?(zh?"请在 Mac 上重新选择此文件":"Select this file again on Mac"):
-            (zh?"Apple 语音识别 · 最长 4 小时":"Apple Speech · Up to 4 hours")}</span>
+            !speech.native?(zh?"请在桌面版中打开":"Open in the desktop app"):
+            initialFile&&!isCaptionFile(initialFile.name)?(zh?"请在本机重新选择此文件":"Select this file again on this computer"):
+            (zh?"系统语音识别 · 最长 4 小时":"On-device speech · Up to 4 hours")}</span>
         </button>
         <button type="button" disabled={locked} onClick={()=>picker.current?.click()}>
           <FileText/>

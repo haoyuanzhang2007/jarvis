@@ -92,7 +92,7 @@ pub async fn desktop_search(
     window: tauri::WebviewWindow,
     request: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         let request = serde_json::from_value(request).map_err(|_| "Invalid desktop request")?;
         let (send, receive) = tokio::sync::oneshot::channel();
@@ -106,10 +106,33 @@ pub async fn desktop_search(
             .map_err(|_| "Window closed")?
             .map_err(String::from)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = (app, window, request);
         Ok(serde_json::Value::Null)
+    }
+}
+
+#[tauri::command]
+pub async fn read_chat_conversation(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    url: String,
+    request: String,
+    cancel: bool,
+) -> Result<tauri::ipc::Response, String> {
+    #[cfg(mac_share)]
+    {
+        crate::chat_share::conversation(app, window, url, request, cancel).await
+    }
+    #[cfg(windows)]
+    {
+        crate::windows_chat::conversation(app, window, url, request, cancel).await
+    }
+    #[cfg(not(any(mac_share, windows)))]
+    {
+        let _ = (app, window, url, request, cancel);
+        Ok(tauri::ipc::Response::new("null".to_owned()))
     }
 }
 
@@ -139,11 +162,11 @@ pub async fn desktop_notice(
     zh: bool,
     audible: bool,
 ) -> Result<&'static str, String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         crate::notices::handle(app, window, &action, count, zh, audible).await
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = (app, window, action, count, zh, audible);
         Ok("preview")
@@ -178,6 +201,7 @@ pub async fn open_page_window(
     let child = tauri::WebviewWindowBuilder::from_config(&app, &config)
         .and_then(|builder| builder.build())
         .map_err(|err| err.to_string())?;
+    crate::shell::restore_zoom(&child);
     #[cfg(target_os = "macos")]
     if config.title_bar_style == tauri::TitleBarStyle::Overlay {
         let instance = child.clone();
@@ -433,9 +457,7 @@ pub fn set_zoom(app: AppHandle, factor: f64) -> Result<(), String> {
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "no main window".to_string())?;
-    window
-        .set_zoom(factor.clamp(0.5, 3.0))
-        .map_err(|error| error.to_string())
+    crate::shell::set_window_zoom(&window, factor)
 }
 
 /// Check for an update and return its version, if any (no install).

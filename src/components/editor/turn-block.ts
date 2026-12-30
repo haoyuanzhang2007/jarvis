@@ -14,6 +14,7 @@ import {
   type BlockRun,
 } from "./block-commands";
 import { unwrapToggle } from "./toggle-edit";
+import { separateEdit } from "./edit-history";
 
 export const digitForBlock = (label: string) =>
   blockTypesByDigit.findIndex(([name]) => name === label);
@@ -106,7 +107,7 @@ function makeRows(rows: Row[], digit: number, language?: string) {
       if (!item.validContent(content)) return null;
       const attrs = list
         ? { id: offset === 0 ? null : id, checked }
-        : { id, open: tail.length > 0 || !!title.content.size, titleFirst: true };
+        : { id, open: true, titleFirst: true };
       const next = item.create(attrs, content);
       anchors.push(offset + (list ? 3 : 2));
       output.push(next);
@@ -166,7 +167,10 @@ export function turnBlock(
   language?: string,
 ): boolean {
   if (!Number.isInteger(digit) || digit < 0 || digit > 8) return false;
-  closeHistory(tr);
+  // A quick first keystroke should not undo the format with the text.
+  // In Notion a code conversion and its first burst of typing are one edit.
+  if (digit === 8) closeHistory(tr);
+  else separateEdit(tr);
   if (!explicit) {
     if (tr.selection instanceof NodeSelection && tr.selection.node.isTextblock)
       tr.setSelection(TextSelection.create(tr.doc, tr.selection.from + 1));

@@ -32,7 +32,7 @@ export function nativeSearchAvailable() {
   return (
     typeof window !== "undefined" &&
     isTauri() &&
-    /mac/i.test(navigator.platform)
+    /^(mac|win)/i.test(navigator.platform)
   );
 }
 
@@ -97,7 +97,9 @@ export function recordCommandShortcut(
     "code" | "metaKey" | "altKey" | "shiftKey" | "ctrlKey"
   >,
 ) {
-  if (!e.metaKey || !(e.altKey || e.shiftKey || e.ctrlKey)) return null;
+  const windows = typeof navigator !== "undefined" && /^win/i.test(navigator.platform);
+  if (windows ? (!e.ctrlKey || e.metaKey || !(e.altKey || e.shiftKey)) :
+    (!e.metaKey || !(e.altKey || e.shiftKey || e.ctrlKey))) return null;
   const key =
     e.code === "Space"
       ? "Space"
@@ -107,7 +109,7 @@ export function recordCommandShortcut(
   if (!key) return null;
   const result = [
     "Cmd",
-    e.ctrlKey && "Ctrl",
+    !windows && e.ctrlKey && "Ctrl",
     e.altKey && "Alt",
     e.shiftKey && "Shift",
     key,
@@ -126,6 +128,8 @@ export function recordCommandShortcut(
 }
 
 export function commandKeyLabel(value: string, compact = false) {
+  if (typeof navigator !== "undefined" && /^win/i.test(navigator.platform))
+    return value.replace(/^Cmd\+/, "Ctrl+");
   const keys = value.split("+");
   const key = keys.pop() ?? "";
   const parts = [

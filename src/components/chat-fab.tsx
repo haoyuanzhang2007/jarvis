@@ -64,7 +64,7 @@ export function ChatFab({
       // `hidden` (not unmounting) keeps the button's node stable while the panel
       // is open, so `aria-expanded` stays truthful.
       className={cn(
-        "focus-ring u-interactive u-transform fixed z-0 grid h-10 w-10 place-items-center",
+        "focus-ring u-interactive u-transform fixed z-0 grid h-12 w-12 place-items-center",
         FLOATING_CORNER.fab,
         "workspace-assistant rounded-full border border-border-strong bg-bg text-fg shadow-2 hover:scale-105 active:scale-95",
         open && "hidden",

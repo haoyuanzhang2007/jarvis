@@ -16,9 +16,8 @@
 //!  * `about:blank`, the initial empty document;
 //!  * the Next.js server in development builds.
 //!
-//! Anything else is denied. HTTP(S) links are handed to the user's browser
-//! instead, which is what a documentation link should do anyway; everything
-//! else (`javascript:`, `data:`, `file:`) is simply blocked.
+//! External destinations never become webview documents. The OS handles
+//! web links, plus email and phone links from workspace windows.
 
 use std::sync::Mutex;
 
@@ -132,6 +131,34 @@ fn is_shell_origin(url: &Url) -> bool {
     }
 }
 
+// Used only after denying navigation. Never pass arbitrary protocols or
+// embedded credentials to the OS, even when a link came from a stale page.
+fn external_link(url: &Url, workspace_window: bool) -> bool {
+    if !url.username().is_empty() || url.password().is_some() || is_shell_origin(url) {
+        return false;
+    }
+    match url.scheme() {
+        "http" | "https" => url.has_host(),
+        "mailto" if workspace_window && url.cannot_be_a_base() => {
+            let text = url.as_str().to_ascii_lowercase();
+            url.path().contains('@')
+                && !text.contains("%0a")
+                && !text.contains("%0d")
+                && !text.contains("%00")
+        }
+        "tel" if workspace_window && url.cannot_be_a_base() => {
+            url.query().is_none()
+                && url.fragment().is_none()
+                && url.path().bytes().any(|b| b.is_ascii_digit())
+                && url
+                    .path()
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || b"+.()- ".contains(&b))
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn active_origin<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<Url> {
     app.state::<NavigationState>()
         .server_origin
@@ -145,12 +172,11 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("navigation-guard")
         .on_navigation(|webview, url| {
             let server = active_origin(webview.app_handle());
-            #[cfg(target_os = "macos")]
             let workspace_window =
                 webview.label() == "main" || webview.label().starts_with("latent-page-");
             if is_allowed_navigation(url, server.as_ref(), cfg!(dev)) {
                 // A private routing signal only. It can never load a document.
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 if url.path().starts_with("/_latent/meeting/") {
                     if workspace_window {
                         crate::meeting::request(webview.app_handle(), webview.label(), url);
@@ -160,7 +186,7 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
                 // Both file actions stay on the current document and require
                 // an active workspace on the trusted local origin. Native
                 // code owns all paths. A download carries one opaque ticket.
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 if url.path() == "/_latent/choose-agent-files"
                     || url.path().starts_with("/_latent/download-agent-file/")
                 {
@@ -187,9 +213,8 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
                 return true;
             }
 
-            // A link in a note is a link, not a new application document. Send
-            // it to the default browser; the app stays on its own origin.
-            if matches!(url.scheme(), "http" | "https") {
+            // Keep the note in place irrespective of the system handler.
+            if external_link(url, workspace_window) {
                 let _ = webview
                     .app_handle()
                     .opener()
@@ -256,6 +281,35 @@ mod tests {
                 !is_allowed_navigation(&url, Some(&server()), false),
                 "{other} must not inherit the app's IPC rights"
             );
+        }
+    }
+
+    #[test]
+    fn external_handlers_leave_the_document_and_ipc_origin_unchanged() {
+        for value in [
+            "https://x.com/author/status/123",
+            "http://example.org/article?section=2#title",
+            "mailto:hello@example.org?subject=Question",
+            "tel:+1-555-0100",
+        ] {
+            let url = Url::parse(value).unwrap();
+            assert!(!is_allowed_navigation(&url, Some(&server()), false));
+            assert!(external_link(&url, true), "{value}");
+            assert_eq!(external_link(&url, false), value.starts_with("http"));
+        }
+        for value in [
+            "file:///tmp/note",
+            "javascript:alert(1)",
+            "data:text/plain,hello",
+            "https://user:password@example.org/",
+            "http://tauri.localhost/",
+            "mailto://example.org/test@invalid.test",
+            "mailto:x@example.org?subject=%0D%0Aextra",
+            "tel://host/123",
+            "tel:*12#",
+            "tel:123?dial=1",
+        ] {
+            assert!(!external_link(&Url::parse(value).unwrap(), true), "{value}");
         }
     }
 

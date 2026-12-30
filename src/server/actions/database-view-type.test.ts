@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { revalidatePath } from "next/cache";
+import { serializeLayout } from "@/lib/column-layout";
 
 /**
  * FORM view type plumbing (docs/specs/database-deep.md R89.29).
@@ -14,6 +16,7 @@ const db = vi.hoisted(() => ({
   viewCreate: vi.fn(),
   viewFindUnique: vi.fn(),
   viewUpdate: vi.fn(),
+  updateColumns: vi.fn(),
   viewList: vi.fn(),
   viewRemove: vi.fn(),
   properties: vi.fn(),
@@ -33,6 +36,7 @@ vi.mock("@/lib/db", () => ({
       create: db.viewCreate,
       findUnique: db.viewFindUnique,
       update: db.viewUpdate,
+      updateMany: db.updateColumns,
     },
   },
 }));
@@ -67,6 +71,52 @@ beforeEach(() => {
   db.viewCreate.mockResolvedValue({ id: "view-form" });
   db.viewFindUnique.mockResolvedValue({ databasePageId: "db-1" });
   db.viewUpdate.mockResolvedValue({ id: "view-form" });
+});
+
+describe("table column settings", () => {
+  const columnLayout = serializeLayout({ order: ["title"], widths: { title: 216 }, hidden: {} });
+  const updatedAt = new Date(1700000000000);
+  const view = {
+    databasePageId: "db-1", type: "TABLE", updatedAt,
+    config: { filterMode: "or", visiblePropertyIds: ["old"], futureFlag: true },
+  };
+  beforeEach(() => {
+    db.viewFindUnique.mockResolvedValue(view);
+    db.updateColumns.mockResolvedValue({ count: 1 });
+  });
+
+  it("merges only the two layout fields without streaming the whole workspace", async () => {
+    const columns = { columnLayout, filterMode: "and" };
+    await expect(updateViewAction("v", { columns })).resolves.toEqual({ ok: true });
+    expect(db.updateColumns).toHaveBeenCalledWith({
+      where: { id: "v", databasePageId: "db-1", updatedAt },
+      data: { config: { filterMode: "or", columnLayout, futureFlag: true } },
+    });
+    expect(view.config.visiblePropertyIds).toEqual(["old"]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+  it("preserves a primary-only layout and detects a concurrent change", async () => {
+    const columns = { columnLayout, visiblePropertyIds: [] };
+    db.updateColumns.mockResolvedValueOnce({ count: 0 });
+    await expect(updateViewAction("v", { columns })).resolves.toHaveProperty("error");
+    expect(db.updateColumns.mock.calls[0][0].data.config.visiblePropertyIds).toEqual([]);
+    expect(db.viewUpdate).not.toHaveBeenCalled();
+  });
+  it("refuses a malformed settings payload or a view with a new layout", async () => {
+    const columns = { columnLayout };
+    await expect(updateViewAction("v", { columns: { columnLayout: "invalid" } })).resolves.toHaveProperty("error");
+    await expect(updateViewAction("v", { config: {}, columns })).resolves.toHaveProperty("error");
+    db.viewFindUnique.mockResolvedValueOnce({ ...view, type: "BOARD" });
+    await expect(updateViewAction("v", { columns })).resolves.toHaveProperty("error");
+    expect(db.updateColumns).not.toHaveBeenCalled();
+  });
+  it("honours schema locks", async () => {
+    db.pageFindUnique.mockResolvedValueOnce({
+      id: "db-1", workspaceId: "ws-1", type: "DATABASE", schemaLocked: true, permissions: [],
+    });
+    await expect(updateViewAction("v", { columns: { columnLayout } })).resolves.toHaveProperty("error");
+    expect(db.updateColumns).not.toHaveBeenCalled();
+  });
 });
 
 describe("FORM view type", () => {

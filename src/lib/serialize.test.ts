@@ -2,6 +2,33 @@ import { describe, expect, it } from "vitest";
 import { csvEscape, csvToMatrix, docToHtml, markdownToDoc, matrixToCsv, pageToHtml, pageToMarkdown } from "@/lib/serialize";
 import { docToMarkdown } from "@/lib/blocks";
 
+describe("saved sources in HTML", () => {
+  it("keeps separate canonical links and safely escapes the labels of nested cards", () => {
+    const url = "https://chatgpt.com/share/12345678-1234-1234-1234-123456789abc";
+    const html = docToHtml({ type: "doc", content: [{
+      type: "chatShare", attrs: { url: url + "?utm_source=link", title: "<title>" },
+      content: [{
+        type: "xPost", attrs: {
+          url: "https://twitter.com/user/status/15/photo/1", author: "<author>", quoted: true,
+          publishedAt: "2026-08-12T11:01:00Z",
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Saved words" }] }],
+      }],
+    }] });
+    expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([url, "https://x.com/user/status/15"]);
+    expect(html).toContain("&lt;title&gt;");
+    expect(html).toContain("&lt;author&gt;");
+    expect(html).toContain("2026-08-12");
+    expect(html).toContain("<blockquote>");
+    expect(html).toContain("Saved words");
+  });
+
+  it.each(["xPost", "chatShare"])("exports only the body for invalid %s sources", (type) => {
+    expect(docToHtml({ content: [{ type, attrs: { url: "javascript:invalid" },
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }] }] })).toBe("<p>Body</p>");
+  });
+});
+
 describe("markdownToDoc", () => {
   it("parses headings, lists, tasks, quotes and code", () => {
     const doc = markdownToDoc(
@@ -91,6 +118,26 @@ describe("csv", () => {
 });
 
 describe("round trip", () => {
+  it("retains multiline paragraphs and following children in a numbered row", () => {
+    const text = "2. parent  \n  next\n\n  paragraph\n  - [x] done  \n    confirmed\n3. last";
+    const doc = markdownToDoc(text);
+    expect(doc.content[0].content?.[0].content?.map((n) => n.type))
+      .toEqual(["paragraph", "paragraph", "taskList"]);
+    expect(docToMarkdown(doc)).toBe(text);
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+
+  it("keeps the complete outline in source view, file import, export and plain agent text", () => {
+    const source = "4. **A**\n\t- B\n\t  - [x] C\n\t  - [ ] D\n\t- E\n5. F";
+    const doc = markdownToDoc(source);
+    const normalized = source.replaceAll("\t", "  ");
+    expect(docToMarkdown(doc)).toBe(normalized);
+    expect(pageToMarkdown("", doc)).toBe(normalized + "\n");
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+    expect(docToMarkdown(doc, { inlineMarks: false })).toBe(normalized.replaceAll("**", ""));
+    expect(docToHtml(doc)).toContain('<ol start="4">');
+  });
+
   it("markdown → doc → markdown keeps structure", () => {
     const md = "# Title\n\n- one\n- two";
     expect(docToMarkdown(markdownToDoc(md))).toContain("# Title");

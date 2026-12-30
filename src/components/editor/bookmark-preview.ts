@@ -1,10 +1,24 @@
 import type { EditorEvents } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { fileKeyFromUrl } from "@/lib/asset-key";
 
 const previewKey = "jarvis:preview-bookmark";
+export const createdBookmark = "jarvis:created-bookmark";
+export const REPLACE_BOOKMARK = "jarvis:replace-bookmark";
 const pending = new WeakSet<PMNode>();
+
+/** Only a local creation with a continuation caret selects the card. Resolve
+ * after block IDs are assigned. The parent of a nested card is never selected. */
+export function createdBookmarkId(state: EditorState, tr: Transaction): string | null {
+  const at = tr.getMeta(createdBookmark) ?? tr.getMeta(previewKey)?.at;
+  if (at === undefined || !state.selection.empty || state.selection.$from.depth !== 1) return null;
+  const row = state.selection.$from;
+  if (row.parentOffset || row.parent.type.name !== "paragraph" || !row.index(0)) return null;
+  const block = state.doc.child(row.index(0) - 1);
+  return block.type.name === "bookmark" && block.attrs.url && at + block.nodeSize === row.before()
+    ? block.attrs.id || null : null;
+}
 
 /** Intent lives only on the user's insertion transaction. Neither opening an
  * old note nor receiving content from a remote editor schedules a request. */

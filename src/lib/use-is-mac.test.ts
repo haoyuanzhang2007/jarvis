@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isApplePlatform } from "./use-is-mac";
+import { isApplePlatform, shortcutText } from "./use-is-mac";
 
 /**
  * The hook itself cannot be tested without a DOM, but the rule behind it can —
@@ -35,4 +35,13 @@ describe("isApplePlatform", () => {
     expect(isApplePlatform(undefined)).toBe(false);
     expect(isApplePlatform(null)).toBe(false);
   });
+});
+
+it("uses Windows chords in help and action labels", () => {
+  expect(shortcutText("按 ⌘ K 或 ⌘ ⇧ M", false)).toBe(
+    "按 Ctrl+K 或 Ctrl+Shift+M",
+  );
+  expect(shortcutText("⇧⌘C", false)).toBe("Ctrl+Shift+C");
+  expect(shortcutText("⌘⇧↩︎", false)).toBe("Ctrl+Shift+Enter");
+  expect(shortcutText("⌘ K", true)).toBe("⌘ K");
 });

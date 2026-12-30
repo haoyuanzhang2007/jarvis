@@ -5,6 +5,7 @@ import {
   SLASH_FOOTER_HINTS,
   SLASH_COMMANDS,
   matchingCommands,
+  previewSlashQuery,
   SLASH_GROUP_ORDER,
   SlashMenuSurface,
   buildSlashRows,
@@ -157,6 +158,9 @@ describe("SlashMenuSurface", () => {
     expect(html).toContain('data-testid="slash-menu"');
     expect(html).toContain('role="listbox"');
     expect(html).toContain('role="option"');
+    const selected = html.match(/aria-activedescendant="([^"]+)"/)?.[1];
+    expect(selected).toBeTruthy();
+    expect(html.split('id="' + selected + '"')[1]?.split(">")[0]).toContain('aria-selected="true"');
     // Tokens: raised surface, the rise entrance, Z.popover, thin scrollbars.
     expect(html).toContain("surface-raised");
     expect(html).toContain("animate-rise");
@@ -223,6 +227,13 @@ describe("SlashMenuSurface", () => {
 });
 
 describe("command catalogue", () => {
+  it("filters an active composition locally without treating syllable marks as query characters", () => {
+    expect(previewSlashQuery("ca", "ll'ou’t")).toBe("callout");
+    expect(previewSlashQuery("", "shu’qian")).toBe("shuqian");
+    expect(previewSlashQuery("turn ", "二级标题")).toBe("turn 二级标题");
+    expect(previewSlashQuery("颜色", "")).toBe("颜色");
+    expect(matchingCommands(previewSlashQuery("", "ta'ble"), [])[0].id).toBe("Table");
+  });
   it("reserves short AI queries for writing commands even after a recent diagram", () => {
     const commands = matchingCommands("ai", ["Mermaid diagram", "Breadcrumb"]);
     expect(commands.length).toBeGreaterThan(3);
@@ -246,6 +257,15 @@ describe("command catalogue", () => {
     expect(new Set(SLASH_COMMANDS.map(({ id }) => id)).size).toBe(SLASH_COMMANDS.length);
   });
 
+  it("keeps the short menu order even after a recent database or outline", () => {
+    const names = (query: string) => matchingCommands(query, ["Calendar", "Tabs", "Table of contents"]).map(x => x.id);
+    expect(names("cal").slice(0, 2)).toEqual(["Callout", "Calendar view"]);
+    expect(names("tab").slice(0, 4)).toEqual(["Table", "Table view", "Tabs", "Table of contents"]);
+    expect(names("turn tab")).not.toContain("Table view");
+    expect(names("colors cal")).not.toContain("Calendar");
+    expect(names(previewSlashQuery("", "shu'qian"))[0]).toBe("Bookmark");
+  });
+
   it.each([
     ["5 columns", "Columns · 5"], ["五栏", "Columns · 5"], ["5col", "Columns · 5"],
     ["toggle list","Toggle"],["折叠列表","Toggle"],["block equation","Equation"],["date or reminder","Date"],
@@ -259,6 +279,10 @@ describe("command catalogue", () => {
     ["两栏", "Columns · 2"], ["一级标题", "Heading 1"], ["待办", "To-do list"],
     ["蓝色背景", "Blue background"], ["表情符号", "Emoji"], ["三级标题", "Heading 3"],
     ["####", "Heading 4"], ["h4","Heading 4"], ["html","HTML"],
+    ["四级标题", "Heading 4"], ["标题四", "Heading 4"], ["biaoti4", "Heading 4"],
+    ["cal", "Callout"], ["calendar", "Calendar view"], ["tab", "Table"], ["tabs", "Tabs"],
+    ["shuqian", "Bookmark"], ["biaoge", "Table"], ["zhedie", "Toggle"], ["daiban", "To-do list"],
+    ["daima", "Code"], ["提示框", "Callout"], ["标注", "Callout"], ["fengexian", "Divider"],
     ["h1", "Heading 1"], ["todo", "To-do list"], ["图片", "Image"],
     ["页面", "Page"], ["日期", "Date"], ["db", "Database"],
     ["ai", "Ask AI"], ["link", "Link to page"], ["公式", "Equation"],

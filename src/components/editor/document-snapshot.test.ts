@@ -147,3 +147,12 @@ it("prepares the editor's trailing caret without mutating the saved baseline", (
   expect(editingDocument(seed)).toBe(seed);
   expect(editingDocument(null).content).toEqual([{ type: "paragraph" }]);
 });
+
+it.each(["heading", "bulletList", "orderedList", "taskList", "blockquote", "toggle"])(
+  "does not invent an empty paragraph after a writable %s on reopen", type => {
+    const source = { type: "doc", content: [{ type }] };
+    expect(editingDocument(source)).toBe(source);
+    const spaced = { type: "doc", content: [{ type }, { type: "paragraph" }, { type: "paragraph" }] };
+    expect(editingDocument(spaced)).toBe(spaced);
+  },
+);

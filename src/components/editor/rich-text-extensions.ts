@@ -26,7 +26,7 @@ import type { Extensions } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
-import TaskItem from "@tiptap/extension-task-item";
+import { taskItem } from "./extensions/task-item";
 import { TextStyle } from "@tiptap/extension-text-style";
 import Color from "@tiptap/extension-color";
 import Highlight from "@tiptap/extension-highlight";
@@ -36,6 +36,8 @@ import { TableKit } from "@tiptap/extension-table/kit";
 import { CodeBlock } from "@/components/editor/extensions/code-block";
 import { ImageBlock } from "@/components/editor/extensions/image-block";
 import { InputRules } from "@/components/editor/extensions/input-rules";
+import { writableEndBlocks } from "./document-snapshot";
+import { editorLinkOptions } from "./extensions/text-links";
 
 export type RichTextOptions = {
   /** UI locale for the extensions that render chrome of their own. */
@@ -57,16 +59,17 @@ export function richTextExtensions({
 }: RichTextOptions): Extensions {
   return [
     StarterKit.configure({
+      trailingNode: { notAfter: writableEndBlocks },
       // Three heading levels: enough structure for a description, no room for a
       // second title inside a panel that already has one.
       heading: { levels: [1, 2, 3] },
-      link: { openOnClick: false, autolink: true },
+      link: editorLinkOptions,
       // The lowlight-backed code block below replaces the stock one, so the
       // syntax-highlighted node is the only `codeBlock` in the schema.
       codeBlock: false,
       ...(collaboration ? { undoRedo: false } : {}),
     }),
-    CodeBlock.configure({ locale }),
+    CodeBlock.configure({ locale, enableTabIndentation: true }),
     // A ticket can carry a PDF or spreadsheet as a file card. The page editor's
     // block is the same node, so the stored description renders identically in
     // `DocRenderer` and can be promoted to a page without conversion.
@@ -79,7 +82,7 @@ export function richTextExtensions({
       emptyEditorClass: "is-editor-empty",
     }),
     TaskList,
-    TaskItem.configure({ nested: true }),
+    taskItem(locale),
     TextStyle,
     // Text colour rides on `textStyle` exactly as it does on a page, storing the
     // same token values (`var(--tag-blue-fg)`) so the palette is one palette.

@@ -1,4 +1,5 @@
 "use client";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { sendChatPrompt } from "@/components/topbar/chat-bridge";
 import { Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
@@ -19,6 +20,7 @@ export default function CustomDatabaseView({
   partial,
 }: CanvasProps & { config: CustomView }) {
   const zh = locale.startsWith("zh");
+  const appleKeys = useIsMac();
   const [draft, setDraft] = useState<CustomView>();
   const [preview, setPreview] = useState<CustomView>();
   const [revision, setRevision] = useState(0);
@@ -190,9 +192,9 @@ export default function CustomDatabaseView({
               }}
             />
             <p>
-              {zh
+              {shortcutText(zh
                 ? "只读数据 · 标题始终可用。勾选要传入的列，点击预览或按 ⌘ Enter 运行。"
-                : "Read-only data. Titles are included. Choose fields, then preview or press ⌘ Enter."}
+                : "Read-only data. Titles are included. Choose fields, then preview or press ⌘ Enter.", appleKeys)}
             </p>
             <code>
               window.columns · window.records[i].title ·

@@ -2,6 +2,7 @@
 
 import { Node, mergeAttributes } from "@tiptap/core";
 import { defaultBlockIdFactory } from "./block-ids";
+import { isCompositionKey } from "../use-composed-input";
 import { NodeSelection } from "@tiptap/pm/state";
 import {
   NodeViewWrapper,
@@ -294,7 +295,7 @@ function TabView({
               onBlur={() => finish(true)}
               onKeyDown={(event) => {
                 event.stopPropagation();
-                if (event.nativeEvent.isComposing) return;
+                if (isCompositionKey(event.nativeEvent)) return;
                 if (event.key === "Enter" || event.key === "Escape") {
                   event.preventDefault();
                   finish(event.key === "Enter");

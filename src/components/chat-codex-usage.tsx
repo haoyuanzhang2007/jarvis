@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2, RefreshCw, ChartNoAxesColumnIncreasing } from "lucide-react";
 import { Quota, ResetCredits } from "./codex-quota";
 import { useCodexStatus } from "./codex-choice";
+import type { ExecutionTarget } from "./chat-execution-target";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 /** No account lookup on mount or keystrokes. The indicator opens the same
@@ -11,17 +12,22 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 export function ChatCodexUsage({
   workspaceId,
   zh,
+  target,
 }: {
   workspaceId: string;
   zh: boolean;
+  target: ExecutionTarget;
 }) {
   const [open, setOpen] = useState(false);
   const { loading, status, error, refresh } = useCodexStatus(
     workspaceId,
     zh,
     open,
+    target,
   );
-  const label = zh ? "Codex 用量" : "Codex usage";
+  const label = target === "cloud"
+    ? zh ? "云 Agent 用量" : "Cloud Agent usage"
+    : zh ? "Codex 用量" : "Codex usage";
   return (
     <Popover
       open={open}
@@ -64,7 +70,7 @@ export function ChatCodexUsage({
         </header>
         {loading ? (
           <p role="status">
-            {zh ? "正在读取本机 Codex 额度…" : "Checking Codex usage…"}
+            {zh ? "正在读取额度…" : "Checking usage…"}
           </p>
         ) : error ? (
           <p role="alert">{error}</p>
@@ -78,7 +84,7 @@ export function ChatCodexUsage({
         ) : (
           <p>
             {zh
-              ? "本机 Codex 未返回额度信息。"
+              ? "Codex 未返回额度信息。"
               : "Codex did not report a usage window."}
           </p>
         )}

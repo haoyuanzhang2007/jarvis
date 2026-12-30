@@ -1,5 +1,7 @@
 "use client";
 
+import { keepOpenDuringComposition } from "./use-composed-input";
+
 import { useWorkspacePages } from "@/components/workspace-pages";
 import { childPageRow, pageRowToText } from "./page-row";
 import { orderedMarkers,bulletMarkers,listMarker } from "@/lib/list-markers";
@@ -14,6 +16,7 @@ import { TurnChoices, numberTargets } from "./turn-choices";
 import { TurnPagePicker } from "./turn-page-picker";
 import { equationBlock, requestBlockEquation } from "./turn-equation";
 import { indentBlocks } from "./indent-edit";
+import { isList, listForRow } from "./list-edit";
 import { blockTypesByDigit, blockShortcut } from "@/lib/block-type-keys";
 import { IndentIncrease, IndentDecrease, FilePlus } from "lucide-react";
 import { rememberPaint } from "./repeat-paint";
@@ -25,7 +28,9 @@ import {SkillRows,useEditorSkills} from "./skill-commands";
 import {Zap} from "lucide-react";
 import { desktopLabel } from "@/lib/desktop-locale";
 import { blockMove, liveBlockPosition, nodeAtOffset } from "./block-target";
-import { applyBlockAction } from "./block-command-keys";
+import { applyBlockAction, type PaintRange } from "./block-command-keys";
+import { bookmarkForLine, changeLinkStyle } from "./link-block";
+import { MarqueeRows, editRows } from "./marquee-rows";
 import { selectedBlocks } from "./block-commands";
 import { requestMove } from "./transfer-editor";
 import { useIsMac } from "@/lib/use-is-mac";
@@ -38,6 +43,7 @@ import { OPEN_BLOCK_MENU, type BlockMenuRequest } from "@/lib/editor-events";
 import { toast } from "sonner";
 import {
   ArrowDown,
+  Bookmark,
   CornerUpRight,
   CornerDownLeft, Captions, Braces, CopyPlus, Smile,
   ArrowUp,
@@ -112,7 +118,7 @@ import {
 type I18nKey = Parameters<typeof t>[1];
 
 const BLOCK_SELECTOR =
-  "p, h1, h2, h3, h4, h5, h6, pre, blockquote, li, [data-callout], .latent-toggle";
+  "p, h1, h2, h3, h4, h5, h6, pre, blockquote, li, [data-callout], .latent-toggle, .latent-bookmark";
 
 function ensureBlockAnchor(editor: Editor, pos: number) {
   if (editor.isEditable) {
@@ -244,6 +250,7 @@ export function BlockContextMenu({
   canTransfer,
   template = false,
   getBlockRange,
+  paintBlockRange,
   onTurnPage,
   onWrite,
   flush,
@@ -257,6 +264,7 @@ export function BlockContextMenu({
   canTransfer: boolean;
   template?: boolean;
   getBlockRange?: () => BlockMenuRequest["range"] | null;
+  paintBlockRange?: PaintRange;
   onTurnPage?: (pos:number,destination?:string|null)=>void;
   onWrite?:()=>void;
   flush: () => Promise<boolean>;
@@ -272,6 +280,7 @@ export function BlockContextMenu({
   const [target, setTarget] = useState<{
     pos: number;
     node: Editor["state"]["doc"];
+    box?: MarqueeRows;
     range?: BlockMenuRequest["range"];
   } | null>();
   const [filter, setFilter] = useState("");
@@ -292,7 +301,8 @@ export function BlockContextMenu({
   const zh=locale.startsWith("zh");
   const isMac = useIsMac();
   const range = target?.range;
-  const multiple = !!range && range.anchorId !== range.headId;
+  const box = target?.box;
+  const multiple = !!box || !!range && range.anchorId !== range.headId;
   useEffect(() => {
     if (!open) {
       setFilter("");
@@ -314,7 +324,7 @@ export function BlockContextMenu({
       return;
     }
     const changed = () => {
-      if (!target.range && liveBlockPosition(editor.state.doc, target) !== null) return;
+      if (!target.box && !target.range && liveBlockPosition(editor.state.doc, target) !== null) return;
       setTarget(null);
       setOpen(false);
     };
@@ -328,6 +338,9 @@ export function BlockContextMenu({
       if (!dom) return null;
       try {
         const at = editor.view.posAtDOM(dom, 0);
+        if (dom.matches(".latent-bookmark")) {
+          return nodeAtOffset(editor.state.doc, at)?.type.name === "bookmark" ? at : null;
+        }
         const $pos = editor.state.doc.resolve(at);
         const depth = Math.max(1, $pos.depth);
         if(depth>1&&$pos.index(depth-1)===0&&["listItem","taskItem"].includes($pos.node(depth-1).type.name))
@@ -344,18 +357,23 @@ export function BlockContextMenu({
     if (!editable) return;
     const root = editor.view.dom;
     const show = (event: Event) => {
-      const { pos: at, x, y, range, fromHandle = false } = (event as CustomEvent<BlockMenuRequest>).detail;
+      const { pos: at, x, y, range: requested, fromHandle = false } = (event as CustomEvent<BlockMenuRequest>).detail;
       const node = nodeAtOffset(editor.state.doc, at);
       if (!node || !editor.isEditable) return;
-      previous.current = range ? null : editor.state.selection;
+      const active = requested ?? getBlockRange?.();
+      const run = active && selectedBlocks(editor.state, active);
+      const range = run && at >= run.from && at < run.to ? active : undefined;
+      const current = editor.state.selection;
+      const box = current instanceof MarqueeRows && at >= current.from && at < current.to ? current : undefined;
+      previous.current = range || box ? null : current;
       setPoint({ x, y, fromHandle });
-      setTarget({ pos: at, node, range });
-      if (!range) editor.chain().setNodeSelection(at).run();
+      setTarget({ pos: at, node, range, box });
+      if (!range && !box) editor.chain().setNodeSelection(at).run();
       setOpen(true);
     };
     root.addEventListener(OPEN_BLOCK_MENU, show);
     return () => root.removeEventListener(OPEN_BLOCK_MENU, show);
-  }, [editor, editable]);
+  }, [editor, editable, getBlockRange]);
 
   const onContextMenu = (event: React.MouseEvent) => {
     if (!editable || event.defaultPrevented || (event.target instanceof Element && event.target.closest(".db-inline .database-content, [data-tab-switcher], .latent-column-resize"))) return;
@@ -364,11 +382,9 @@ export function BlockContextMenu({
     const node = nodeAtOffset(editor.state.doc, next);
     if (!node) return;
     event.preventDefault();
-    previous.current = editor.state.selection;
-    setPoint({ x: event.clientX, y: event.clientY, fromHandle:false });
-    setTarget({ pos: next, node });
-    editor.chain().setNodeSelection(next).run();
-    setOpen(true);
+    editor.view.dom.dispatchEvent(new CustomEvent<BlockMenuRequest>(OPEN_BLOCK_MENU, {
+      detail: { pos: next, x: event.clientX, y: event.clientY },
+    }));
   };
 
   const innerRange = (at: number) => {
@@ -397,6 +413,7 @@ export function BlockContextMenu({
       return;
     }
     const digit=numberTargets[target];
+    if (box) { if(digit!==undefined)editRows(editor.view,box,{digit});return; }
     if (digit!==undefined && (multiple || node.isTextblock ||
         ["taskList","orderedList","bulletList","toggle","taskItem","listItem"].includes(node.type.name))) {
       applyBlockType(editor,digit,multiple?range:null,pos);
@@ -454,7 +471,8 @@ export function BlockContextMenu({
 
   const duplicate = () => {
     if (pos === null) return;
-    if (applyBlockAction(editor.view, "duplicate", range, undefined, pos)) {
+    if (box) return editRows(editor.view,box,"duplicate");
+    if (applyBlockAction(editor.view, "duplicate", range, paintBlockRange, pos)) {
       editor.view.focus();
       toast.success(t(locale, "blockDuplicated"));
     }
@@ -538,6 +556,7 @@ export function BlockContextMenu({
    */
   const remove = () => {
     if (pos === null) return;
+    if (box) return editRows(editor.view,box,"delete");
     if (range) {
       applyBlockAction(editor.view, "delete", range);
       editor.view.focus();
@@ -592,7 +611,7 @@ export function BlockContextMenu({
       if(!template && key==="l" && !event.shiftKey && event.metaKey&&event.ctrlKey){
         const { $from }=editor.state.selection;
         void copyLinkAt($from.depth ? $from.before(1):$from.pos);
-      } else if(key==="p" && event.shiftKey&&canTransfer){
+      } else if(key==="p" && event.shiftKey&&canTransfer && !(editor.state.selection instanceof MarqueeRows)){
         requestMove(editor,getBlockRange?.() ?? range);
       } else if(key==="j"&&!event.shiftKey&&onWrite) {
         // A selected passage belongs to inline editing. With only a caret,
@@ -622,12 +641,14 @@ export function BlockContextMenu({
    * is normally that one block; a wider text selection copies its range. Empty
    * output (a blank block) reports instead of writing an empty clipboard.
    */
-  const copyMarkdown = () => {
+  const copyMarkdown = async () => {
     const { doc, selection } = editor.state;
     const { from, to } = (range && selectedBlocks(editor.state, range)) || selection;
-    const blocks: RichBlock[] = [];
+    const blocks: RichBlock[] = box ? box.content().content.toJSON() : [];
+    const list = !box && !range && pos !== null && listForRow(doc, pos);
+    if (list) blocks.push(list.toJSON());
     let start = 0;
-    for (let i = 0; i < doc.childCount; i += 1) {
+    for (let i = 0; !box && !list && i < doc.childCount; i += 1) {
       const child = doc.child(i);
       const end = start + child.nodeSize;
       const inRange =
@@ -644,8 +665,12 @@ export function BlockContextMenu({
       toast.error(t(locale, "nothingToWorkWith"));
       return;
     }
-    void navigator.clipboard?.writeText(markdown);
-    toast.success(t(locale, "copiedWord"));
+    try {
+      await navigator.clipboard.writeText(markdown);
+      toast.success(t(locale, "copiedWord"));
+    } catch {
+      toast.error(zh ? "无法复制 Markdown" : "Could not copy Markdown");
+    }
   };
 
   const paint = (value: string | null, kind: "text" | "highlight" | "background") => {
@@ -753,6 +778,7 @@ export function BlockContextMenu({
 
   const move = (direction: -1 | 1) => {
     if (pos === null || editor.isDestroyed || !editor.isEditable) return;
+    if (box) return editRows(editor.view,box,direction===-1?"up":"down");
     applyBlockAction(editor.view, direction === -1 ? "up" : "down", range, undefined, pos);
     editor.view.focus();
   };
@@ -835,6 +861,23 @@ export function BlockContextMenu({
   };
 
   const selectedNode = pos === null ? null : nodeAtOffset(editor.state.doc, pos);
+  const convertLink = () => {
+    if (pos === null || multiple || editor.isDestroyed || !editor.isEditable || !selectedNode ||
+        nodeAtOffset(editor.state.doc, pos) !== selectedNode || isSuggesting(editor.state)) return null;
+    return selectedNode.type.name === "bookmark" && typeof selectedNode.attrs.url === "string"
+      ? changeLinkStyle(editor.state, pos, selectedNode.attrs.url, location.origin, "link")
+      : bookmarkForLine(editor.state, pos);
+  };
+  const toLink = selectedNode?.type.name === "bookmark";
+  const linkAction = convertLink() ? {
+    label: toLink ? (zh ? "显示为网址" : "Display as URL") : (zh ? "转为书签" : "Turn into bookmark"),
+    icon: toLink ? Link2 : Bookmark,
+    keywords: "link bookmark url 书签 链接 网址",
+    run: () => {
+      const tr = convertLink();
+      if (tr) editor.view.dispatch(tr);
+    },
+  } : null;
   const child = multiple ? null : childPageRow(selectedNode, pages, pageId);
   const paintable = blockPaintOptions(selectedNode);
   const isEquation =
@@ -863,8 +906,10 @@ export function BlockContextMenu({
     </DropdownMenuSubContent>
   </DropdownMenuSub>;
 
-  const selection = pos !== null && range ? selectedBlocks(editor.state, range) : null;
+  const whole = pos !== null && range ? selectedBlocks(editor.state, range) : null;
+  const selection = box ? {nodes: box.content().content.content} : whole;
   const shadeSelected = (color: string | null) => {
+    if (box) return editRows(editor.view,box,{color});
     if (!range || !editor.isEditable) return;
     const run = selectedBlocks(editor.state, range);
     if (!run) return;
@@ -878,7 +923,7 @@ export function BlockContextMenu({
     editor.view.focus();
   };
   const rowItem=selectedNode?.type.name==="listItem"||selectedNode?.type.name==="taskItem";
-  const currentType = selectedNode && !isTable
+  const currentType = selectedNode && !isTable && !toLink
     ? blockTypeOfNode(rowItem&&pos!==null?editor.state.doc.resolve(pos).parent.type.name:selectedNode.type.name,selectedNode.attrs)
     : null;
   const numbered=currentType==="numberedList";
@@ -913,6 +958,9 @@ export function BlockContextMenu({
     !currentType ? [] : child || selectedNode?.attrs.toggleHeading ? ALL_TARGET_TYPES : allowedTargets(currentType),
   );
 
+  const count = box ? box.rows().length : whole?.nodes.reduce<number>(
+    (sum, node) => sum + (isList(node) ? node.childCount : 1), 0,
+  );
   const term = filter.trim().toLowerCase();
   const matches = (...labels: string[]) => !term || labels.some(label => label.toLowerCase().includes(term));
   const sourceLine = onTurnPage && pos!==null && !multiple && selectedNode ? lineTitle(selectedNode.toJSON()) : null;
@@ -933,19 +981,19 @@ export function BlockContextMenu({
           </DropdownMenuItem>
         ) : null;
       }) : null;
-  const canMove = (step: 1 | -1) => selection
-    ? (step === -1 ? selection.first > 0 : selection.last + 1 < selection.parent.childCount)
+  const canMove = (step: 1 | -1) => box ? (step===-1 ? box.from>box.$from.depth : box.to+box.$to.depth<box.$to.doc.content.size) : whole
+    ? (step === -1 ? whole.first > 0 : whole.last + 1 < whole.parent.childCount)
     : pos !== null && !!blockMove(editor.state.doc, pos, step);
   const transfer = () => {
     if (pos !== null && canTransfer) requestMove(editor, range, pos);
   };
   const moveLabel = locale.startsWith("zh") ? "移动到" : "Move to";
-  const nesting = pos===null || (!term && !multiple) ? [] : [false,true].flatMap(lift=>{
+  const nesting = box || pos===null || (!term && !multiple && !rowItem) ? [] : [false,true].flatMap(lift=>{
     if(!indentBlocks(editor.state,lift,range,pos))return [];
     const label=lift?(locale.startsWith("zh")?"减少缩进":"Unindent"):(locale.startsWith("zh")?"增加缩进":"Indent");
     return [{label,keywords: lift?"outdent unindent 减少缩进":"indent tab 增加缩进",icon:lift?IndentDecrease:IndentIncrease,
       run:()=>{
-        if(editor.isDestroyed||!editor.isEditable)return;
+        if(editor.isDestroyed||!editor.isEditable||(!range && nodeAtOffset(editor.state.doc,pos)!==selectedNode))return;
         const transaction=indentBlocks(editor.state,lift,range,pos);
         if(transaction)editor.view.dispatch(transaction);
         editor.view.focus();
@@ -1003,12 +1051,13 @@ export function BlockContextMenu({
     writing("Continue page", () => aiPageSkill("continue")),
   ];
   const searchedActions = !term && !multiple ? [] : [
+    ...(linkAction ? [linkAction] : []),
     ...(iconAction?[iconAction]:[]),
     ...tableItems,
     ...markerChoices,
     ...(!multiple?codeActions:[]),
     ...nesting,
-    ...(canTransfer ? [{ label: moveLabel, keywords: "move to page moveto 移动到 页面", icon: CornerUpRight, run: transfer }] : []),
+    ...(!box && canTransfer ? [{ label: moveLabel, keywords: "move to page moveto 移动到 页面", icon: CornerUpRight, run: transfer }] : []),
     { label: t(locale, "duplicate"), keywords: "duplicate copy 复制", icon: Copy, run: duplicate, shortcut: "duplicate-block" },
     { label: t(locale, "moveUp"), keywords: "move up 上移", icon: ArrowUp, run: () => move(-1), disabled: !canMove(-1) },
     { label: t(locale, "moveDown"), keywords: "move down 下移", icon: ArrowDown, run: () => move(1), disabled: !canMove(1) },
@@ -1044,7 +1093,10 @@ export function BlockContextMenu({
         <DropdownMenuContent className="block-action-menu w-64"
           side={point.fromHandle ? "left" : "right"} align={point.fromHandle ? "center" : "start"}
           sticky="always" sideOffset={point.fromHandle ? 3 : 0} collisionPadding={{top:46,bottom:8,left:8,right:8}}
-          onEscapeKeyDown={() => cancel(false)}
+          onEscapeKeyDown={(event) => {
+            if (keepOpenDuringComposition(event)) return;
+            cancel(false);
+          }}
           onPointerDownOutside={() => cancel(true)}
           onCloseAutoFocus={event => {
             event.preventDefault();
@@ -1074,7 +1126,7 @@ export function BlockContextMenu({
                   else item?.focus();
                 }} />
             </label>
-            {!term && <small>{multiple && selection ? (zh ? "已选中 "+selection.nodes.length+" 个内容块" : selection.nodes.length+" blocks selected") : typeLabel}</small>}
+            {!term && <small>{multiple && selection ? (zh ? "已选中 "+count+" 个内容块" : count+" blocks selected") : typeLabel}</small>}
           </div>
           {term || multiple ? (
             <div className="block-action-results">
@@ -1121,6 +1173,11 @@ export function BlockContextMenu({
                 </DropdownMenuItem>
               ))}
               <div className="block-action-empty">{t(locale, "noResultsDot")}</div>
+              {multiple && selection && !term && <>
+                <DropdownMenuSeparator/>
+                <BlockDetails editor={editor} locale={locale} text={selection.nodes
+                  .map(node => node.textBetween(0, node.content.size, "\n")).join("\n")}/>
+              </>}
             </div>
           ) : <>
           {currentType && <DropdownMenuSub>
@@ -1157,6 +1214,12 @@ export function BlockContextMenu({
                 data-current={item.active||undefined}>{item.label}</DropdownMenuItem>)}
             </DropdownMenuSubContent>
           </DropdownMenuSub>}
+          {linkAction && <DropdownMenuItem onSelect={linkAction.run}>
+            <linkAction.icon />{linkAction.label}
+          </DropdownMenuItem>}
+          {nesting.map(action=><DropdownMenuItem key={action.label} onSelect={action.run}>
+            <action.icon/>{action.label}<kbd>{action.keys}</kbd>
+          </DropdownMenuItem>)}
           {iconAction&&<DropdownMenuItem onSelect={iconAction.run}><Smile/>{iconAction.label}</DropdownMenuItem>}
           {tableItems.map(action=><DropdownMenuItem key={action.label} onSelect={action.run}
             disabled={"disabled" in action&&action.disabled} aria-label={action.label}>

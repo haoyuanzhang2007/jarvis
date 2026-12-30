@@ -186,8 +186,8 @@ export function CodexSettings({
       </div>
       <p>
         {zh
-          ? "通过这台 Mac 的 ChatGPT 登录使用 Codex 额度。请求由 OpenAI 处理，登录凭据保留在 Codex。"
-          : "Uses your Codex allowance through ChatGPT on this Mac. OpenAI processes requests. Your login stays in Codex."}
+          ? "通过这台电脑的 ChatGPT 登录使用 Codex 额度。请求由 OpenAI 处理，登录凭据保留在 Codex。"
+          : "Uses your Codex allowance through ChatGPT on this computer. OpenAI processes requests. Your login stays in Codex."}
       </p>
       {summary.hasKey && !configured && (
         <p>

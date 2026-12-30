@@ -1,3 +1,4 @@
+import { renderEquation } from "@/lib/math-tex";
 import Link from "next/link";
 import { memo } from "react";
 import {
@@ -56,13 +57,24 @@ function toolTime(ms: number, zh: boolean) {
   return Math.round(ms / 100) / 10 + (zh ? " 秒" : " s");
 }
 
-// Public notes are text, even if the provider includes links or HTML. Only
-// typeset headings and emphasis, never mount the interactive answer renderer.
+// Keep links and HTML inert. Only the bounded, trust-disabled math renderer
+// produces markup. Incomplete streamed delimiters remain ordinary text.
+function mathText(text: string) {
+  return text.split(/(\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(?<![\w\\$])\$(?!\d+(?:[,.]\d+)?\s)[^\s$][^$]*?\$(?![\w$]))/g).map((part, i) => {
+    if (!(i % 2)) return part;
+    const edge = part.startsWith("$") && !part.startsWith("$$") ? 1 : 2;
+    const source = part.slice(edge, -edge).trim();
+    if (/^[+-]?\d+(?:[.,]\d+)?$/.test(source)) return source;
+    const { html } = renderEquation(source, { displayMode: false });
+    return html ? <span key={i} className="ai-step-math" dangerouslySetInnerHTML={{ __html: html }} /> : part;
+  });
+}
+
 function emphasis(text: string) {
   return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, i) => {
-    if (!(i % 2)) return part;
+    if (!(i % 2)) return mathText(part);
     return part.startsWith("**") ? (
-      <b key={i}>{part.slice(2, -2)}</b>
+      <b key={i}>{mathText(part.slice(2, -2))}</b>
     ) : (
       <code key={i}>{part.slice(1, -1)}</code>
     );
@@ -81,7 +93,7 @@ function ProgressNote({ text }: { text: string }) {
         return <Tag key={index}>{emphasis(heading[2])}</Tag>;
       }
       const title = /^\*\*([^*]+)\*\*$/.exec(trimmed);
-      if (title) return <h4 key={index}>{title[1]}</h4>;
+      if (title) return <h4 key={index}>{emphasis(title[1])}</h4>;
       return trimmed ? <p key={index}>{emphasis(trimmed)}</p> : null;
     });
 }

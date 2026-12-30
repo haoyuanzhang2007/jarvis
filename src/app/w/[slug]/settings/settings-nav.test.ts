@@ -75,6 +75,15 @@ describe("settings window", () => {
     expect(visible(true, true, true)).not.toContain("sso");
     expect(visible(true, true, false)).toEqual(expect.arrayContaining(["sso", "audit", "activity", "teamspaces"]));
   });
+  it("shows OneDrive only in the local Mac owner's settings", () => {
+    const entry = (local: boolean, oneDrive: boolean, manage = true) =>
+      settingsGroups("space", "zh-CN", { manage, local, oneDrive, directory: true })
+        .flatMap(group => group.items).find(item => item.id === "onedrive");
+    expect(entry(true, true)).toMatchObject({ href: "/w/space/settings?section=onedrive", label: "OneDrive 同步" });
+    expect(entry(false, true)).toBeUndefined();
+    expect(entry(true, false)).toBeUndefined();
+    expect(entry(true, true, false)).toBeUndefined();
+  });
   it("opens the requested pane and handles invalid or inaccessible deep links", () => {
     const groups = settingsGroups("acme", "en", { manage: true, directory: true, local: false });
     const base = settingsPath("acme");

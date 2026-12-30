@@ -4,11 +4,16 @@ import {
   TextSelection,
   NodeSelection,
   Selection,
-  type EditorState,
+  EditorState,
   type Transaction,
 } from "@tiptap/pm/state";
 import type { MaybeRange } from "@/lib/block-selection";
-import { selectedBlocks, visibleBlockSelection } from "./block-commands";
+import {
+  selectedBlocks,
+  visibleBlockSelection,
+  type BlockRun,
+} from "./block-commands";
+import { finishListMarker, isList, listPart, moveListRows } from "./list-edit";
 
 const name = "indentGroup";
 function attach(parent: PMNode, children: readonly PMNode[]) {
@@ -81,8 +86,22 @@ export function indentBlocks(
   lift: boolean,
   range?: MaybeRange,
   at?: number,
-) {
+): Transaction | null {
   const run = selectedBlocks(state, range, at, true);
+  if (run && isList(run.parent)) {
+    const wrapper = state.doc.resolve(run.from);
+    const container = wrapper.node(-1);
+    // A first item has no sibling to sink under. Move its list under the
+    // preceding block. Reversing that operation must keep the bullet.
+    if (
+      run.first === 0 &&
+      ((!lift && !["listItem", "taskItem"].includes(container.type.name)) ||
+        (lift && container.type.name === name && wrapper.index(-1) > 0))
+    ) {
+      return moveListPrefix(state, run, lift);
+    }
+    return moveListRows(state, run, lift);
+  }
   if (
     !run ||
     !["doc", name, "column", "callout", "blockquote", "toggle"].includes(
@@ -129,6 +148,14 @@ export function indentBlocks(
   )
     return null;
   const previous = parent.child(first - 1);
+  if (isList(previous) && nodes.every(isList)) {
+    const row = previous.lastChild!;
+    const children = Fragment.fromArray(nodes);
+    if (!row.canReplace(row.childCount, row.childCount, children)) return null;
+    tr.delete(from, to).insert(from - 2, children);
+    selectMoved(tr, state, from, to, -2);
+    return tr.scrollIntoView();
+  }
   if (previous.type.name === "toggle") {
     const content = previous.content.append(Fragment.fromArray(nodes));
     if (!previous.type.validContent(content)) return null;
@@ -151,6 +178,70 @@ export function indentBlocks(
   tr.replaceWith(from - previous.nodeSize, to, group);
   selectMoved(tr, state, from, to, previous.type.name === name ? -1 : 1);
   return tr.scrollIntoView();
+}
+
+/** Keep later siblings in their original position when only a prefix moves. */
+function moveListPrefix(
+  state: EditorState,
+  run: BlockRun,
+  lift: boolean,
+): Transaction | null {
+  const { parent, last, nodes, from } = run;
+  const start = from - 1;
+  if (last === parent.childCount - 1)
+    return indentBlocks(state, lift, null, start);
+  const prefix = parent.copy(Fragment.fromArray(nodes));
+  const rest = listPart(
+    parent,
+    last + 1,
+    parent.content.content.slice(last + 1),
+  );
+  const tr = closeHistory(state.tr).replaceWith(
+    start,
+    start + parent.nodeSize,
+    [prefix, rest],
+  );
+  selectMoved(tr, state, run.from, run.to, 0);
+  const split = EditorState.create({ doc: tr.doc, selection: tr.selection });
+  const move = indentBlocks(split, lift, null, start);
+  return move && appendMove(tr, move);
+}
+
+function appendMove(tr: Transaction, move: Transaction) {
+  for (const step of move.steps) tr.step(step);
+  return tr
+    .setSelection(move.selection.getBookmark().resolve(tr.doc))
+    .scrollIntoView();
+}
+
+/** Null delegates to the surrounding editor. A handled but unchanged Tab
+ * keeps focus in the first item when there is no possible parent. */
+export function listTab(state: EditorState, lift: boolean): Transaction | null {
+  const { $from } = state.selection;
+  let inList = false;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth);
+    if (
+      node.type.spec.code ||
+      ["tableCell", "tableHeader"].includes(node.type.name)
+    )
+      return null;
+    if (isList(node)) inList = true;
+  }
+  const marker = !lift && finishListMarker(state);
+  if (marker) {
+    if (marker.nested) return marker.tr.scrollIntoView();
+    const after = EditorState.create({
+      doc: marker.tr.doc,
+      selection: marker.tr.selection,
+    });
+    const move = indentBlocks(after, false);
+    return move ? appendMove(marker.tr, move) : marker.tr.scrollIntoView();
+  }
+  if (!inList) return null;
+  const run = selectedBlocks(state, null, undefined, true);
+  if (!run || !isList(run.parent)) return state.tr;
+  return indentBlocks(state, lift) ?? state.tr;
 }
 
 export function exitIndent(state: EditorState, key: string) {

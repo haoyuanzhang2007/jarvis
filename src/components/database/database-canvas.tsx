@@ -1,5 +1,6 @@
 "use client";
 import { sendChatPrompt } from "@/components/topbar/chat-bridge";
+import { ComposedInput, keepOpenDuringComposition } from "../editor/use-composed-input";
 import { Sparkles } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
 import dynamic from "next/dynamic";
@@ -543,34 +544,27 @@ function DashboardView({
                             <PopoverContent
                               align="end"
                               className="dc-menu"
+                              onEscapeKeyDown={keepOpenDuringComposition}
                               onKeyDown={(event) => event.stopPropagation()}
                             >
                               <label>
                                 {zh ? "组件名称" : "Widget name"}
-                                <input
+                                <ComposedInput
                                   maxLength={100}
                                   value={widget.title ?? ""}
                                   placeholder={
                                     source?.name || label(widget.kind, locale)
                                   }
-                                  onChange={(event) =>
-                                    patch(widget.id, {
-                                      title: event.target.value,
-                                    })
-                                  }
+                                  onCommit={(title) => patch(widget.id, { title })}
                                 />
                               </label>
                               <label>
                                 {zh ? "筛选记录" : "Filter records"}
-                                <input
+                                <ComposedInput
                                   maxLength={200}
                                   value={widget.search ?? ""}
                                   placeholder={zh ? "搜索…" : "Search…"}
-                                  onChange={(event) =>
-                                    patch(widget.id, {
-                                      search: event.target.value,
-                                    })
-                                  }
+                                  onCommit={(search) => patch(widget.id, { search })}
                                 />
                               </label>
                               {!!fields.length && (

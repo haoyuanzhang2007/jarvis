@@ -25,14 +25,9 @@ import {
  *     calls the descriptor's own `replace`, then swaps the matched range for the
  *     result. The engine stays the single source of truth.
  *
- * Descriptors are compiled in `TYPOGRAPHY_RULES` order, preserving the
- * documented `...` / `---` / `--` precedence: the em-dash rule is offered to a
- * completed `---` before the en-dash rule, exactly as `applySmartTypography`
- * applies them. Live typing differs from the whole-line engine in two honest
- * ways (both follow-ups): en-dash fires on the *second* hyphen, so a
- * triple-hyphen em dash is unreachable by typing, and the single-quote rule
- * cannot see the closing quote it uses to open a `'hi'` pair. Paste/import keep
- * going through `applySmartTypography`, so they are unaffected.
+ * Preserve a leading pair of hyphens for StarterKit's horizontal rule.
+ * In running prose the second hyphen still becomes an en dash immediately.
+ * Paste and import use the separate whole-line engine.
  *
  * `optional` descriptors only expand a ligature code point that is already in
  * the text (`disableLigatures` normalisation); no keystroke can trigger them and
@@ -46,6 +41,9 @@ function compileRule(rule: TypographyRule): InputRule {
 
   return new InputRule({
     find: (text: string): { index: number; text: string } | null => {
+      // On the third key the en-dash rule can also match the final two
+      // characters. Defer both matches to the block rule.
+      if (/(?:^|\n)---?$/.test(text)) return null;
       const found = anchored.exec(text);
       if (!found || found[0].length === 0) return null;
       return { index: found.index, text: found[0] };

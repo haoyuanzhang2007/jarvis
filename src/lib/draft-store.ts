@@ -76,3 +76,53 @@ export function clearDraft(storage: DraftStorage, pageId: string): void {
     // Nothing to do.
   }
 }
+
+/** Never remove a different window's pending edit. */
+export function clearMatchingDraft(storage: DraftStorage, pageId: string, payload: string) {
+  if (readDraft(storage, pageId)?.payload === payload) clearDraft(storage, pageId);
+}
+
+type VersionStorage = DraftStorage & Pick<Storage, "key" | "length">;
+
+// One immutable key per version, independent of the ordinary autosave slot.
+// The marker avoids enumerating storage when visiting an unaffected page.
+function versionPrefix(workspaceId: string, pageId: string) {
+  return "versions:" + workspaceId + ":" + pageId + ":";
+}
+
+export function localVersions(storage: VersionStorage, workspaceId: string, pageId: string, now = Date.now()) {
+  const prefix = versionPrefix(workspaceId, pageId);
+  const versions: RecoverableDraft[] = [];
+  try {
+    if (!storage.getItem(draftKey(prefix))) return versions;
+    const keys: string[] = [];
+    for (let i = 0, count = storage.length; i < count; i++) {
+      const name = storage.key(i);
+      if (name?.startsWith(draftKey(prefix)) && name !== draftKey(prefix)) {
+        keys.push(name.slice(draftKey("").length));
+      }
+    }
+    for (const key of keys) {
+      const draft = readDraft(storage, key, now);
+      if (draft) versions.push(draft);
+    }
+  } catch {
+    // Storage may become unavailable. A failed write must never authorize a switch.
+  }
+  return versions.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** Reuse the seven-day recovery policy. Verify the actual bytes before
+ * allowing a version switch, even when the browser silently rejects a write. */
+export function keepLocalVersion(storage: VersionStorage, workspaceId: string, pageId: string, payload: string, now = Date.now()) {
+  try {
+    const prefix = versionPrefix(workspaceId, pageId);
+    const key = prefix + crypto.randomUUID();
+    storage.setItem(draftKey(prefix), "1");
+    writeDraft(storage, key, payload, now);
+    return storage.getItem(draftKey(prefix)) === "1" &&
+      readDraft(storage, key, now)?.payload === payload;
+  } catch {
+    return false;
+  }
+}

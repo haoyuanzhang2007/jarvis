@@ -20,6 +20,7 @@
   --border-control: #8f8f88;
   --fg-subtle: #6b6b65;
   --accent-soft: rgba(47, 111, 159, 0.1);
+  --block-marker: #2383e2;
   /* Status inks are text colours, so each clears AA on every surface the
      product puts them on (white, sidebar, surface). The previous amber was
      2.75:1 and the red 4.26:1 — both failed normal text. */
@@ -46,6 +47,7 @@
   --tag-teal-fg: #2c7a72;   --tag-teal-bg: #e8f2f1;   --tag-teal-bd: #cfe4e2;
 
   /* Motion durations (one vocabulary for the whole app). */
+  --dur-instant: 0s;
   --dur-stagger: 40ms;
   --dur-hover: 70ms;
   --dur-dismiss: 90ms;

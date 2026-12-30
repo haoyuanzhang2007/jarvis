@@ -203,6 +203,29 @@ async function main() {
     check(/jarvis/i.test(html), "page mentions Jarvis");
     check(/<link[^>]+\.css|styles/i.test(html), "stylesheets are linked (static assets copied)");
     check(!/type="password"|name="password"/.test(html), "no password form");
+    if (EMBEDDED) {
+      // Only inspect the newly provisioned welcome note in this disposable
+      // database. Checking the health page can't detect a broken export module.
+      const id = html.match(/<li\b[^>]*\bdata-flip-id="([a-zA-Z0-9_-]{10,128})"/)?.[1];
+      check(Boolean(id), "fresh workspace includes an exportable welcome note");
+      if (id) {
+        for (const [query, type] of [
+          ["md", "text/markdown"],
+          ["json", "application/json"],
+          ["html", "text/html"],
+          ["html&print=1", "text/html"],
+          ["pdf", "application/pdf"],
+        ]) {
+          const res = await fetch(base + "/api/export/page/" + id + "?format=" + query);
+          const body = Buffer.from(await res.arrayBuffer());
+          check(
+            res.ok && res.headers.get("content-type")?.startsWith(type) && body.length > 0 &&
+              (query !== "pdf" || body.subarray(0, 5).toString() === "%PDF-"),
+            "welcome note export " + query, "status " + res.status,
+          );
+        }
+      }
+    }
     for (const path of ["/login", "/signup"]) {
       const legacy = await fetch(base + path);
       check(legacy.ok && legacy.url === page.url, `${path} returns to the same workspace`);

@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect } from "react";
-import { listenShell } from "@/lib/runtime-mode";
+import { toast } from "sonner";
+import { isDesktop, listenShell } from "@/lib/runtime-mode";
+import { isApplePlatform } from "@/lib/use-is-mac";
+import { listenDesktopLinks } from "@/lib/external-links";
+import { hasPendingRowWrites, waitForRowWrites } from "@/lib/row-sync";
+import { armTextPaste } from "./editor/plain-paste-intent";
 import {
   SHELL_MENU_EVENTS,
   shellEventName,
   shellWindowEvent,
+  shouldReloadWindow,
 } from "@/lib/shell-events";
 
 /**
@@ -24,6 +30,50 @@ import {
  * This one only listens *in*.
  */
 export function DesktopShellBridge() {
+  useEffect(listenDesktopLinks, []);
+
+  useEffect(() => {
+    if (!isDesktop()) return;
+    const mac = isApplePlatform(navigator.userAgent);
+    const reload = async () => {
+      const href = window.location.href;
+      if (!hasPendingRowWrites() && !document.querySelector("[data-editor-page], textarea.latent-page-title")) {
+        window.location.reload();
+        return;
+      }
+      try {
+        // Capture even a failed write that settles while the module loads.
+        const [saved, { reloadAfterSaving }] = await Promise.all([
+          waitForRowWrites(), import("@/lib/editor-reload"),
+        ]);
+        if (window.location.href !== href || (saved && await reloadAfterSaving())) return;
+      } catch {
+        // Keep editing if the save service itself could not load.
+      }
+      if (window.location.href !== href) return;
+      toast.error(document.documentElement.lang.startsWith("zh")
+        ? "还有更改未保存。已保留当前页面，请保存后重试。"
+        : "Unsaved changes. Save your work before reloading.", { id: "reload-unsaved" });
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!shouldReloadWindow(event, mac)) return;
+      event.preventDefault();
+      void reload();
+    };
+    const pastePlain = () => armTextPaste(document.activeElement, "plain");
+    const pasteMatch = () => armTextPaste(document.activeElement, "match");
+    window.addEventListener(shellWindowEvent("paste-plain"), pastePlain);
+    window.addEventListener(shellWindowEvent("paste-match"), pasteMatch);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener(shellWindowEvent("reload"), reload);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(shellWindowEvent("paste-plain"), pastePlain);
+      window.removeEventListener(shellWindowEvent("paste-match"), pasteMatch);
+      window.removeEventListener(shellWindowEvent("reload"), reload);
+    };
+  }, []);
+
   useEffect(() => {
     const unsubscribes = SHELL_MENU_EVENTS.map((id) =>
       listenShell(shellEventName(id), () => {

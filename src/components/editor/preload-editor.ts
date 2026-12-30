@@ -8,6 +8,12 @@ let warmEditor: typeof import("./page-editor").PageEditor | undefined;
 // Read once at mount. Never replace an active editor after a late preload.
 export function loadedEditor() { return warmEditor; }
 
+// Direct desktop navigation and hover use the same ready component.
+// Caching only code avoids a second placeholder commit on every revisit.
+export function loadDesktopEditor() {
+  return import("./page-editor").then(module => (warmEditor = module.PageEditor));
+}
+
 // Warm only the shared editor code on navigation intent. No page id, body
 // data or speculative route request. A failed chunk must not block a retry.
 export function preloadEditor() {

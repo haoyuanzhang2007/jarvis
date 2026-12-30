@@ -1,4 +1,5 @@
 "use client";
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { MessageSquare } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
@@ -45,6 +46,7 @@ export function CellComment({
   locale: string;
   open?: boolean;
 }) {
+  const appleKeys = useIsMac();
   const zh = locale.startsWith("zh");
   const label =
     (open
@@ -63,7 +65,7 @@ export function CellComment({
       data-comment-trigger
       data-discussed={open || undefined}
       aria-label={label}
-      title={label + " · ⇧⌘M"}
+      title={label + shortcutText(" · ⇧⌘M", appleKeys)}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();

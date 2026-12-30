@@ -16,8 +16,8 @@ type BookmarkLinkProps = {
 };
 
 function Picture({ src, icon = false }: { src: string; icon?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || failed) return icon ? <Globe2 aria-hidden="true" /> : null;
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  if (!src || status === "failed") return icon ? <Globe2 aria-hidden="true" /> : null;
   const picture = (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -25,11 +25,15 @@ function Picture({ src, icon = false }: { src: string; icon?: boolean }) {
       loading="lazy"
       decoding="async"
       alt=""
-      onError={() => setFailed(true)}
+      draggable={false}
+      onLoad={icon ? () => setStatus("ready") : undefined}
+      onError={() => setStatus("failed")}
       className={icon ? "latent-bookmark-favicon" : "latent-bookmark-image"}
     />
   );
-  return icon ? picture : <span className="latent-bookmark-thumbnail">{picture}</span>;
+  return icon ? (
+    <>{status === "loading" && <Globe2 aria-hidden="true" />}{picture}</>
+  ) : <span className="latent-bookmark-thumbnail">{picture}</span>;
 }
 
 /** Identical content in the editor and the read-only document. Old externally
@@ -52,19 +56,23 @@ export function BookmarkLink({
   const favicon = legacyIcon ? "/icon.svg" : externalImageSrc(icon);
   const cover = externalImageSrc(image);
   const address = internal ? "Jarvis" : href || host;
+  const label = title?.trim() || host || address;
+  const summary = description?.trim();
   return (
-    <a href={href ?? "#"} target="_blank" rel="noreferrer noopener" className="latent-bookmark-link">
+    <a href={href ?? "#"} target="_blank" rel="noreferrer noopener" className="latent-bookmark-link" draggable={false}>
       <span className="latent-bookmark-text">
-        <span dir="auto" className="latent-bookmark-title">
-          {title || host || address}
+        <span className="latent-bookmark-site" aria-hidden="true">
+          {refreshing && !favicon ? <LoaderCircle /> : <Picture key={favicon} src={favicon} icon />}
         </span>
-        {description && (
+        <span dir="auto" className="latent-bookmark-title" title={label ?? undefined}>
+          {label}
+        </span>
+        {summary && summary !== label && summary !== address && (
           <span dir="auto" className="latent-bookmark-desc">
-            {description}
+            {summary}
           </span>
         )}
-        <span className="latent-bookmark-host">
-          {refreshing ? <LoaderCircle aria-hidden="true" /> : <Picture key={favicon} src={favicon} icon />}
+        <span className="latent-bookmark-host" title={href ?? undefined}>
           <span dir="ltr">{address}</span>
         </span>
       </span>

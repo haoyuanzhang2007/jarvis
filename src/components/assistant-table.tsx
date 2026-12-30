@@ -64,7 +64,7 @@ export function AssistantTable({ block, index, locale, slug, actions, renderCell
     }
   }
   function download() {
-    if (actions.origin && isTauri() && /Mac/.test(navigator.platform)) {
+    if (actions.origin && isTauri() && /^(Mac|Win)/i.test(navigator.platform)) {
       const { workspaceId, messageId, version } = actions.origin;
       void downloadResult(workspaceId, { kind: "table", messageId, version: version(), index, rows: ids });
       return;

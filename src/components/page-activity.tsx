@@ -78,11 +78,9 @@ export function PageActivity({
   }, [edited.updatedAt]);
   useEffect(() => {
     if (!visible && phase !== "pending") return;
-    // A previous Tab stop may have scrolled the document into view. WebKit
-    // can dispatch that scroll *after* the header gets keyboard focus.
-    const pane = button.current?.matches(":focus-visible")
-      ? button.current.closest(".workspace-main")
-      : null;
+    // A delayed scroll from a previous Tab or wheel gesture may arrive
+    // after hover or keyboard focus. Dismiss only for a new displacement.
+    const pane = button.current?.closest(".workspace-main");
     const top = pane?.scrollTop;
     const left = pane?.scrollLeft;
     const outside = (e: Event) => {

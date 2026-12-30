@@ -736,7 +736,15 @@ async function checkChatLayouts(page, chat, box) {
   await expect(chat.locator(".assistant-bar")).toHaveCSS("height", "44px");
   await expect(chat.locator(".assistant-prompts button")).toHaveCount(4);
   await expect(composer).toHaveCSS("width", "328px");
-  await expect(composer).toHaveCSS("height", "96px");
+  // This fixture has a Codex model. Its execution target reserves a row
+  // even when the draft is empty, so typing never shifts the controls.
+  const checkEmpty = async () => {
+    await expect(box).toHaveValue("");
+    await expect(box).toHaveCSS("height", "40px");
+    await expect(composer.locator(".chat-execution-row")).toHaveCSS("height", "24px");
+    await expect(composer).toHaveCSS("height", "120px");
+  };
+  await checkEmpty();
   // Desktop WebKit zoom can widen the placeholder in an empty, focused
   // textarea. Check both its overflow policy and the actual wrapping area.
   const checkWidth = async () => {
@@ -760,7 +768,7 @@ async function checkChatLayouts(page, chat, box) {
   await expect.poll(() => box.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   await checkWidth();
   await box.fill("");
-  await expect(composer).toHaveCSS("height", "96px");
+  await checkEmpty();
   await expect(chat.locator(".agent-current-page")).toHaveCount(0);
   await expect(chat.locator(".agent-sources-trigger")).toHaveCount(0);
   await expect(clip).toHaveCSS("transition-duration", "0.2s");
@@ -869,7 +877,7 @@ async function checkChatLayouts(page, chat, box) {
   await expect(clip).toHaveCSS("transition-duration", "0.2s");
   await picked.click();
   await box.fill("");
-  await expect(composer).toHaveCSS("height", "96px");
+  await checkEmpty();
   await box.evaluate(() => {
     delete window.__originalDraftNode;
   });

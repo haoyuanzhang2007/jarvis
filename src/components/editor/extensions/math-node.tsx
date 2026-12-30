@@ -8,6 +8,7 @@ import {
   type NodeViewProps,
 } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { typesetView } from "./typeset-view";
 import { cn } from "@/lib/utils";
 import { EquationNodeSurface, type EquationNodeKind } from "@/components/equation-surface";
 export { EquationNodeSurface, type EquationNodeKind, type EquationNodeSurfaceProps } from "@/components/equation-surface";
@@ -47,21 +48,25 @@ function EquationNodeView({ editor, node, selected, getPos, kind, locale, onClic
   );
 }
 
-const InlineMathNode = InlineMath.extend<NonNullable<MathematicsOptions["inlineOptions"]> & { locale?: string }>({
+const InlineMathNode = InlineMath.extend<NonNullable<MathematicsOptions["inlineOptions"]> & { locale?: string; direct?: boolean }>({
   addNodeView() {
-    const { onClick, locale } = this.options;
-    return ReactNodeViewRenderer((props: NodeViewProps) => (
+    const { onClick, locale, direct } = this.options;
+    const react = ReactNodeViewRenderer((props: NodeViewProps) => (
       <EquationNodeView {...props} locale={locale} kind="inline" onClick={onClick} />
     ));
+    if (!direct) return react;
+    return props => typesetView(props, "inline", locale, onClick) ?? react(props);
   },
 });
 
-const BlockMathNode = BlockMath.extend<NonNullable<MathematicsOptions["blockOptions"]> & { locale?: string }>({
+const BlockMathNode = BlockMath.extend<NonNullable<MathematicsOptions["blockOptions"]> & { locale?: string; direct?: boolean }>({
   addNodeView() {
-    const { onClick, locale } = this.options;
-    return ReactNodeViewRenderer((props: NodeViewProps) => (
+    const { onClick, locale, direct } = this.options;
+    const react = ReactNodeViewRenderer((props: NodeViewProps) => (
       <EquationNodeView {...props} locale={locale} kind="block" onClick={onClick} />
     ));
+    if (!direct) return react;
+    return props => typesetView(props, "block", locale, onClick) ?? react(props);
   },
 });
 
@@ -70,7 +75,7 @@ const BlockMathNode = BlockMath.extend<NonNullable<MathematicsOptions["blockOpti
  * The same `insertInlineMath`/`insertBlockMath`/`update*` commands are
  * registered by the underlying nodes; only the node views change.
  */
-export const Mathematics = Extension.create<MathematicsOptions & { locale?: string }>({
+export const Mathematics = Extension.create<MathematicsOptions & { locale?: string; direct?: boolean }>({
   name: "mathematics",
 
   addOptions() {
@@ -83,8 +88,8 @@ export const Mathematics = Extension.create<MathematicsOptions & { locale?: stri
 
   addExtensions() {
     return [
-      InlineMathNode.configure({ locale: this.options.locale, ...this.options.inlineOptions }),
-      BlockMathNode.configure({ locale: this.options.locale, ...this.options.blockOptions }),
+      InlineMathNode.configure({ locale: this.options.locale, direct: this.options.direct, ...this.options.inlineOptions }),
+      BlockMathNode.configure({ locale: this.options.locale, direct: this.options.direct, ...this.options.blockOptions }),
     ];
   },
 });

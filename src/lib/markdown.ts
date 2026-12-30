@@ -35,6 +35,8 @@ import { toggleContent } from "./toggle-content";
  */
 
 import { indentMarkdown,parseIndented } from "./indent-markdown";
+import { orderedStart } from "./list-markers";
+import { textLinkAt } from "./text-links";
 import { parseFenceOptions, codeFenceOptions } from "./code-block";
 import { DEFAULT_PULL_QUOTE_SIZE, isPullQuoteSize } from "./pull-quote";
 import type { PullQuoteSize } from "./pull-quote";
@@ -77,10 +79,11 @@ export function inlineText(nodes: Inline[]): string {
 export type ListItem = {
   content: Inline[];
   checked: boolean | null;
-  children: ListBlock[];
+  /** Blocks after the initial paragraph, in document order. */
+  children: (ListBlock | { type: "paragraph"; content: Inline[] })[];
 };
 
-export type ListBlock = { type: "list"; ordered: boolean; items: ListItem[] };
+export type ListBlock = { type: "list"; ordered: boolean; start?: number; items: ListItem[] };
 
 export type Block =
   | { type: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; content: Inline[] }
@@ -115,6 +118,15 @@ export function safeHref(href: string): string | null {
 // Inline
 // ---------------------------------------------------------------------------
 
+/** An explicit label can itself contain a URL. Keep one destination. */
+function linkLabel(nodes: Inline[]): Inline[] {
+  return nodes.flatMap((node): Inline[] => {
+    if (node.type === "link") return linkLabel(node.children);
+    if (node.type === "ref") return [{ type: "text", value: node.title }];
+    return ["children" in node ? { ...node, children: linkLabel(node.children) } : node];
+  });
+}
+
 const INLINE_RULES: {
   type: Inline["type"];
   re: RegExp;
@@ -129,6 +141,11 @@ const INLINE_RULES: {
     type: "ref",
     re: /^\[\[page:([a-z0-9]+)\|([^\]]+)\]\]/i,
     build: (m) => ({ type: "ref", pageId: m[1], title: m[2] }),
+  },
+  {
+    type: "br",
+    re: /^<br\s*\/?>/i,
+    build: () => ({ type: "br" }),
   },
   {
     type: "strong",
@@ -147,11 +164,11 @@ const INLINE_RULES: {
   },
   {
     type: "link",
-    re: /^\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/,
+    re: /^\[([^\]]*)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\s*\)/,
     build: (m) => {
       const href = safeHref(m[2]);
-      if (!href) return { type: "text", value: m[0] };
-      return { type: "link", href, children: parseInline(m[1] || m[2]) };
+      if (!href) return { type: "text", value: m[1] || m[0] };
+      return { type: "link", href, children: linkLabel(parseInline(m[1] || m[2])) };
     },
   },
   {
@@ -168,11 +185,6 @@ const INLINE_RULES: {
     type: "em",
     re: /^_([^_\n][\s\S]*?)_/,
     build: (m) => ({ type: "em", children: parseInline(m[1]) }),
-  },
-  {
-    type: "link",
-    re: /^(https?:\/\/[^\s<>()]+[^\s<>().,;:])/,
-    build: (m) => ({ type: "link", href: m[1], children: [{ type: "text", value: m[1] }] }),
   },
 ];
 
@@ -209,7 +221,7 @@ export function parseInline(input: string): Inline[] {
   // Literal prose is by far the most common input in a transcript.
   // Stop before every possible opener from INLINE_RULES, math, escapes or
   // a line break. A fresh sticky matcher keeps recursion independent.
-  const literal = /[^`[*_~<h$\\\n]+/y;
+  const literal = /[^`[*_~<hHwW$\\\n]+/y;
   while (index < input.length) {
     literal.lastIndex = index;
     const plain = literal.exec(input);
@@ -220,6 +232,16 @@ export function parseInline(input: string): Inline[] {
     }
     const char = input[index];
 
+    if (char === "h" || char === "H" || char === "w" || char === "W") {
+      const link = textLinkAt(input, index);
+      if (link) {
+        flush();
+        nodes.push({ type: "link", href: link.href, children: [{ type: "text", value: link.text }] });
+        index = link.end;
+        continue;
+      }
+    }
+
     if(char==="$"||char==="\\"){
       const equation=matchMath(input,index);
       if(equation){
@@ -228,7 +250,7 @@ export function parseInline(input: string): Inline[] {
         continue;
       }
     }
-    if (char === "\\" && index + 1 < input.length) {
+    if (char === "\\" && /[!-/:-@[-\x60{-~]/.test(input[index + 1] ?? "")) {
       buffer += input[index + 1];
       index += 2;
       continue;
@@ -272,7 +294,13 @@ const HEADING = /^(#{1,6})\s+(.*)$/;
 const HR = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(\[[ xX]\]\s+)?(.*)$/;
+const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(?:\s+|$)(\[[ xX]?\](?:\s+|$))?(.*)$/;
+
+function listBlock(marker: string, items: ListItem[]): ListBlock {
+  const ordered = /\d/.test(marker) && items[0]?.checked === null;
+  const start = ordered ? orderedStart(marker.slice(0, -1)) : 1;
+  return { type: "list", ordered, ...(start !== 1 && { start }), items };
+}
 
 function splitRow(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
@@ -299,6 +327,43 @@ function splitRow(line: string): string[] {
 /** Split one pipe-separated table row into trimmed cells (`\|` stays a pipe). */
 export const splitTableRow = splitRow;
 
+type TableBlock = Extract<Block, { type: "table" }>;
+
+/** Older page exports inserted a blank line between every pipe row.
+ * Recognise that specific layout only when reading a file or page source. */
+export function readMarkdownTable(lines: string[], index: number, legacy = false) {
+  const first = lines[index];
+  if (!first?.includes("|")) return null;
+  const spaced = legacy && /^\s*\|.*\|\s*$/.test(first) &&
+    lines[index + 1]?.trim() === "" && /^\s*\|.*\|\s*$/.test(lines[index + 2] ?? "");
+  const separator = index + (spaced ? 2 : 1);
+  if (!TABLE_SEP.test(lines[separator] ?? "")) return null;
+  const cells = (line: string) =>
+    splitRow(line).map(cell => parseInline(cell.replace(/<br\s*\/?>/gi, "\n")));
+  const header = cells(first);
+  const align = splitRow(lines[separator]).map((cell) => {
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    if (left && right) return "center" as const;
+    if (right) return "right" as const;
+    if (left) return "left" as const;
+    return null;
+  });
+  if (header.length !== align.length) return null;
+  const rows: Inline[][][] = [];
+  let next = separator + 1;
+  while (next < lines.length) {
+    const row = spaced && !lines[next].trim() ? next + 1 : next;
+    if (!lines[row]?.includes("|")) break;
+    if (spaced && (!/^\s*\|.*\|\s*$/.test(lines[row]) ||
+        (lines[row + 1]?.trim() === "" && TABLE_SEP.test(lines[row + 2] ?? "")))) break;
+    rows.push(cells(lines[row]));
+    next = row + 1;
+  }
+  const block: TableBlock = { type: "table", align, header, rows };
+  return { block, next };
+}
+
 function parseList(
   lines: string[],
   start: number,
@@ -314,48 +379,68 @@ function parseList(
     if (!match) break;
     const lineIndent = match[1].replace(/\t/g, "  ").length;
     const isOrdered = /\d/.test(match[2]);
-    if (lineIndent < indent) break;
-    if (lineIndent > indent) {
-      // Deeper marker starts a nested list inside the previous item.
-      if (items.length === 0) break;
-      const [children, next] = parseList(lines, index, lineIndent, isOrdered);
-      items[items.length - 1].children.push({ type: "list", ordered: isOrdered, items: children });
-      index = next;
-      continue;
-    }
+    if (lineIndent !== indent) break;
     if (isOrdered !== ordered && items.length > 0) break;
 
     const checked = match[3] ? /\[[xX]\]/.test(match[3]) : null;
-    let text = match[4];
+    // The editor schema requires homogeneous lists. Keep adjacent task and
+    // ordinary runs separate at every depth, including inside a parent item.
+    if (items.length && (items[0].checked === null) !== (checked === null)) break;
+    const item: ListItem = { content: [], checked, children: [] };
+    let text: string | null = match[4];
+    let first = true;
+    const finishParagraph = () => {
+      if (text === null) return;
+      const content = parseInline(text.trim());
+      if (first) item.content = content;
+      else item.children.push({ type: "paragraph", content });
+      first = false;
+      text = null;
+    };
     index += 1;
 
-    // Continuation lines (indented, not a new marker) belong to this item.
+    // A nested list ends when the next paragraph returns to this item's
+    // indentation. Preserve paragraphs both before and after a sublist.
     while (index < lines.length) {
-      const next = lines[index];
-      if (next.trim() === "") {
-        const after = lines[index + 1] ?? "";
-        if (after.trim() !== "" && (after.match(/^\s*/)?.[0].replace(/\t/g, "  ").length ?? 0) > indent) {
-          text += "\n";
-          index += 1;
-          continue;
-        }
-        break;
-      }
-      const nested = LIST_ITEM.exec(next);
-      const nextIndent = (next.match(/^\s*/)?.[0].replace(/\t/g, "  ").length ?? 0);
-      if (nested) {
-        if (nextIndent > indent) break;
-        break;
-      }
+      const blank = !lines[index].trim();
+      const at = blank ? index + 1 : index;
+      const next = lines[at];
+      if (!next?.trim()) break;
+      const nextIndent = next.match(/^\s*/)![0].replace(/\t/g, "  ").length;
       if (nextIndent <= indent) break;
-      text += ` ${next.trim()}`;
-      index += 1;
+      if (blank) finishParagraph();
+      const nested = LIST_ITEM.exec(next);
+      if (nested) {
+        finishParagraph();
+        const [children, end] = parseList(lines, at, nextIndent, /\d/.test(nested[2]));
+        item.children.push(listBlock(nested[2], children));
+        index = end;
+        continue;
+      }
+      if (text !== null) {
+        const hard: boolean = text.endsWith("  ") || text.endsWith("\\");
+        if (text.endsWith("\\")) text = text.slice(0, -1);
+        text = text.trimEnd() + (hard ? "\n" : " ");
+      }
+      text = (text ?? "") + next.trimStart();
+      index = at + 1;
     }
-
-    items.push({ content: parseInline(text.trim()), checked, children: [] });
+    finishParagraph();
+    items.push(item);
   }
 
   return [items, index];
+}
+
+/** Read just the current list. The file importer owns its other block types,
+ * but the same outline must survive imports, paste and source editing. */
+export function readMarkdownList(lines: string[], index: number) {
+  const item = LIST_ITEM.exec(lines[index]);
+  if (!item) return null;
+  const indent = item[1].replace(/\t/g, "  ").length;
+  const [items, next] = parseList(lines, index, indent, /\d/.test(item[2]));
+  if (!items.length) return null;
+  return { block: listBlock(item[2], items), next };
 }
 
 /** Parse a Markdown document into blocks. */
@@ -441,25 +526,11 @@ export function parseMarkdown(input: string): Block[] {
       continue;
     }
 
-    // Table: a row of cells followed by a separator row.
-    if (line.includes("|") && TABLE_SEP.test(lines[index + 1] ?? "")) {
+    const table = readMarkdownTable(lines, index);
+    if (table) {
       flushParagraph();
-      const header = splitRow(line).map(parseInline);
-      const align = splitRow(lines[index + 1]).map((cell) => {
-        const left = cell.startsWith(":");
-        const right = cell.endsWith(":");
-        if (left && right) return "center" as const;
-        if (right) return "right" as const;
-        if (left) return "left" as const;
-        return null;
-      });
-      index += 2;
-      const rows: Inline[][][] = [];
-      while (index < lines.length && lines[index].includes("|") && lines[index].trim() !== "") {
-        rows.push(splitRow(lines[index]).map(parseInline));
-        index += 1;
-      }
-      blocks.push({ type: "table", align, header, rows });
+      blocks.push(table.block);
+      index = table.next;
       continue;
     }
 
@@ -489,14 +560,11 @@ export function parseMarkdown(input: string): Block[] {
       continue;
     }
 
-    const item = LIST_ITEM.exec(line);
-    if (item) {
+    const list = readMarkdownList(lines, index);
+    if (list) {
       flushParagraph();
-      const indent = item[1].replace(/\t/g, "  ").length;
-      const ordered = /\d/.test(item[2]);
-      const [items, next] = parseList(lines, index, indent, ordered);
-      if (items.length > 0) blocks.push({ type: "list", ordered, items });
-      index = next > index ? next : index + 1;
+      blocks.push(list.block);
+      index = list.next;
       continue;
     }
 
@@ -818,7 +886,7 @@ export function matchMarkdownShortcut(text: string): MarkdownShortcut | null {
 
 type TipTapNode = { type: string; attrs?: Record<string, unknown>; content?: TipTapNode[]; text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[] };
 
-function inlineToTipTap(nodes: Inline[], marks: TipTapNode["marks"] = []): TipTapNode[] {
+export function inlineToTipTap(nodes: Inline[], marks: TipTapNode["marks"] = []): TipTapNode[] {
   const out: TipTapNode[] = [];
   for (const node of nodes) {
     switch (node.type) {
@@ -838,10 +906,12 @@ function inlineToTipTap(nodes: Inline[], marks: TipTapNode["marks"] = []): TipTa
         out.push(...inlineToTipTap(node.children, [...(marks ?? []), { type: "strike" }]));
         break;
       case "code":
-        out.push({ type: "text", text: node.value, marks: [...(marks ?? []), { type: "code" }] });
+        // TipTap's inline code mark excludes all other marks.
+        out.push({ type: "text", text: node.value, marks: [{ type: "code" }] });
         break;
       case "link":
-        out.push(...inlineToTipTap(node.children, [...(marks ?? []), { type: "link", attrs: { href: node.href } }]));
+        out.push(...inlineToTipTap(node.children, marks.some(mark => mark.type === "link")
+          ? marks : [...marks, { type: "link", attrs: { href: node.href } }]));
         break;
       case "ref":
         out.push({ type: "text", text: node.title, marks: [...(marks ?? []), { type: "bold" }] });
@@ -854,13 +924,26 @@ function inlineToTipTap(nodes: Inline[], marks: TipTapNode["marks"] = []): TipTa
   return out;
 }
 
-function blockToTipTap(block: Block): TipTapNode[] {
+export function listToTipTap(block: ListBlock): TipTapNode {
+  const items = block.items.map((item) => {
+    const paragraph: TipTapNode = { type: "paragraph", content: inlineToTipTap(item.content) };
+    return {
+      type: item.checked === null ? "listItem" : "taskItem",
+      ...(item.checked !== null && { attrs: { checked: item.checked } }),
+      content: [paragraph, ...item.children.flatMap(blockToTipTap)],
+    };
+  });
+  const type = block.ordered ? "orderedList" : items[0]?.type === "taskItem" ? "taskList" : "bulletList";
+  return { type, ...(block.start !== undefined && { attrs: { start: block.start } }), content: items };
+}
+
+export function blockToTipTap(block: Block): TipTapNode[] {
   switch (block.type) {
     case "heading":
       return [
         {
           type: "heading",
-          attrs: { level: Math.min(block.level, 3) },
+          attrs: { level: block.level },
           content: inlineToTipTap(block.content),
         },
       ];
@@ -889,14 +972,8 @@ function blockToTipTap(block: Block): TipTapNode[] {
       }
       return inner;
     }
-    case "list": {
-      const items: TipTapNode[] = block.items.map((item) => {
-        const children = item.children.flatMap(blockToTipTap);
-        const paragraph: TipTapNode = { type: "paragraph", content: inlineToTipTap(item.content) };
-        return { type: item.checked === null ? "listItem" : "taskItem", ...(item.checked === null ? {} : { attrs: { checked: item.checked } }), content: [paragraph, ...children] };
-      });
-      return [{ type: block.ordered ? "orderedList" : block.items.some((item) => item.checked !== null) ? "taskList" : "bulletList", content: items }];
-    }
+    case "list":
+      return [listToTipTap(block)];
     case "table":
       return [
         {
@@ -945,6 +1022,11 @@ export function markdownToText(markdown: string): string {
         }
       })
       .join("");
+  const outline = (list: ListBlock): string => list.items.map(item =>
+    ["- " + walk(item.content), ...item.children.map(child =>
+      indentLines(child.type === "list" ? outline(child) : walk(child.content), INDENT)
+    )].join("\n")
+  ).join("\n");
   return parseMarkdown(markdown)
     .map((block) => {
       switch (block.type) {
@@ -956,7 +1038,7 @@ export function markdownToText(markdown: string): string {
         case "quote":
           return block.blocks.map((inner) => ("content" in inner ? walk(inner.content) : "")).join("\n");
         case "list":
-          return block.items.map((item) => `- ${walk(item.content)}`).join("\n");
+          return outline(block);
         case "table":
           return [block.header, ...block.rows].map((row) => row.map(walk).join(" | ")).join("\n");
         case "hr":
@@ -991,6 +1073,10 @@ const LIST_TYPES = new Set(["bulletList", "orderedList", "taskList"]);
 /** Block-level children a list item's inline "head" must not swallow. */
 const CONTAINER_TYPES = new Set([
   ...LIST_TYPES,
+  "chatShare",
+  "xPost",
+  "meetingNotes",
+  "divider",
   "toggle",
   "indentGroup",
   "blockquote",
@@ -1098,42 +1184,68 @@ function inlineToMarkdown(nodes: readonly RichBlock[] | undefined): string {
   return out;
 }
 
-/** A bullet/ordered/task list, items indented two spaces per nesting level. */
-function listToMarkdown(list: RichBlock): string {
-  const ordered = list.type === "orderedList";
-  const start = Number(list.attrs?.start ?? 1);
+/** The second line of a hard break may itself start with a literal marker. */
+function listParagraph(text: string) {
+  // Two trailing spaces before an empty line are indistinguishable from a
+  // paragraph separator. A literal break tag survives whitespace trimming.
+  return text.replace(/(?:  \n){2,}|^  \n|  \n$/g, breaks => "<br>".repeat(breaks.length / 3))
+    .replace(/\n([-+*])(?=\s|$)/g, "\n\\$1")
+    .replace(/\n(\d{1,9})([.)])(?=\s|$)/g, "\n$1\\$2");
+}
+
+/** Keep every continuation at the same level, including paragraphs following
+ * sublists. The rich and plain exporters differ only in how they print marks
+ * and the other block types inside a row. */
+export function listToMarkdown(
+  list: RichBlock,
+  inline: (nodes: RichBlock[]) => string = inlineToMarkdown,
+  options: { gfm?: boolean; renderBlock?: (block: RichBlock) => string } = {},
+): string {
+  const start = orderedStart(list.attrs?.start);
   const lines: string[] = [];
   (list.content ?? []).forEach((item, index) => {
     if (!item || typeof item !== "object") return;
     const checked = item.attrs?.checked;
-    const marker = ordered
-      ? `${start + index}.`
-      : typeof checked === "boolean"
-        ? `- [${checked ? "x" : " "}]`
+    const marker = list.type === "orderedList"
+      ? String(start + index) + "."
+      : options.gfm !== false && typeof checked === "boolean"
+        ? checked ? "- [x]" : "- [ ]"
         : "-";
     const kids = (item.content ?? []).filter(Boolean);
-    const head = inlineToMarkdown(kids.filter((kid) => !CONTAINER_TYPES.has(kid.type ?? "")));
-    const nested = kids
-      .filter((kid) => CONTAINER_TYPES.has(kid.type ?? ""))
-      .map(blockToMarkdown)
-      .filter((part) => part !== "");
-    const line = head ? `${marker} ${head}` : marker;
-    lines.push(nested.length > 0 ? `${line}\n${indentLines(nested.join("\n"), INDENT)}` : line);
+    // A normal row begins with a paragraph. Keep older bare inline runs too.
+    const firstBlock = kids.findIndex(kid => BLOCK_KID_TYPES.has(kid.type ?? ""));
+    const headCount = kids[0]?.type === "paragraph" ? 1 : firstBlock < 0 ? kids.length : firstBlock;
+    const head = listParagraph(inline(kids.slice(0, headCount)));
+    const [first, ...rest] = head.split("\n");
+    lines.push(first ? marker + " " + first : marker);
+    for (const continuation of rest) lines.push(INDENT + continuation);
+    for (const child of kids.slice(headCount)) {
+      if (child.type === "paragraph") {
+        lines.push("", indentLines(listParagraph(inline(child.content ?? [])), INDENT));
+        continue;
+      }
+      const nested = LIST_TYPES.has(child.type ?? "")
+        ? listToMarkdown(child, inline, options)
+        : (options.renderBlock ?? blockToMarkdown)(child);
+      if (nested) lines.push(indentLines(nested, INDENT));
+    }
   });
   return lines.join("\n");
 }
 
-function tableToMarkdown(table: RichBlock): string {
+export function tableToMarkdown(table: RichBlock, inline: (nodes: RichBlock[]) => string = inlineToMarkdown): string {
   const rows = (table.content ?? [])
     .map((row) =>
       (row?.content ?? [])
-        .map((cell) => inlineToMarkdown(cell?.content).replace(/\|/g, "\\|"))
-        .filter(Boolean),
+        .map((cell) => inline(cell?.content ?? []).replace(/\|/g, "\\|").replace(/ *\n/g, "<br>")),
     )
     .filter((cells) => cells.length > 0);
   if (rows.length === 0) return "";
   const [header, ...body] = rows;
-  const line = (cells: string[]): string => `| ${cells.join(" | ")} |`;
+  const line = (cells: string[]): string => {
+    while (cells.length < header.length) cells.push("");
+    return "| " + cells.join(" | ") + " |";
+  };
   const separator = `| ${header.map(() => "---").join(" | ")} |`;
   return [line(header), separator, ...body.map(line)].join("\n");
 }
@@ -1240,10 +1352,20 @@ function blockToMarkdown(block: RichBlock): string {
  * throwing. Pure — the DB-free counterpart of the export route's serializer.
  */
 export function blocksToMarkdown(blocks: readonly RichBlock[]): string {
-  return (blocks ?? [])
-    .map(blockToMarkdown)
-    .filter((part) => part !== "")
-    .join("\n\n");
+  const parts: string[] = [];
+  let previous: string | undefined;
+  for (const block of blocks ?? []) {
+    const part = blockToMarkdown(block);
+    if (!part) continue;
+    // A change between a checkbox and a bullet needs two wrappers in
+    // ProseMirror, but is still one contiguous list in Markdown.
+    const adjacent = (previous === "taskList" && block.type === "bulletList") ||
+      (previous === "bulletList" && block.type === "taskList");
+    if (parts.length) parts.push(adjacent ? "\n" : "\n\n");
+    parts.push(part);
+    previous = block.type;
+  }
+  return parts.join("");
 }
 
 /**

@@ -18,6 +18,7 @@ function bottomRem(className: string): number {
 }
 
 /** A 1440×900 window, with the corner controls measured from the right edge. */
+const buttonSize = FLOATING_BUTTON_REM * 16;
 const VIEWPORT = { width: 1440, height: 900 };
 function cornerBox(name: string, bottomPx: number, heightPx: number, widthPx: number): FloatingBox {
   const right = VIEWPORT.width - FLOATING_INSET_REM * 16;
@@ -51,7 +52,7 @@ describe("floating corner arithmetic", () => {
     const slots = [FLOATING_CORNER.bar, FLOATING_CORNER.notice, FLOATING_CORNER.suggest].map(
       (className) => cornerBox(className, bottomRem(className) * 16, 36, 320),
     );
-    expect(findFloatingOverlaps([...slots, cornerBox("fab", floatingSlotOffsetRem(0) * 16, 40, 40)])).toEqual([]);
+    expect(findFloatingOverlaps([...slots, cornerBox("fab", floatingSlotOffsetRem(0) * 16, buttonSize, buttonSize)])).toEqual([]);
   });
 
   it("anchors the whole stack to the same inline end as the button", () => {
@@ -64,7 +65,7 @@ describe("floating corner arithmetic", () => {
 });
 
 describe("floating box overlaps", () => {
-  const fab = cornerBox("fab", FLOATING_INSET_REM * 16, FLOATING_BUTTON_REM * 16, 40);
+  const fab = cornerBox("fab", FLOATING_INSET_REM * 16, buttonSize, buttonSize);
 
   it("does not overlap the bar one slot up — the fix", () => {
     const bar = cornerBox("history", floatingSlotOffsetRem(1) * 16, 36, 200);

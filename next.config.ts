@@ -77,7 +77,9 @@ const nextConfig: NextConfig = {
   //            standalone output, which `scripts/desktop/sidecar.mjs` packs into
   //            the Tauri sidecar. Left off by default because `next start` does
   //            not serve a standalone build.
-  ...(process.env.LATENT_STANDALONE === "1" ? { output: "standalone" as const } : {}),
+  // The macOS sidecar serves files over loopback only. Avoid recompressing
+  // every immutable script, stylesheet and Flight response on each open.
+  ...(process.env.LATENT_STANDALONE === "1" ? { output: "standalone" as const, compress: false } : {}),
   // The About box shows the app version. The *site* build has no desktop bridge
   // to read it from, and `npm_package_version` only exists while npm is the
   // parent process (a container does not have it), so the number is inlined at
@@ -87,7 +89,35 @@ const nextConfig: NextConfig = {
   // Default builds do not enable collaboration. Alias the real Yjs loader to a
   // no-op module so its dynamic imports never create a chunk in the first place;
   // a deploy that sets NEXT_PUBLIC_COLLAB_URL builds the real loader instead.
-  webpack(config) {
+  webpack(config, { dev, isServer }) {
+    // Desktop launches over a loopback HTTP/1 connection. Group only code
+    // already needed by the initial shell/route so that loading it does not
+    // need dozens of consecutive socket turns. Keep the browser runtime,
+    // server components, lazy editor and non-JavaScript assets independent.
+    if (!dev && !isServer && process.env.LATENT_STANDALONE === "1") {
+      const groups = config.optimization?.splitChunks?.cacheGroups;
+      if (groups) {
+        for (const [entry, name, priority] of [
+          ["app/layout", "desktop-root", 23],
+          ["app/w/[slug]/layout", "desktop-workspace", 22],
+          ["app/w/[slug]/[pageId]/page", "desktop-page", 21],
+        ] as const) {
+          groups[name] = {
+            name, priority, minChunks: 2, enforce: true,
+            test(module: { layer?: string; type?: string; resource?: string }, context: {
+              chunkGraph: { getModuleChunksIterable(m: object): Iterable<{ name?: string }> };
+            }) {
+              if (module.layer !== "app-pages-browser" || !module.resource ||
+                  !module.type?.startsWith("javascript/")) return false;
+              for (const chunk of context.chunkGraph.getModuleChunksIterable(module)) {
+                if (chunk.name === entry) return true;
+              }
+              return false;
+            },
+          };
+        }
+      }
+    }
     if (!process.env.NEXT_PUBLIC_COLLAB_URL) {
       config.resolve = config.resolve ?? {};
       config.resolve.alias = {
@@ -119,6 +149,17 @@ const nextConfig: NextConfig = {
   // Pin the tracing root so an unrelated lockfile above this project does not
   // change how the standalone output is assembled.
   outputFileTracingRoot: root,
+  // PDFKit uses Node's createRequire(import.meta.url) to load its built-in
+  // fonts. Bundling that URL bakes the builder's filesystem into both page
+  // and selection exports, and even importing the route then fails on Win32.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: {
+    "/api/**": [
+      "./node_modules/pdfkit/js/standard-fonts/*.cjs",
+      "./node_modules/pdfkit/js/data/*.icc",
+      "./assets/fonts/*",
+    ],
+  },
   experimental: {
     // Desktop documents are dynamic and intentionally not prefetched. Reusing
     // a stale shell on a return visit can fetch both the document and the
@@ -129,7 +170,7 @@ const nextConfig: NextConfig = {
     // The desktop shell waits for /api/health before opening a window. Let
     // the first route load its own modules instead of parsing every export,
     // chat and settings handler during that handshake.
-    ...(process.env.LATENT_STANDALONE === "1" ? { preloadEntriesOnStart: false } : {}),
+    ...(process.env.LATENT_STANDALONE === "1" ? { preloadEntriesOnStart: false, cssChunking: false } : {}),
     serverActions: {
       allowedOrigins: allowedOrigins(),
       // B22 — the body budget for *server actions*.

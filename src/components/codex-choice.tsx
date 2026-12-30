@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AgentAvatar } from "./agent-avatar";
 import { readCodexStatus } from "./read-codex-status";
+import type { ExecutionTarget } from "./chat-execution-target";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,6 +55,7 @@ export function useCodexStatus(
   workspaceId: string,
   zh: boolean,
   active = true,
+  target: ExecutionTarget = "local",
 ) {
   const [response, setResponse] = useState<{
     key: string;
@@ -61,14 +63,14 @@ export function useCodexStatus(
     error?: string;
   } | null>(null);
   const [refreshes, setRefreshes] = useState(0);
-  const key = workspaceId + ":" + refreshes;
+  const key = workspaceId + ":" + target + ":" + refreshes;
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const result = await readCodexStatus(workspaceId, controller.signal);
+        const result = await readCodexStatus(workspaceId, controller.signal, target);
         if (current)
           setResponse(
             result.ok
@@ -79,9 +81,9 @@ export function useCodexStatus(
         if (current)
           setResponse({
             key,
-            error: zh
-              ? "无法连接本机 Codex。"
-              : "Could not connect to Codex on this Mac.",
+            error: target === "cloud"
+              ? zh ? "无法连接云 Agent，请检查 SSH 连接。" : "Could not reach Cloud Agent. Check the SSH connection."
+              : zh ? "无法连接本机 Codex。" : "Could not connect to Codex on this computer.",
           });
       }
     }, 0);
@@ -90,7 +92,7 @@ export function useCodexStatus(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [active, workspaceId, key, zh]);
+  }, [active, workspaceId, key, zh, target]);
   const loading = response?.key !== key;
   return {
     status: loading ? undefined : response?.status,
@@ -239,6 +241,7 @@ type ModelMenuProps = {
   inherit?: string;
   zh: boolean;
   chat?: {
+    target: ExecutionTarget;
     effective: ModelChoice;
     preview?: CodexDecision;
     onOpenChange: (open: boolean) => void;
@@ -275,6 +278,79 @@ export function CodexChoice({
       (target && value && encodeChoice(target) === encodeChoice(value))) && (
       <Check className="ms-auto size-4" aria-hidden />
     );
+  const auto = allowAuto && (
+    <DropdownMenuItem
+      onSelect={() => onChange("auto")}
+      className={chat ? "agent-auto-model" : undefined}
+    >
+      {chat ? <AgentAvatar /> : <Sparkles aria-hidden />}
+      <span className="min-w-0">
+        Auto
+        <small>
+          {zh
+            ? "按任务分配模型和强度"
+            : "Choose a model and effort by task"}
+        </small>
+      </span>
+      {checked("auto")}
+    </DropdownMenuItem>
+  );
+  const options = chat?.loading ? (
+    <div className="ai-menu-note">
+      {zh ? "正在读取 Codex 模型…" : "Loading Codex models…"}
+    </div>
+  ) : chat?.error ? (
+    <>
+      <div role="alert" className="ai-menu-note">
+        {chat.error}
+      </div>
+      <DropdownMenuItem
+        onSelect={(e) => {
+          e.preventDefault();
+          chat.retry();
+        }}
+      >
+        <RefreshCw aria-hidden />
+        {zh ? "重试" : "Retry"}
+      </DropdownMenuItem>
+    </>
+  ) : chat && !models.length ? (
+    <div className="ai-menu-note">
+      {zh ? "未发现可用模型" : "No models available"}
+    </div>
+  ) : (
+    models.map((model) => (
+      <DropdownMenuSub key={model.id}>
+        <DropdownMenuSubTrigger textValue={codexName(model.id)}>
+          {chat && <Box aria-hidden />}
+          <span className="flex-1 truncate">{codexName(model.id)}</span>
+          {display &&
+            display !== "auto" &&
+            display.model === model.id && (
+              <small>{effortLabels[display.effort]}</small>
+            )}
+          <ChevronRight aria-hidden />
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="ai-choice-menu">
+          <DropdownMenuLabel>
+            {zh ? "推理强度" : "Reasoning effort"}
+          </DropdownMenuLabel>
+          {model.efforts.map((effort) => {
+            const option = { model: model.id, effort };
+            return (
+              <DropdownMenuItem
+                key={effort}
+                onSelect={() => onChange(option)}
+              >
+                {effortLabels[effort]}
+                {checked(option)}
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ))
+  );
   return (
     <DropdownMenu modal={false} onOpenChange={chat?.onOpenChange}>
       <DropdownMenuTrigger asChild>
@@ -315,23 +391,8 @@ export function CodexChoice({
             {checked(null)}
           </DropdownMenuItem>
         )}
-        {allowAuto && (
-          <DropdownMenuItem
-            onSelect={() => onChange("auto")}
-            className={chat ? "agent-auto-model" : undefined}
-          >
-            {chat ? <AgentAvatar /> : <Sparkles aria-hidden />}
-            <span className="min-w-0">
-              Auto
-              <small>
-                {zh
-                  ? "按任务分配模型和强度"
-                  : "Choose a model and effort by task"}
-              </small>
-            </span>
-            {checked("auto")}
-          </DropdownMenuItem>
-        )}
+        {!chat && auto}
+        {!chat && (allowAuto || inherit) && <DropdownMenuSeparator />}
         {chat?.preview && (
           <div className="ai-menu-preview">
             {zh ? "本机建议" : "On-device suggestion"} ·{" "}
@@ -339,68 +400,16 @@ export function CodexChoice({
             <small>{routeExplanation(chat.preview, zh)}</small>
           </div>
         )}
-        {(allowAuto || inherit) && <DropdownMenuSeparator />}
-        {chat && (
-          <DropdownMenuLabel className="agent-model-heading">
-            {zh ? "本机 Codex" : "Local Codex"}
-          </DropdownMenuLabel>
-        )}
-        {chat?.loading ? (
-          <div className="ai-menu-note">
-            {zh ? "正在读取 Codex 模型…" : "Loading Codex models…"}
-          </div>
-        ) : chat?.error ? (
+        {chat ? (
           <>
-            <div role="alert" className="ai-menu-note">
-              {chat.error}
-            </div>
-            <DropdownMenuItem
-              onSelect={(e) => {
-                e.preventDefault();
-                chat.retry();
-              }}
-            >
-              <RefreshCw aria-hidden />
-              {zh ? "重试" : "Retry"}
-            </DropdownMenuItem>
+            <DropdownMenuLabel className="agent-model-heading">
+              {chat.target === "cloud" ? zh ? "云 Agent" : "Cloud Agent" : zh ? "本机 Codex" : "Local Codex"}
+            </DropdownMenuLabel>
+            <div className="agent-model-options">{options}</div>
+            <DropdownMenuSeparator />
+            {auto}
           </>
-        ) : chat && !models.length ? (
-          <div className="ai-menu-note">
-            {zh ? "未发现可用模型" : "No models available"}
-          </div>
-        ) : (
-          models.map((model) => (
-            <DropdownMenuSub key={model.id}>
-              <DropdownMenuSubTrigger textValue={codexName(model.id)}>
-                {chat && <Box aria-hidden />}
-                <span className="flex-1 truncate">{codexName(model.id)}</span>
-                {display &&
-                  display !== "auto" &&
-                  display.model === model.id && (
-                    <small>{effortLabels[display.effort]}</small>
-                  )}
-                <ChevronRight aria-hidden />
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="ai-choice-menu">
-                <DropdownMenuLabel>
-                  {zh ? "推理强度" : "Reasoning effort"}
-                </DropdownMenuLabel>
-                {model.efforts.map((effort) => {
-                  const option = { model: model.id, effort };
-                  return (
-                    <DropdownMenuItem
-                      key={effort}
-                      onSelect={() => onChange(option)}
-                    >
-                      {effortLabels[effort]}
-                      {checked(option)}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          ))
-        )}
+        ) : options}
         {chat && inherit && (
           <>
             <DropdownMenuSeparator />
@@ -426,6 +435,7 @@ export function CodexChoice({
 export function ChatCodexChoice({
   workspaceId,
   zh,
+  target,
   policy,
   manual,
   onChange,
@@ -434,6 +444,7 @@ export function ChatCodexChoice({
 }: {
   workspaceId: string;
   zh: boolean;
+  target: ExecutionTarget;
   policy: RoutingPolicy;
   manual: ModelChoice | null;
   onChange: (choice: ModelChoice | null) => void;
@@ -445,6 +456,7 @@ export function ChatCodexChoice({
     workspaceId,
     zh,
     open,
+    target,
   );
   const effective = (preview && policy.tasks[preview.task]) ?? policy.primary;
   return (
@@ -457,6 +469,7 @@ export function ChatCodexChoice({
       zh={zh}
       models={status?.models ?? []}
       chat={{
+        target,
         effective,
         preview,
         onOpenChange: setOpen,

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildBacklinkIndex,
-  unlinkedMentions,
   backlinksFor,
 } from "@/lib/backlinks";
 import {
@@ -110,10 +109,8 @@ describe("Workspace backlink projection", () => {
         "target",
         title,
       );
-      const expected = unlinkedMentions(index, "target", linkable, {
-        titleOf: () => title,
-      }).map((x) => x.sourcePageId);
-      expect(unlinked.map((x) => x.id)).toEqual(expected);
+      expect(unlinked).toEqual([]);
+      expect(linked.map((x) => x.id)).toEqual(["line", "mark", "mention", "url"]);
       expect(linked.map((x) => x.id)).toEqual(
         backlinksFor(index, "target").map((x) => x.sourcePageId),
       );
@@ -124,10 +121,11 @@ describe("Workspace backlink projection", () => {
     expect(query.mock.calls.filter(([q]) => q.select.content)).toHaveLength(1);
   });
   it("checks visible ids again on every request and discards trashed, moved or revised sources", async () => {
-    const rows = [source("a", para("Plot 6")), source("b", para("Plot 6"))];
+    const embed = { type: "pageEmbed", attrs: { pageId: "t" } };
+    const rows = [source("a", embed), source("b", embed)];
     mock(rows);
     expect(
-      (await getPageReferences("ws-scope", "t", "plot 6")).unlinked,
+      (await getPageReferences("ws-scope", "t", "plot 6")).linked,
     ).toHaveLength(2);
     const refs = await getPageReferences(
       "ws-scope",
@@ -135,7 +133,7 @@ describe("Workspace backlink projection", () => {
       "plot 6",
       new Set(["b"]),
     );
-    expect(refs.unlinked.map((x) => x.id)).toEqual(["b"]);
+    expect(refs.linked.map((x) => x.id)).toEqual(["b"]);
     expect(query.mock.calls.at(-1)?.[0].where).toMatchObject({
       workspaceId: "ws-scope",
       deletedAt: null,
@@ -164,39 +162,39 @@ describe("Workspace backlink projection", () => {
   });
   it("doesn't cache recent writes at the same revision and skips disappearing rows", async () => {
     const updatedAt = new Date();
-    mock([{ ...source("p", para("Tree")), updatedAt }]);
+    mock([{ ...source("p", { type: "pageEmbed", attrs: { pageId: "t" } }), updatedAt }]);
     expect(
-      (await getPageReferences("ws-fresh", "t", "Tree")).unlinked,
+      (await getPageReferences("ws-fresh", "t", "Tree")).linked,
     ).toHaveLength(1);
     mock([{ ...source("p", para("Flower")), updatedAt }]);
     expect(
-      (await getPageReferences("ws-fresh", "t", "Flower")).unlinked,
-    ).toHaveLength(1);
+      (await getPageReferences("ws-fresh", "t", "Flower")).linked,
+    ).toHaveLength(0);
     query.mockResolvedValueOnce([source("gone")]).mockResolvedValueOnce([]);
-    expect((await getPageReferences("ws-fresh", "t", "Tree")).unlinked).toEqual(
+    expect((await getPageReferences("ws-fresh", "t", "Tree")).linked).toEqual(
       [],
     );
   });
-  it("reuses matches after text eviction without caching permissions, names or icons", async () => {
+  it("reuses matches after projection eviction without caching permissions, names or icons", async () => {
     const rows = Array.from({ length: 2054 }, (_, index) =>
-      source("p" + index, para(index === 0 ? "Visible river" : "Other")),
+      source("p" + index, index === 0 ? { type: "pageEmbed", attrs: { pageId: "t" } } : para("river")),
     );
     mock(rows);
     const refs = () => getPageReferences("ws-large", "t", "river");
-    expect((await refs()).unlinked.map(item => item.id)).toEqual(["p0"]);
+    expect((await refs()).linked.map(item => item.id)).toEqual(["p0"]);
     rows[0] = { ...rows[0], title: "New name", icon: "🌊" };
     query.mockClear();
     expect(await refs()).toEqual({
-      linked: [], unlinked: [{ id: "p0", title: "New name", icon: "🌊" }],
+      linked: [{ id: "p0", title: "New name", icon: "🌊" }], unlinked: [],
     });
     expect(query).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0][0].select).not.toHaveProperty("content");
     expect(await getPageReferences("ws-large", "t", "river", new Set(["p4"])))
       .toEqual({ linked: [], unlinked: [] });
-    expect((await refs()).unlinked.map(item => item.id)).toEqual(["p0"]);
-    expect((await getPageReferences("ws-large", "t", "renamed")).unlinked).toEqual([]);
-    rows[0] = { ...source("p0", { type: "pageEmbed", attrs: { pageId: "t" } }), updatedAt: new Date(6111) };
     expect((await refs()).linked.map(item => item.id)).toEqual(["p0"]);
+    expect((await getPageReferences("ws-large", "t", "renamed")).unlinked).toEqual([]);
+    rows[0] = { ...source("p0", para("river")), updatedAt: new Date(6111) };
+    expect((await refs()).linked.map(item => item.id)).toEqual([]);
   });
 });
 

@@ -123,23 +123,33 @@ export function writeAutocorrectPreference(pageId: string, enabled: boolean): vo
     // storage unavailable: the toggle still applies for this session
   }
   window.dispatchEvent(
-    new CustomEvent(AUTOCORRECT_EVENT, { detail: { enabled } }),
+    new CustomEvent(AUTOCORRECT_EVENT, { detail: { pageId, enabled } }),
   );
 }
 
 /** Ask the editor to put the caret in the first body block. */
-export function focusPageBody(): void {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(FOCUS_PAGE_BODY_EVENT));
+export function focusPageBody(pageId: string): boolean {
+  if (typeof window === "undefined") return false;
+  return !window.dispatchEvent(new CustomEvent(FOCUS_PAGE_BODY_EVENT, { detail: { pageId }, cancelable: true }));
 }
 
 /** Ask the editor to open the Markdown source view. */
-export function openPageSource(): void {
+export function openPageSource(pageId?: string): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(OPEN_PAGE_SOURCE_EVENT));
+  window.dispatchEvent(new CustomEvent(OPEN_PAGE_SOURCE_EVENT, { detail: { pageId } }));
+}
+
+/** A title can hand off focus after a blur/save tick. If the user has
+ * switched panes in that time, neither document should steal it back. */
+export function pageCommandAllowed(event: Event, pageId: string, inPeek: boolean, owner: HTMLElement) {
+  const target = (event as CustomEvent<{ pageId?: string }>).detail?.pageId;
+  return (target === undefined || target === pageId) && pageFindAllowed(inPeek, owner);
 }
 
 /** Find in the active document or the visible database. */
+// A DOM-dependent block jump must resolve against a live node, even when
+// its position is currently represented by a reading-window placeholder.
+export const MATERIALIZE_BLOCK_EVENT = "latent:materialize-block";
 export const FIND_PAGE_EVENT = "latent:find-page";
 
 export function isPageFindKey(event: KeyboardEvent): boolean {

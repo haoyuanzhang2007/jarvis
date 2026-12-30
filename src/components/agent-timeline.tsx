@@ -4,7 +4,7 @@ import { AgentStepRow } from "./agent-step";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { agentActivityText } from "@/lib/agent-changes";
-import type { AgentStep } from "@/lib/agent-progress";
+import type { AgentStep, LocalStage } from "@/lib/agent-progress";
 import {
   choiceName,
   type CodexDecision,
@@ -40,12 +40,56 @@ function LiveTime({ zh }: { zh: boolean }) {
   );
 }
 
+export type LiveStage = (LocalStage | { phase: "preparing" | "sending" | "active" }) & { at: number };
+
+function LiveDetail({ stage, zh, completed, busy, responding }: {
+  stage: LiveStage;
+  zh: boolean;
+  completed: number;
+  busy: boolean;
+  responding: boolean;
+}) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const idle = now - stage.at;
+  const retry = stage.phase === "retrying";
+  if (responding && !retry && idle < 15000) return null;
+  const descriptions = {
+    preparing: zh ? "正在准备页面和对话" : "Preparing the page and conversation",
+    sending: zh ? "正在发送请求" : "Sending request",
+    checking: zh ? "正在检查账号、额度和可用模型" : "Checking account, limits and available models",
+    starting: zh ? "正在连接本机 Codex" : "Connecting to local Codex",
+    accepted: zh ? "本机 Codex 已接收，等待模型响应" : "Local Codex accepted the request. Waiting for the model",
+    thinking: zh ? "模型正在思考" : "Model is thinking",
+    resumed: zh ? "已重新收到模型响应" : "Model response resumed",
+    active: zh ? "等待下一步" : "Waiting for the next step",
+  };
+  const label = retry
+    ? (zh ? `连接中断，正在第 ${stage.attempt} 次重试` : `Connection interrupted. Retry ${stage.attempt}`)
+    : busy ? (zh ? "工具执行中" : "Tool running")
+    : responding ? (zh ? "等待后续回复" : "Waiting for more text")
+    : descriptions[stage.phase];
+  return (
+    <div className="ai-live-detail" data-delayed={retry || idle >= 15000 || undefined}>
+      <span role="status">{label}</span>
+      {completed > 0 && <span>{zh ? `已完成 ${completed} 次调用` : `${completed} tool ${completed === 1 ? "call" : "calls"} completed`}</span>}
+      {idle >= 10000 && <span>{zh ? `已 ${workingTime(idle, zh)} 无新进展` : `No update for ${workingTime(idle, zh)}`}</span>}
+      {idle >= 30000 && <small>{zh ? "可以继续等待，或点击下方停止按钮。停止前已保存的更改会保留。" :
+        "Keep waiting or use Stop below. Saved changes will be kept."}</small>}
+    </div>
+  );
+}
+
 /** Keep activity visually separate from the answer and its change receipts. */
 export function AgentTimeline({
   zh,
   steps,
   decision,
   live = false,
+  stage,
   responding = false,
   elapsedMs,
   menu,
@@ -58,6 +102,7 @@ export function AgentTimeline({
   steps: AgentStep[];
   decision?: CodexDecision;
   live?: boolean;
+  stage?: LiveStage;
   responding?: boolean;
   elapsedMs?: number;
   menu?: ReactNode;
@@ -72,7 +117,7 @@ export function AgentTimeline({
   const title = live ? (
     <>
       <span className="ai-live-action" role="status">
-        {current
+        {stage?.phase === "retrying" ? (zh ? "正在重连" : "Reconnecting") : current
           ? agentActivityText(current.name, zh)
           : responding
             ? zh
@@ -129,7 +174,7 @@ export function AgentTimeline({
           <span className="truncate" role="status">
             {zh ? "复核中" : "Reviewing"} · {choiceName(reviewer)}
           </span>
-        ) : live && !hasSteps && !responding ? (
+        ) : live && !stage && !hasSteps && !responding ? (
           <span className="truncate">
             {zh ? "正在连接 Codex" : "Connecting to Codex"}
           </span>
@@ -162,6 +207,10 @@ export function AgentTimeline({
             </ol>
           </div>
         </div>
+      )}
+      {live && stage && !reviewer && (
+        <LiveDetail stage={stage} zh={zh} busy={!!current} responding={responding}
+          completed={calls.filter(call => call.state === "done").length} />
       )}
     </div>
   );

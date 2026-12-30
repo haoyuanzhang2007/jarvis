@@ -1,5 +1,7 @@
 "use client";
 
+import { keepOpenDuringComposition } from "./use-composed-input";
+
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, FileSymlink, House, Search } from "lucide-react";
 import {
@@ -45,6 +47,7 @@ export function TurnPagePicker(props: Props) {
         <ChevronRight aria-hidden className="ms-auto" />
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
+        onEscapeKeyDown={keepOpenDuringComposition}
         aria-label={label}
         data-selection-layer=""
         className="turn-page-picker"

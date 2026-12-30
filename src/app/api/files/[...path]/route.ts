@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { coverPreview } from "@/server/cover-preview";
 import { assetSlice } from "@/lib/asset-slice";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
@@ -44,8 +45,8 @@ function isSvgContentType(contentType: string): boolean {
  * are parsed and clamped by `parseTransformQuery`, so invalid values are dropped
  * and equivalent URLs collapse to one identity. That normalised query is folded
  * into the `ETag` so browser/CDN caches never conflate two renditions, and
- * `Vary: Accept` keeps a `format=auto` encoding negotiable. This build declares
- * no server-side encoder, so the bytes pass through unchanged.
+ * `Vary: Accept` keeps a `format=auto` encoding negotiable. Only the fixed
+ * JPEG cover preview requests a derivative. Downloads keep the original bytes.
  */
 export async function GET(
   request: Request,
@@ -97,9 +98,11 @@ export async function GET(
     const transform = parseTransformQuery(request.url);
     const rendition = buildTransformQuery(transform, { baseUrl: "", path: "" });
 
-    const body = new Uint8Array(stored.body);
-    const etag = `"${createHash("sha256").update(body).update(rendition).digest("hex").slice(0, 32)}"`;
     const contentType = stored.contentType || contentTypeFor(name);
+    const preview = contentType === "image/jpeg" &&
+      new URL(request.url).searchParams.get("preview") === "cover";
+    const body = new Uint8Array(preview ? await coverPreview(stored.body) : stored.body);
+    const etag = `"${createHash("sha256").update(body).update(rendition).digest("hex").slice(0, 32)}"`;
 
     const seekable = /^(?:video\/|audio\/|application\/pdf(?:;|$))/i.test(contentType);
     const slice = seekable ? assetSlice(request.headers,body.byteLength,etag) : null;

@@ -3,10 +3,22 @@
 ## macOS desktop with Codex
 
 The local workspace and model inference have different boundaries. A Mac with Codex
-enabled runs the app and the Codex client locally. Requests use the owner’s signed-in
+enabled runs the app and, by default, the Codex client locally. Requests use the owner’s signed-in
 ChatGPT account, consume its Codex allowance and send relevant content to the OpenAI
 model. Keeping pages on disk does not make these requests offline.
 
+- The Mac desktop server follows enabled macOS HTTP and HTTPS proxy settings
+  for outbound requests, including local Codex. It refreshes the settings every
+  15 seconds. Local loopback traffic stays local. Guarded URL requests tunnel to
+  the validated IP with the original TLS identity. SSH retains its separate
+  direct routing. This covers explicit system proxy endpoints, not PAC scripts.
+- Selecting [Cloud Agent](CLOUD_AGENT.md) in chat sends the scoped request and
+  authorized tool results over a direct, physical-interface-bound SSH connection
+  to the configured Linux host. Choosing cloud starts a one-use connection
+  and CLI checks with no draft, workspace content or generation request. Its isolated
+  Codex session uses the host's separate ChatGPT login. Web lookups also run
+  there. The Mac remains online for permissions, workspace and file access,
+  change receipts and display. A failed cloud turn never runs on local Codex.
 - [Owner check](../src/server/codex/access.ts) requires the local Mac session, an
   accepted loopback request, the current user and workspace ownership. The local
   Codex option does not take a workspace API key. An HTTP MCP token does not grant
@@ -16,6 +28,14 @@ model. Keeping pages on disk does not make these requests offline.
   capabilities. Tool calls go through the [workspace adapter](MCP.md).
   The thread cannot choose an arbitrary local path or launch a shell. Jarvis
   performs the requested writes with its own permission checks and undo journal.
+- Local sidebar follow-ups reuse the same ephemeral Codex thread in memory.
+  Each turn rechecks the owner, account, limits and allowed tools. Jarvis sends
+  the new request and a fresh workspace snapshot without replaying the transcript.
+  The history budget controls fallback excerpts, not the model's live context.
+  A zero budget disables reuse. Changed permissions or incompatible instructions,
+  interrupted turns, missing history, restart or eviction start a fresh thread.
+  Up to four idle threads are retained for 30 minutes each. Cloud jobs, selection-only
+  tasks and background jobs stay separate.
 - [Routing](AUTO_ROUTING.md) can run entirely on the Mac. If the owner enables the
   secondary routing check, an uncertain decision can send up to 1,500 characters
   from the beginning of the instruction in a separate, metered model request.

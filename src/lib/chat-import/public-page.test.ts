@@ -73,7 +73,7 @@ describe("public conversation display rows", () => {
     expect(JSON.stringify(chat)).not.toContain("private");
   });
 
-  it("counts skipped items while keeping the messages next to them", () => {
+  it("preserves attachment-only turns in place without exposing file identifiers", () => {
     const rows = [
       { frame: { role: "user", text: "", attachments: [{ url: "blob:unused" }] } },
       { frame: { role: "user", text: "Question", fileAttachments: [{ name: "demo.zip" }] } },
@@ -81,7 +81,12 @@ describe("public conversation display rows", () => {
     ];
     expect(displayRows({ rows }, "Files")).toEqual({
       title: "Files", missing: 3,
-      turns: [{ role: "user", body: "Question" }, { role: "assistant", body: "Result" }],
+      turns: [
+        { role: "user", body: "", unavailable: ["file"] },
+        { role: "user", body: "Question", unavailable: ["file"] },
+        { role: "assistant", body: "", unavailable: ["content"] },
+        { role: "assistant", body: "Result" },
+      ],
     });
     expect(displayRows({ rows: [answer("Only this reply")] }, "").turns).toHaveLength(1);
   });
@@ -162,5 +167,47 @@ describe("macOS public preview", () => {
     });
     await expect(readPasted("space", url, "", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
     expect(fetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe("macOS authenticated ChatGPT import", () => {
+  const privateLink = "https://chatgpt.com/g/g-p-1-one/c/12345678-1111-4444-aaaa-1234567890ab";
+  const stub = (authorized=true) => {
+    const invoke = vi.fn();
+    vi.stubGlobal("isTauri", true);
+    vi.stubGlobal("navigator", { platform: "MacIntel" });
+    vi.stubGlobal("window", { isTauri: true, __TAURI_INTERNALS__: { invoke } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ authorized })));
+    return invoke;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the private URL out of the authorization request and strips extra parameters", async () => {
+    const invoke=stub().mockResolvedValue(JSON.stringify({phase:"finish",title:"Test",rows:[
+      {role:"user",html:"<p>A</p>",slots:[]},{role:"assistant",html:"<p>42</p>",slots:[]}
+    ]}));
+    const chat=await readPasted("w",privateLink+"?source=extra","");
+    expect(chat.source).toBe(privateLink);
+    expect(chat.turns.map(t=>t.body)).toEqual(["A","42"]);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/chat/import",expect.objectContaining({body:JSON.stringify({workspaceId:"w",action:"private"})}));
+    expect(invoke).toHaveBeenCalledWith("read_chat_conversation",{url:privateLink,request:expect.any(String),cancel:false},undefined);
+  });
+
+  it("never tries the public loader after private login fails",async()=>{
+    const invoke=stub().mockResolvedValue({issue:"incomplete"});
+    await expect(readPasted("w",privateLink,"")).rejects.toThrow("incomplete");
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+  it("does not open a login without workspace edit access",async()=>{
+    const invoke=stub(false);
+    await expect(readPasted("w",privateLink,"")).rejects.toThrow("denied");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it("cancels only the active request on editor close",async()=>{
+    const controller=new AbortController();
+    const invoke=stub().mockImplementationOnce(()=>{controller.abort();return null});
+    await expect(readPasted("w",privateLink,"",controller.signal)).rejects.toMatchObject({name:"AbortError"});
+    expect(invoke.mock.calls[1][1]).toEqual({...invoke.mock.calls[0][1],cancel:true});
   });
 });

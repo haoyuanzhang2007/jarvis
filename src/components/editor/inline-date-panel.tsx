@@ -1,5 +1,7 @@
 "use client";
 
+import { isCompositionKey, keepOpenDuringComposition } from "./use-composed-input";
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { NodeViewProps } from "@tiptap/react";
 import { AlarmClock, Check, ChevronRight, CircleHelp } from "lucide-react";
@@ -66,7 +68,7 @@ function DateChoices({menu,zh,timed,zone,day,value,choose}:{
   return <>
     {menu==="zone" && <div role="search"><input aria-label={zh?"搜索时区":"Search timezones"} placeholder={zh?"搜索时区…":"Search timezones…"} value={search}
       onChange={event=>{setSearch(event.target.value);setLimit(32);}}
-      onKeyDown={event=>{if(event.key==="Enter"&&!event.nativeEvent.isComposing&&options[0]){event.preventDefault();event.stopPropagation();choose(options[0].key);}}}/></div>}
+      onKeyDown={event=>{if(event.key==="Enter"&&!isCompositionKey(event.nativeEvent)&&options[0]){event.preventDefault();event.stopPropagation();choose(options[0].key);}}}/></div>}
     {options.slice(0,limit).map(({key,label},i)=><button key={key} type="button" className="inline-date-row"
       role="menuitemradio" aria-checked={value===key} title={menu==="zone"?key:undefined}
       onClick={()=>choose(key)}>
@@ -79,6 +81,7 @@ function DateChoices({menu,zh,timed,zone,day,value,choose}:{
 }
 
 function moveChoice(event:KeyboardEvent<HTMLElement>){
+  if(isCompositionKey(event.nativeEvent))return;
   if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
   const choices=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
   if(!choices.length)return;
@@ -150,7 +153,7 @@ function DatePanel({initial,locale,change,close,clear}:{
         }
       }} onBlur={()=>setEditing(null)}
       onKeyDown={event=>{
-        if(event.nativeEvent.isComposing)return;
+        if(isCompositionKey(event.nativeEvent))return;
         if(event.key==="Enter"){event.preventDefault();if(!invalid)close();}
       }}/>;
   };
@@ -184,6 +187,7 @@ function DatePanel({initial,locale,change,close,clear}:{
         </button>
       </PopoverTrigger>
       <PopoverContent side="right" sideOffset={0} align="start" alignOffset={-4}
+        onEscapeKeyDown={keepOpenDuringComposition}
         className="inline-date-flyout scrollbar-thin" aria-label={label} role={help?"note":"menu"}
         onOpenAutoFocus={event=>{
           event.preventDefault();
@@ -296,6 +300,7 @@ export function InlineDate({node,editor,getPos}:NodeViewProps){
         onMouseDown={e=>e.preventDefault()}>{content}</button>
     </PopoverTrigger>
     <PopoverContent aria-label={t(locale,"selectDate")} className="inline-date-panel scrollbar-thin"
+      onEscapeKeyDown={keepOpenDuringComposition}
       side="right" align="start" sideOffset={-width} collisionPadding={11} sticky="always"
       onOpenAutoFocus={event=>{
         event.preventDefault();

@@ -73,7 +73,7 @@ export async function persistReceipt(tx: Tx, run: AgentRun, tool: string, summar
     check(existing, "The conversation changed. Try again.");
   }
   return appendReceipt(tx, run.messageId, step, tool, summary, patches,
-    { model: run.model, provider: "codex", ...(run.decision?{decision:run.decision}:{}), ...(run.reads?.length ? { reads: run.reads } : {}) }, run.changes);
+    { model: run.model, provider: "codex", ...(run.executionTarget ? {executionTarget:run.executionTarget} : {}), ...(run.decision?{decision:run.decision}:{}), ...(run.reads?.length ? { reads: run.reads } : {}) }, run.changes);
 }
 
 export async function appendReceipt(tx: Tx, messageId: string, step: number, tool: string, summary: Summary,

@@ -490,6 +490,8 @@ model Page {
   templates      Template[]
   dataSources    DatabaseSource[] @relation("DataSourceHost")
   attachedTo     DatabaseSource[] @relation("DataSourceTarget")
+  documentIndex  DocumentIndex?
+  shelfSearchIndex ShelfSearchIndex?
   versions       PageVersion[]
   comments       Comment[]
   suggestionSession PageSuggestionSession?
@@ -1633,4 +1635,31 @@ model AutomationRun {
 
   @@unique([automationId, occurrenceKey])
   @@index([automationId, ranAt])
+}
+
+// Maintained by the jarvis_document_write database trigger.
+model DocumentIndex {
+  pageId     String         @id
+  page       Page           @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  revision   BigInt
+  root       Json
+  directory  Json
+  blockCount Int
+  parts      DocumentPart[]
+}
+
+model DocumentPart {
+  pageId String
+  index  DocumentIndex @relation(fields: [pageId], references: [pageId], onDelete: Cascade)
+  part   Int
+  body   Json
+
+  @@id([pageId, part])
+}
+
+// Local, disposable retrieval data. The saved item is always the original Page.
+model ShelfSearchIndex {
+  pageId  String @id
+  page    Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  summary String
 }

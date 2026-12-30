@@ -7,11 +7,14 @@ import {history,undo} from "@tiptap/pm/history";
 import {CellSelection,TableMap} from "@tiptap/pm/tables";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {BlockIds} from "./extensions/block-ids";
+import {Mention} from "./extensions/mention";
 import {TablePresentation} from "./extensions/table-presentation";
 import {fitTableWidths} from "./fitted-table";
-import {TABLE_WIDTH_CHANGE,currentCell,editTable,isHeader,liveTable,verticalCell, type TableEdit,type Axis} from "./simple-table";
+import { createdTableId, editingSimpleCell, insertedTable, tableInputCursor, tableKeySelection } from "./table-navigation";
+import { wholeBlockSelection } from "./whole-block-selection";
+import {TABLE_WIDTH_CHANGE,currentCell,editTable,fillTableSelection,isHeader,liveTable,verticalCell, type TableEdit,type Axis} from "./simple-table";
 
-const schema=getSchema([StarterKit,BlockIds,TableKit,TablePresentation]);
+const schema=getSchema([StarterKit,BlockIds,TableKit,TablePresentation,Mention]);
 const {paragraph,doc,table,tableRow,tableCell}=schema.nodes;
 function cell(value:string,attrs:Record<string,unknown>={}){
   return tableCell.create(attrs,paragraph.create({id:"p-"+value},value?schema.text(value,[schema.marks.bold.create()]):null));
@@ -30,6 +33,107 @@ function undoTo(after:EditorState,before:EditorState){
   expect(undo(after,tr=>{result=after.apply(tr)})).toBe(true);
   expect(result.doc.eq(before.doc)).toBe(true);
 }
+
+function gridSelection(state: EditorState, first: number, last: number) {
+  const { map } = TableMap.get(state.doc.firstChild!);
+  return state.apply(state.tr.setSelection(CellSelection.create(state.doc, 1 + map[first], 1 + map[last])));
+}
+
+describe("fill selected table cells", () => {
+  it("fills down from the top row even when the anchors are reversed", () => {
+    const state = gridSelection(setup(), 8, 1);
+    const result = state.apply(fillTableSelection(state, "down")!);
+    expect(rows(result)).toEqual([["a","b","c"],["d","b","c"],["g","b","c"]]);
+    expect(result.selection).toBeInstanceOf(CellSelection);
+    expect(currentCell(result)?.head).toEqual(currentCell(state)?.head);
+    expect(currentCell(result)?.box).toEqual(currentCell(state)?.box);
+    expect(result.doc.firstChild!.firstChild).toBe(state.doc.firstChild!.firstChild);
+    const content = result.doc.firstChild!.lastChild!.lastChild!.firstChild!;
+    expect(content.attrs.id).toBeNull();
+    expect(content.firstChild?.marks[0].type.name).toBe("bold");
+    expect(fillTableSelection(result, "down")).toBeNull();
+    undoTo(result, state);
+  });
+
+  it("copies rich content to the right but keeps the target width, header and colour", () => {
+    const mention = schema.node("mention", { id: "notes", type: "page", label: "Page", mentionKey: "old" });
+    const source = tableCell.create({ colwidth: [102] }, [
+      paragraph.create({id:"origin"}, [schema.text("long text"), mention]),
+      paragraph.create(null, schema.text("second")),
+    ]);
+    const target = schema.node("tableHeader", {colwidth:[160],backgroundColor:"blue"}, paragraph.create());
+    const state = gridSelection(setup([[source, target], [
+      cell("row 2",{colwidth:[102]}),cell("x",{colwidth:[160]}),
+    ]]), 0, 3);
+    const result = state.apply(fillTableSelection(state, "right")!);
+    result.doc.check();
+    const copied = result.doc.firstChild!.firstChild!.lastChild!;
+    expect(copied.type).toBe(target.type);
+    expect(copied.attrs).toEqual(target.attrs);
+    expect(copied.childCount).toBe(2);
+    expect(copied.firstChild!.lastChild!.attrs).toMatchObject({id:"notes",mentionKey:null});
+    expect(source.firstChild!.lastChild!.attrs.mentionKey).toBe("old");
+    expect(rows(result)[1]).toEqual(["row 2","row 2"]);
+    expect(currentCell(result)?.box).toEqual(currentCell(state)?.box);
+    undoTo(result, state);
+  });
+
+  it("does not split merged cells, overwrite a single cell, or act on a caret", () => {
+    const merged = setup([[cell("a",{colspan:2}),cell("b")],[cell("c"),cell("d"),cell("e")]]);
+    expect(fillTableSelection(gridSelection(merged, 0, 5), "right")).toBeNull();
+    expect(fillTableSelection(gridSelection(merged, 0, 5), "down")).toBeNull();
+    expect(fillTableSelection(gridSelection(merged, 3, 4), "right")).not.toBeNull();
+    expect(fillTableSelection(gridSelection(merged, 4, 4), "right")).toBeNull();
+    expect(fillTableSelection(merged, "down")).toBeNull();
+  });
+});
+
+describe("keyboard selection in a simple table", () => {
+  const key = (state: EditorState, value: string) =>
+    state.apply(state.tr.setSelection(tableKeySelection(state, value)!));
+
+  it("moves from text to one cell, one row and then the whole block", () => {
+    const start = setup();
+    expect(editingSimpleCell(start)).toBe(true);
+    const single = key(start, "Escape");
+    expect(editingSimpleCell(single)).toBe(false);
+    expect(currentCell(single)?.box).toEqual({ top: 0, left: 0, bottom: 1, right: 1 });
+    const row = key(single, "Escape");
+    expect(currentCell(row)?.box).toEqual({ top: 0, left: 0, bottom: 1, right: 3 });
+    expect(tableInputCursor(row)).toBeNull();
+    expect(tableKeySelection(row, "Escape")).toBeNull();
+    const moved = key(row, "ArrowDown");
+    expect(currentCell(moved)?.box).toEqual({ top: 1, left: 0, bottom: 2, right: 3 });
+    expect(moved.doc).toBe(start.doc);
+  });
+
+  it("stays within the grid, appends to a selected cell and respects column spans", () => {
+    const start = setup([[cell("ab", { colspan: 2 }), cell("cd")], [cell("e"), cell("f"), cell("g")]]);
+    const single = key(start, "Escape");
+    expect(tableKeySelection(single, "ArrowUp")).toBe(single.selection);
+    const last = key(single, "ArrowRight");
+    expect(tableKeySelection(last, "ArrowRight")).toBe(last.selection);
+    expect(currentCell(last)?.head.left).toBe(2);
+    const next = key(last, "Enter");
+    expect(next.selection.$from.parentOffset).toBe(2);
+    const typed = last.apply(last.tr.setSelection(tableInputCursor(last)!).insertText("好"));
+    expect(rows(typed)[0]).toEqual(["ab", "cd好"]);
+    expect(rows(typed)[1]).toEqual(["e", "f", "g"]);
+  });
+
+  it("only resumes inside a freshly inserted top-level table", () => {
+    const start = setup();
+    const tr = start.tr.insertText("初").setMeta(insertedTable, true);
+    const filled = start.apply(tr);
+    expect(createdTableId(filled, tr)).toBe("table-id");
+    expect(createdTableId(start, start.tr)).toBeNull();
+    const range = { anchorId: "table-id", headId: "table-id" };
+    const block = (fresh: boolean) =>
+      filled.apply(filled.tr.setSelection(wholeBlockSelection(filled, range, fresh)!));
+    expect(tableInputCursor(block(true))?.eq(filled.selection)).toBe(true);
+    expect(tableInputCursor(block(false))).toBeNull();
+  });
+});
 
 describe("simple table editing",()=>{
  it("keeps manual widths on insertion and makes fitting a single undoable change",()=>{

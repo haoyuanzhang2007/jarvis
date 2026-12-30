@@ -173,7 +173,7 @@ export function Library({
                 workspaceId,
                 parentId: null,
                 type: tab === "databases" ? "DATABASE" : "PAGE",
-                emptyDatabase: tab === "databases",
+                sourcePreset: tab === "databases" ? "empty" : undefined,
               }),
         { retries: 0 },
       );

@@ -3,7 +3,7 @@
 import { lazyClient } from "@/components/ui/lazy-client";
 import { useEffect, useState, type ComponentProps } from "react";
 import type { PageReferences } from "@/server/backlinks";
-import { AtSign, CornerUpLeft, RotateCcw } from "lucide-react";
+import { CornerUpLeft, RotateCcw } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { t } from "@/lib/i18n";
 
@@ -14,20 +14,19 @@ const Backlinks = lazyClient(
   () => <div className="notion-skeleton m-2 h-8 rounded" aria-busy />,
 );
 
-function countLabel(locale: string, count: number, linked: boolean) {
-  if (locale.startsWith("zh")) return `${count} 个${linked ? "反向链接" : "未链接提及"}`;
-  if (locale === "en") return `${count} ${linked ? "backlink" : "unlinked mention"}${count === 1 ? "" : "s"}`;
-  return `${count} ${t(locale, linked ? "backlinks" : "unlinkedMentions")}`;
+function countLabel(locale: string, count: number) {
+  if (locale.startsWith("zh")) return `${count} 个反向链接`;
+  if (locale === "en") return `${count} backlink${count === 1 ? "" : "s"}`;
+  return `${count} ${t(locale, "backlinks")}`;
 }
 
 /** Only the trigger is needed at page load. Defer the list until it opens. */
 export function DeferredBacklinks(props: BacklinksProps) {
   const [open, setOpen] = useState(false);
-  const linked = props.items.length;
-  const count = linked || props.unlinked?.length || 0;
+  const count = props.items.length;
   if (props.loading || (!count && !props.error && !props.showEmpty)) return null;
-  const Icon = props.error ? RotateCcw : linked ? CornerUpLeft : AtSign;
-  const label = props.error ? t(props.locale, "backlinks") : countLabel(props.locale, count, !!linked);
+  const Icon = props.error ? RotateCcw : CornerUpLeft;
+  const label = props.error ? t(props.locale, "backlinks") : countLabel(props.locale, count);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -56,15 +55,43 @@ export function DeferredBacklinks(props: BacklinksProps) {
           rows[i < 0 ? (forward ? 0 : rows.length - 1) : (i + (forward ? 1 : -1) + rows.length) % rows.length].focus();
         }}
       >
-        <Backlinks {...props} onFollow={() => setOpen(false)} />
+        <Backlinks {...props} unlinked={[]} onFollow={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );
 }
 
+// A Next transition keeps the previous page mounted until its replacement
+// arrives. Even a short timer can otherwise start a library scan in the
+// outgoing page, competing with the document the user just requested.
+export function scheduleReferenceLookup(load: () => void, retry: boolean) {
+  const stop = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("click", navigate, true);
+  };
+  const run = () => {
+    stop();
+    load();
+  };
+  const navigate = (event: MouseEvent) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        !(event.target instanceof Element)) return;
+    const link = event.target.closest<HTMLAnchorElement>('.workspace-sidebar [data-page-row] a[href^="/w/"]');
+    const tab = event.target.closest('[data-tab-id] button[data-page-id]:not([aria-current])');
+    if (!tab && (!link || link.pathname === window.location.pathname)) return;
+    // Leave enough time for a cold route to unmount us. If navigation was
+    // cancelled, the still-mounted page must eventually get its references.
+    window.clearTimeout(timer);
+    timer = window.setTimeout(run, 5000);
+  };
+  let timer = window.setTimeout(run, retry ? 0 : 400);
+  window.addEventListener("click", navigate, true);
+  return stop;
+}
+
 // Do not compete with the editor, or scan an entire library for every page
 // passed over during rapid tab changes. Every refresh checks permissions and
-// the current title again. No per-page cache survives leaving the document.
+// the current references again. No per-page cache survives leaving the document.
 export function LocalBacklinks({ workspaceId, workspaceSlug, locale, pageId, readAt }: {
   workspaceId: string;
   workspaceSlug: string;
@@ -80,7 +107,7 @@ export function LocalBacklinks({ workspaceId, workspaceSlug, locale, pageId, rea
     // A hard navigation can start before WebKit unmounts the page. Don't
     // start a new request in the outgoing document during that interval.
     const cancel = () => {
-      window.clearTimeout(timer);
+      stopLookup();
       controller.abort();
     };
     const resume = (event: PageTransitionEvent) => {
@@ -90,7 +117,7 @@ export function LocalBacklinks({ workspaceId, workspaceSlug, locale, pageId, rea
       window.removeEventListener("beforeunload", cancel);
       window.removeEventListener("pagehide", cancel);
     };
-    const timer = window.setTimeout(async () => {
+    const stopLookup = scheduleReferenceLookup(async () => {
       if (signal.aborted) return;
       try {
         const response = await fetch("/api/desktop/references", {
@@ -104,7 +131,7 @@ export function LocalBacklinks({ workspaceId, workspaceSlug, locale, pageId, rea
       } finally {
         detach();
       }
-    }, 120);
+    }, attempt > 0);
     window.addEventListener("beforeunload", cancel);
     window.addEventListener("pagehide", cancel);
     window.addEventListener("pageshow", resume);
@@ -120,7 +147,6 @@ export function LocalBacklinks({ workspaceId, workspaceSlug, locale, pageId, rea
     <DeferredBacklinks
       pageId={pageId}
       items={result?.linked ?? []}
-      unlinked={result?.unlinked}
       locale={locale}
       workspaceSlug={workspaceSlug}
       error={result ? null : t(locale, "somethingWentWrong")}

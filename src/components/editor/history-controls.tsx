@@ -193,8 +193,8 @@ export function HistoryControls({
       {onOpenSource && (
         <button
           type="button"
-          aria-label="View page source"
-          title="View page source"
+          aria-label={locale.startsWith("zh") ? "查看页面源码" : "View page source"}
+          title={locale.startsWith("zh") ? "查看页面源码" : "View page source"}
           onClick={onOpenSource}
           className="flex h-7 w-7 items-center justify-center rounded-control text-muted hover:bg-surface-2"
         >

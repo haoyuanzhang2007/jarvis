@@ -1,8 +1,10 @@
 "use client";
 
-import { Extension } from "@tiptap/core";
+import { Extension, getExtensionField } from "@tiptap/core";
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { ReplaceStep } from "@tiptap/pm/transform";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 /**
  * Stable block ids for top-level blocks and independently annotated X photos.
@@ -41,7 +43,7 @@ export interface BlockIdAssignment {
   id: string;
 }
 
-export const blockIdsPluginKey = new PluginKey("blockIds");
+export const blockIdsPluginKey = new PluginKey<DecorationSet>("blockIds");
 
 /** Bounded retries while the factory hunts for an unused id. */
 const MAX_MINT_ATTEMPTS = 50;
@@ -206,6 +208,41 @@ export function prepareBlockAnchors(tr: Transaction) {
   return tr.setMeta("addToHistory", false).setMeta(blockIdsPluginKey, "anchors");
 }
 
+function anchorAttributes(id: string) {
+  return { "data-block-id": id, "data-flip-id": id };
+}
+
+/** Custom node views own their outer DOM and can bypass renderHTML entirely.
+ * Apply the same anchors there, through ProseMirror, without mutating editable
+ * DOM or touching nested paragraphs and photo anchors. */
+export function viewAnchors(types: ReadonlySet<string>) {
+  function collect(doc: PMNode) {
+    const anchors: Decoration[] = [];
+    doc.forEach((node, offset) => {
+      if (types.has(node.type.name) && isUsableId(node.attrs.id)) {
+        anchors.push(Decoration.node(offset, offset + node.nodeSize, anchorAttributes(node.attrs.id)));
+      }
+    });
+    return DecorationSet.create(doc, anchors);
+  }
+  return {
+    init: (_: unknown, state: EditorState) => collect(state.doc),
+    apply(tr: Transaction, previous: DecorationSet) {
+      if (!tr.docChanged) return previous;
+      // Typing (including a composition replacement) only changes the size
+      // of one block. Map the sparse set rather than rescan a long document.
+      const step = tr.steps[0];
+      if (tr.steps.length === 1 && step instanceof ReplaceStep && tr.doc.childCount === tr.before.childCount) {
+        const start = tr.before.resolve(step.from);
+        if (start.depth && step.to <= start.end(1) && start.node(1).sameMarkup(tr.doc.child(start.index(0)))) {
+          return previous.map(tr.mapping, tr.doc);
+        }
+      }
+      return collect(tr.doc);
+    },
+  };
+}
+
 export const BlockIds = Extension.create({
   name: "blockIds",
 
@@ -221,7 +258,7 @@ export const BlockIds = Extension.create({
             keepOnSplit: false,
             parseHTML: (element) => element.getAttribute("data-block-id"),
             renderHTML: (attributes) =>
-              attributes.id ? { "data-block-id": attributes.id, "data-flip-id": attributes.id } : {},
+              attributes.id ? anchorAttributes(attributes.id) : {},
           },
         },
       },
@@ -229,9 +266,16 @@ export const BlockIds = Extension.create({
   },
 
   addProseMirrorPlugins() {
+    // Resizable tables install their view via the column-resizing plugin.
+    const views = new Set(["table"]);
+    for (const ext of this.editor.extensionManager.extensions) {
+      if (ext.type === "node" && getExtensionField(ext, "addNodeView")) views.add(ext.name);
+    }
     return [
-      new Plugin({
+      new Plugin<DecorationSet>({
         key: blockIdsPluginKey,
+        state: viewAnchors(views),
+        props: { decorations: state => blockIdsPluginKey.getState(state) },
         appendTransaction: (transactions, _oldState, newState) =>
           blockIdsTransaction(transactions, newState, defaultBlockIdFactory),
       }),

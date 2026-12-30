@@ -40,6 +40,20 @@ export type ColumnLayout = {
   hidden: Record<string, boolean>;
 };
 
+/** Layout saves own these two fields only. An absent list means all fields
+ * are visible. An empty list leaves just the primary field. */
+export type ColumnSettings = {
+  columnLayout: string;
+  visiblePropertyIds?: string[];
+};
+
+export function applyColumnSettings<T extends object>(base: T, settings: ColumnSettings) {
+  const next: T & ColumnSettings = { ...base, columnLayout: settings.columnLayout };
+  if (settings.visiblePropertyIds) next.visiblePropertyIds = settings.visiblePropertyIds;
+  else delete next.visiblePropertyIds;
+  return next;
+}
+
 /** Overridable resize bounds; each side defaults when absent/non-finite. */
 export type ColumnWidthOptions = {
   min?: number;

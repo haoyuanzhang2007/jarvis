@@ -1,3 +1,4 @@
+import { supportsDesktopServices } from "@/lib/desktop-host";
 import { getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/api-guard";
 import { bodyReadError, readJsonBody } from "@/lib/body-limit";
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
     return error({ issue: "invalid" }, 400);
   try {
     if (save) {
-      if (!h.get("origin") || process.platform !== "darwin")
+      if (!h.get("origin") || !supportsDesktopServices())
         return error({ issue: "denied" }, 403);
       const slug = h.get("x-latent-workspace");
       if (!slug || !/^[\w-]{1,128}$/.test(slug))

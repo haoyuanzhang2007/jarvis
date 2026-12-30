@@ -285,6 +285,11 @@ export async function checkLatex(browser, url) {
       latexThread.id,
     );
     const panel = page.locator("aside#assistant-panel");
+    // Opening a stored answer with no model must not reserve an empty
+    // execution row. The model-enabled case is covered by checkComposer.
+    await expect(panel.locator(".chat-execution-row")).toHaveCount(0);
+    await expect(panel.locator("textarea.assistant-input")).toHaveCSS("height", "40px");
+    await expect(panel.locator(".assistant-composer")).toHaveCSS("height", "96px");
     await expect(
       panel.locator(".answer-equation:not(.display-equation) .katex"),
     ).toBeVisible({

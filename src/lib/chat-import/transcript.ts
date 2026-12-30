@@ -1,5 +1,6 @@
 import { withReferences } from "./references";
-export type Turn={role:"user"|"assistant"|"text";body:string;id?:string};
+export type Unavailable = "image" | "table" | "file" | "content";
+export type Turn={role:"user"|"assistant"|"text";body:string;id?:string;tableTitle?:string;unavailable?:Unavailable[]};
 export type Conversation={title:string;turns:Turn[];missing:number;source?:string;timestamp?:number};
 export const MAX_TURNS=5000;
 export const MAX_CHARS=1_800_000;
@@ -13,8 +14,8 @@ export class ImportProblem extends Error{
 export const object=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 export const line=(v:unknown)=>typeof v==="string"?v.replaceAll("\0","").trim():"";
 export const titleOf=(title:unknown,turns:Turn[])=>(
-  line(title)||turns.find(t=>t.role==="user")?.body.split("\n")[0].slice(0,90)||
-  turns[0]?.body.split("\n")[0].slice(0,90)||"ChatGPT"
+  line(title)||turns.find(t=>t.role==="user"&&t.body)?.body.split("\n")[0].slice(0,90)||
+  turns.find(t=>t.body)?.body.split("\n")[0].slice(0,90)||"ChatGPT"
 ).replace(/^[\s*#>]+/,"").replace(/\s+/g," ").trim().slice(0,190)||"ChatGPT";
 
 export function shareURL(raw:string){
@@ -28,12 +29,15 @@ export function validConversation(raw:unknown):Conversation{
   const turns:Turn[]=[];
   let size=0;
   for(const item of c.turns){
-    const {role,body,id}=object(item);
+    const {role,body,id,unavailable,tableTitle}=object(item);
     if(!["user","assistant","text"].includes(String(role))||typeof role!=="string"||typeof body!=="string")throw new ImportProblem("format");
-    if(!body.trim())continue;
-    size+=body.length;
+    if(Array.isArray(unavailable)&&unavailable.length>MAX_TURNS)throw new ImportProblem("large");
+    const missing=Array.isArray(unavailable)?unavailable.filter((v):v is Unavailable=>
+      v==="image"||v==="file"||v==="table"||v==="content"):[];
+    if(!body.trim()&&!missing.length)continue;
+    size+=body.length+missing.length*16;
     if(size>MAX_CHARS)throw new ImportProblem("large");
-    turns.push({role:role as Turn["role"],body:line(body),...typeof id==="string"?{id:id.slice(0,128)}:{}});
+    turns.push({role:role as Turn["role"],body:line(body),...missing.includes("table")&&line(tableTitle)?{tableTitle:line(tableTitle).slice(0,140)}:{},...missing.length?{unavailable:missing}:{},...typeof id==="string"?{id:id.slice(0,128)}:{}});
   }
   if(!turns.length)throw new ImportProblem("empty");
   const source=shareURL(line(c.source));
@@ -101,11 +105,12 @@ export function conversationFromJSON(value:unknown):Conversation|null{
     const role=line(object(m.author).role||m.role);
     if((role!=="user"&&role!=="assistant")||meta.is_visually_hidden_from_conversation===true||meta.is_hidden===true||meta.is_user_system_message===true||
       m.recipient&&m.recipient!=="all"||m.channel&&m.channel!=="final"||meta.is_reasoning===true)continue;
+    const before=counter.missing;
     if(Array.isArray(meta.attachments))counter.missing+=meta.attachments.length;
     const visible=visibleText(m.content??m.body,counter);
     const text=withReferences(visible,role==="assistant"?meta.content_references:null,links).replace(/\r\n?/g,"\n").trim();
-    if(!text)continue;
-    turns.push({role,body:text});
+    if(text)turns.push({role,body:text});
+    else if(counter.missing>before)turns.push({role,body:"",unavailable:Array(counter.missing-before).fill("file")});
   }
   if(!turns.length)return null;
   return {title:titleOf(data.title,turns),turns,missing:counter.missing,timestamp:Number(data.update_time||data.create_time)||undefined};

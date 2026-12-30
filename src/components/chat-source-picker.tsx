@@ -1,5 +1,6 @@
 "use client";
 
+import { shortcutText, useIsMac } from "@/lib/use-is-mac";
 import { breadcrumbFromIndex } from "@/lib/breadcrumb";
 import { desktopLabel } from "@/lib/desktop-locale";
 import {
@@ -77,6 +78,7 @@ export function ChatSourcePicker({
   dismiss: () => void;
   choose: (option: Option) => void;
 }) {
+  const appleKeys = useIsMac();
   const zh = locale.startsWith("zh");
   const pages = useWorkspacePages();
   const { visits } = useRecentVisits();
@@ -264,7 +266,7 @@ export function ChatSourcePicker({
             <DropdownMenuItem onSelect={onAttach}>
               <Paperclip />
               {zh ? "添加照片和文件" : "Add photos & files"}
-              <kbd className="ms-auto text-xs text-muted">⇧⌘O</kbd>
+              <kbd className="ms-auto text-xs text-muted">{shortcutText("⇧⌘O", appleKeys)}</kbd>
             </DropdownMenuItem>
           )}
           <DropdownMenuItem

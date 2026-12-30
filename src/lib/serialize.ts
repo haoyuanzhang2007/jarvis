@@ -8,6 +8,8 @@ import {visualMarkdown,visualText,visualNode,readVisualFence} from "./visuals/sp
 import { meetingText } from "./meeting-notes";
 import { mediaHtml, parseMediaLine } from "./media-export";
 import { toggleContent } from "./toggle-content";
+import { chatAttribution } from "./chat-import/share-link";
+import { xPostAttribution } from "./x-post";
 /**
  * Import/export helpers. `markdownToDoc` is a small, deliberately scoped
  * Markdown parser (headings, lists, tasks, quotes, code fences, rules, inline
@@ -16,6 +18,9 @@ import { toggleContent } from "./toggle-content";
  */
 
 import { docToMarkdown, type BlockDoc, type RichNode } from "./blocks";
+import { blockToTipTap, inlineToTipTap, listToTipTap, parseInline, readMarkdownList, readMarkdownTable } from "./markdown";
+import { parseIndented } from "./indent-markdown";
+import { latexFence } from "./full-latex";
 import { parseFenceOptions, formatCaption } from "./code-block";
 import { diagramToMermaid } from "./diagrams/uml";
 import { TAG_SEQUENCE } from "./palette";
@@ -44,43 +49,30 @@ function parseFenceInfo(info: string | undefined): {
 /** A leading `[!large]` line inside a blockquote marks it as a pull quote. */
 const PULL_QUOTE_MARKER = /^\[!large\]$/i;
 
-function parseInline(text: string): RichNode[] {
-  const nodes: RichNode[] = [];
-  const pattern =
-    /(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(`([^`]+)`)|(\[([^\]]+)\]\(([^)]+)\))/g;
-  let last = 0;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > last) {
-      nodes.push({ type: "text", text: text.slice(last, match.index) });
-    }
-    if (match[2] !== undefined) {
-      nodes.push({ type: "text", text: match[2], marks: [{ type: "bold" }] });
-    } else if (match[4] !== undefined) {
-      nodes.push({ type: "text", text: match[4], marks: [{ type: "italic" }] });
-    } else if (match[6] !== undefined) {
-      nodes.push({ type: "text", text: match[6], marks: [{ type: "code" }] });
-    } else if (match[8] !== undefined) {
-      nodes.push({
-        type: "text",
-        text: match[8],
-        marks: [{ type: "link", attrs: { href: match[9] } }],
-      });
-    }
-    last = pattern.lastIndex;
-  }
-  if (last < text.length) nodes.push({ type: "text", text: text.slice(last) });
-  return nodes;
-}
-
-const paragraph = (text: string): RichNode => ({
+type ImportedNode = ReturnType<typeof inlineToTipTap>[number];
+const paragraph = (text: string): ImportedNode => ({
   type: "paragraph",
-  content: parseInline(text),
+  content: inlineToTipTap(parseInline(text)),
 });
 
-export function markdownToDoc(markdown: string): BlockDoc {
+function readEquation(lines: string[], start: number) {
+  const first = lines[start].trim();
+  const end = first.startsWith("$$") ? "$$" : first.startsWith("\\[") ? "\\]" : null;
+  if (!end) return null;
+  let value = first.slice(2);
+  let next = start + 1;
+  while (!value.includes(end) && next < lines.length && value.length <= 8192) {
+    value += "\n" + lines[next++];
+  }
+  const close = value.indexOf(end);
+  if (close < 0 || value.slice(close + 2).trim() || close > 8194) return null;
+  const latex = value.slice(0, close).trim();
+  return latex ? { latex, next } : null;
+}
+
+function importBlocks(markdown: string, depth = 0): ImportedNode[] {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const content: RichNode[] = [];
+  const content: ImportedNode[] = [];
   let i = 0;
 
   while (i < lines.length) {
@@ -95,8 +87,14 @@ export function markdownToDoc(markdown: string): BlockDoc {
         buffer.push(lines[i]);
         i += 1;
       }
-      const visual=i<lines.length&&readVisualFence(fence.language,buffer.join("\n"),fence.caption);
-      i += 1;
+      const body = buffer.join("\n");
+      const closed = i < lines.length;
+      if (closed) i += 1;
+      if (closed && latexFence(fence.language, body)) {
+        content.push({ type: "blockMath", attrs: { latex: body } });
+        continue;
+      }
+      const visual = closed && readVisualFence(fence.language, body, fence.caption);
       if(visual){content.push(visualNode(visual));continue}
       content.push({
         type: "codeBlock",
@@ -106,8 +104,21 @@ export function markdownToDoc(markdown: string): BlockDoc {
           ...(fence.wrap?{wrap:true}:{}),
           ...(fence.caption ? { caption: fence.caption } : {}),
         },
-        content: buffer.length ? [{ type: "text", text: buffer.join("\n") }] : [],
+        content: body ? [{ type: "text", text: body }] : [],
       });
+      continue;
+    }
+
+    const equation = readEquation(lines, i);
+    if (equation) {
+      content.push({ type: "blockMath", attrs: { latex: equation.latex } });
+      i = equation.next;
+      continue;
+    }
+    const table = readMarkdownTable(lines, i, true);
+    if (table) {
+      content.push(...blockToTipTap(table.block));
+      i = table.next;
       continue;
     }
 
@@ -122,8 +133,8 @@ export function markdownToDoc(markdown: string): BlockDoc {
     if (heading) {
       content.push({
         type: "heading",
-        attrs: { level: Math.min(heading[1].length, 3) },
-        content: parseInline(heading[2]),
+        attrs: { level: heading[1].length },
+        content: inlineToTipTap(parseInline(heading[2])),
       });
       i += 1;
       continue;
@@ -146,52 +157,19 @@ export function markdownToDoc(markdown: string): BlockDoc {
       const marker = buffer.findIndex((entry) => entry.trim() !== "");
       const isLarge = marker !== -1 && PULL_QUOTE_MARKER.test(buffer[marker].trim());
       if (isLarge) buffer.splice(marker, 1);
+      const inner = depth < 32 ? importBlocks(buffer.join("\n"), depth + 1) : [paragraph(buffer.join(" "))];
       content.push({
         type: "blockquote",
         ...(isLarge ? { attrs: { size: "large" } } : {}),
-        content: [paragraph(buffer.join(" "))],
+        content: inner.length ? inner : [{ type: "paragraph" }],
       });
       continue;
     }
 
-    if (/^[-*+]\s+\[[ xX]\]\s+/.test(line)) {
-      const items: RichNode[] = [];
-      while (i < lines.length && /^[-*+]\s+\[[ xX]\]\s+/.test(lines[i])) {
-        const match = /^[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(lines[i])!;
-        items.push({
-          type: "taskItem",
-          attrs: { checked: match[1].toLowerCase() === "x" },
-          content: [paragraph(match[2])],
-        });
-        i += 1;
-      }
-      content.push({ type: "taskList", content: items });
-      continue;
-    }
-
-    if (/^[-*+]\s+/.test(line)) {
-      const items: RichNode[] = [];
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i]) && !/^[-*+]\s+\[[ xX]\]\s+/.test(lines[i])) {
-        items.push({
-          type: "listItem",
-          content: [paragraph(lines[i].replace(/^[-*+]\s+/, ""))],
-        });
-        i += 1;
-      }
-      content.push({ type: "bulletList", content: items });
-      continue;
-    }
-
-    if (/^\d+[.)]\s+/.test(line)) {
-      const items: RichNode[] = [];
-      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i])) {
-        items.push({
-          type: "listItem",
-          content: [paragraph(lines[i].replace(/^\d+[.)]\s+/, ""))],
-        });
-        i += 1;
-      }
-      content.push({ type: "orderedList", content: items });
+    const list = readMarkdownList(lines, i);
+    if (list) {
+      content.push(listToTipTap(list.block));
+      i = list.next;
       continue;
     }
 
@@ -200,10 +178,23 @@ export function markdownToDoc(markdown: string): BlockDoc {
       continue;
     }
 
-    content.push(paragraph(line));
+    let body = line;
+    while (body.endsWith("  ") && lines[i + 1]?.trim()) {
+      body = body.slice(0, -2) + "\n" + lines[++i];
+    }
+    content.push(paragraph(body));
     i += 1;
   }
 
+  return content;
+}
+
+export function markdownToDoc(markdown: string): BlockDoc {
+  const content = parseIndented<ImportedNode>(
+    markdown, importBlocks,
+    children => ({ type: "indentGroup", content: children }),
+    () => ({ type: "paragraph" }),
+  );
   if (content.length === 0) content.push({ type: "paragraph" });
   return { type: "doc", content };
 }
@@ -346,6 +337,16 @@ function inlineHtml(nodes: RichNode[] = []): string {
 
 function blockHtml(node: RichNode): string {
   switch (node.type) {
+    case "chatShare":
+    case "xPost": {
+      const body = (node.content ?? []).map(blockHtml).join("");
+      const source = node.type === "xPost" ? xPostAttribution(node.attrs) : chatAttribution(node.attrs);
+      if (!source) return body;
+      const tag = node.type === "xPost" && node.attrs?.quoted === true ? "blockquote" : "article";
+      const date = "date" in source && typeof source.date === "string" ? escapeHtml(source.date) : "";
+      return "<" + tag + '><p><a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">' +
+        escapeHtml(source.label) + "</a>" + date + "</p>" + body + "</" + tag + ">";
+    }
     case "paragraph":
       return `<p>${inlineHtml(node.content)}</p>`;
     case "heading": {

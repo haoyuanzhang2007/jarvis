@@ -11,9 +11,11 @@ import { getUserWorkspaces, getWorkspaceBySlug } from "@/server/queries";
  */
 export const workspaceRequest = cache(async (slug: string) => {
   const user = await renderUser();
-  const workspace = await getWorkspaceBySlug(slug);
+  const workspace = await getWorkspaceBySlug(slug, user.id);
   if (!workspace) notFound();
-  const access = await renderAccess(user.id, workspace.id);
+  const access = workspace.viewerRole === undefined
+    ? await renderAccess(user.id, workspace.id)
+    : { role: workspace.viewerRole };
   if (!access) notFound();
   const scope = await viewerScopeFor(user.id, workspace.id, access.role);
   return { user, workspace, access, scope };

@@ -34,7 +34,7 @@ export const choices = {
   },
   latex: {
     title:["Local LaTeX","本机 LaTeX"],
-    description:["Manage offline packages for equations and documents on this Mac.","管理这台 Mac 上排版公式和文档所需的离线宏包。"],
+    description:["Manage offline packages for equations and documents on this computer.","管理这台电脑上排版公式和文档所需的离线宏包。"],
     terms:"数学 公式 编辑器 排版 离线包 中文 latex tex xelatex xetex tectonic tikz pgfplots ctex math equations",
   },
   language: {
@@ -118,12 +118,12 @@ export const choices = {
   },
   recording: {
     title:["Enable on-device transcription","启用本机语音识别"],
-    description:["Use Apple Speech on this Mac for live meetings and audio files.","在这台 Mac 上使用 Apple 语音识别转写现场会议和音频文件。"],
-    terms:"macOS Apple microphone speech audio recording 转录 语音识别 麦克风 录音",
+    description:["Use system speech recognition on this computer for live meetings and audio files.","在这台电脑上使用系统语音识别转写现场会议和音频文件。"],
+    terms:"macOS Windows Apple microphone speech audio recording 转录 语音识别 麦克风 录音",
   },
   meetingDatabase:{
     title:["Set default meetings database for workspace","设置工作区默认会议数据库"],
-    description:["Choose where new notes go in this workspace on this Mac. A personal default or a matching filing rule takes priority.","在本机为此工作区选择新会议记录的保存位置。个人默认设置和匹配的归档规则优先。"],
+    description:["Choose where new notes go in this workspace on this computer. A personal default or a matching filing rule takes priority.","在本机为此工作区选择新会议记录的保存位置。个人默认设置和匹配的归档规则优先。"],
     terms:"database store page archive 数据库 保存位置 归档"
   },
   filing:{
@@ -139,8 +139,8 @@ export const choices = {
   speech: {
     title: ["Transcription language", "转录语言"],
     description: [
-      "Choose the language Apple Speech should listen for in new meetings.",
-      "为新的会议选择 Apple 语音识别使用的语言。",
+      "Choose the language system speech recognition should listen for in new meetings.",
+      "为新的会议选择系统语音识别使用的语言。",
     ],
     terms:
       "recordings dictation microphone transcribe 实时转写 语音转文字 录音 麦克风 粤语 广东话",
@@ -322,6 +322,7 @@ const details: Record<string, Record<string, Choice>> = {
 const english: Record<string, string> = {
   general: "general",
   sidebar: "sidebar",
+  onedrive: "OneDrive sync cloud offline restore recovery Microsoft 同步 云盘 恢复 离线 微软",
   ai: "AI model",
   profile: "my profile",
   meetings: "meeting notes",

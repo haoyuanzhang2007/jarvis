@@ -15,7 +15,7 @@ function message(error: SetupError, zh: boolean) {
       "磁盘空间不足。请清理空间后重试。",
     ],
     engine: [
-      "Install Tectonic on this Mac, then check again.",
+      "Install Tectonic on this computer, then check again.",
       "请先在本机安装 Tectonic，再重新检查。",
     ],
     version: [
@@ -106,7 +106,7 @@ export function LatexSettings({ zh }: { zh: boolean }) {
           zh ? (
             "正在检查本机环境…"
           ) : (
-            "Checking this Mac…"
+            "Checking this computer…"
           )
         ) : progress ? (
           <>
@@ -141,8 +141,8 @@ export function LatexSettings({ zh }: { zh: boolean }) {
       </div>
       <p>
         {zh
-          ? "输入 /tex 排版整篇文档。编译只在这台 Mac 上进行，下载宏包时不会发送你的文档。"
-          : "Type /tex to typeset a document. Compilation stays on this Mac. Package downloads never include your document."}
+          ? "输入 /tex 排版整篇文档。编译只在这台电脑上进行，下载宏包时不会发送你的文档。"
+          : "Type /tex to typeset a document. Compilation stays on this computer. Package downloads never include your document."}
       </p>
       {state?.engine && !failed && !state.full && !progress && (
         <p>

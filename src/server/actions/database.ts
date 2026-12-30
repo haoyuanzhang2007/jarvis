@@ -1,5 +1,7 @@
 "use server";
 
+import { shelfField } from "@/lib/shelf";
+import { writeReason } from "../shelf/reason";
 import { localMode } from "@/lib/local-mode";
 import { canonicalJson } from "@/lib/page-snapshots";
 import { canConfigureAutofill, validBasicPrompt, fillShape } from "@/lib/property-autofill";
@@ -47,6 +49,7 @@ import { csvToMatrix } from "@/lib/serialize";
 import { tableTransaction,writeTableRows } from "@/server/import-csv";
 import type { ImportCounts } from "@/lib/importers";
 import { normalizeViewConfig } from "@/lib/database-query";
+import { applyColumnSettings, deserializeLayout, serializeLayout, type ColumnSettings } from "@/lib/column-layout";
 import {
   duplicateDatabase,
   remapReferences,
@@ -988,7 +991,7 @@ export async function setPropertyValueAction(
     return { ok: true };
   }
 
-  await prisma.propertyValue.upsert({
+  const cell = {
     where: { propertyId_pageId: { propertyId, pageId: rowPageId } },
     create: {
       propertyId,
@@ -996,7 +999,21 @@ export async function setPropertyValueAction(
       value: value as Prisma.InputJsonValue,
     },
     update: { value: value as Prisma.InputJsonValue },
-  });
+  };
+  if (localMode() && property.type === "TEXT" && shelfField(property.config) === "note") {
+    if (auth.access.role !== "OWNER") return {error:"No permission."};
+    const text = (value as { text?: unknown } | null)?.text ?? "";
+    if (typeof text !== "string") return {error:"Invalid comment."};
+    const saved = await prisma.$transaction(async tx => {
+      if (!await writeReason(tx, rowPageId, auth.user.id, text)) return false;
+      const value = {text:text.trim()};
+      await tx.propertyValue.upsert({...cell,create:{...cell.create,value},update:{value}});
+      return true;
+    });
+    if (!saved) return {error:"Use up to 4,000 characters. Delete discussions with replies in Comments."};
+  } else {
+    await prisma.propertyValue.upsert(cell);
+  }
 
   // One activity line per property write: this is what the LAST_EDITED_BY
   // property surfaces as the row's last editor. `logActivity` already swallows
@@ -2189,11 +2206,11 @@ export async function editFormQuestionAction(
 
 export async function updateViewAction(
   viewId: string,
-  patch: { name?: string; type?: string; config?: unknown },
+  patch: { name?: string; type?: string; config?: unknown; columns?: ColumnSettings },
 ): Promise<Result> {
   const view = await prisma.databaseView.findUnique({
     where: { id: viewId },
-    select: { databasePageId: true, type: true, config: true, _count: { select: { shareLinks: true } } },
+    select: { databasePageId: true, type: true, config: true, updatedAt: true, _count: { select: { shareLinks: true } } },
   });
   if (!view) return { error: "View not found." };
   const auth = await authorizeDatabase(view.databasePageId);
@@ -2208,6 +2225,25 @@ export async function updateViewAction(
     return { error: "Give this view a name." };
   }
   const before = layoutOf(view);
+  // Column drags do not change the dataset. A layout-wide revalidation would
+  // stream the entire workspace after returning success to the reload guard.
+  if (patch.columns !== undefined) {
+    const columns = patch.columns;
+    if (before !== "TABLE" || Object.keys(patch).length !== 1 || !columns ||
+        typeof columns.columnLayout !== "string" ||
+        serializeLayout(deserializeLayout(columns.columnLayout)) !== columns.columnLayout ||
+        (columns.visiblePropertyIds !== undefined && (!Array.isArray(columns.visiblePropertyIds) ||
+          !columns.visiblePropertyIds.every(id => typeof id === "string")))) {
+      return { error: "Invalid table layout." };
+    }
+    const base = view.config && typeof view.config === "object" && !Array.isArray(view.config)
+      ? view.config : {};
+    const result = await prisma.databaseView.updateMany({
+      where: { id: viewId, databasePageId: view.databasePageId, updatedAt: view.updatedAt },
+      data: { config: applyColumnSettings(base, columns) },
+    });
+    return result.count === 1 ? { ok: true } : { error: "The view changed. Reopen it and try again." };
+  }
   const requested = patch.type ?? before;
   const type = isCanvas(patch.type) ? "TABLE" : patch.type;
   const converting = requested !== before;

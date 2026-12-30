@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Schema } from "@tiptap/pm/model";
 import { hashContent, type AskAiBlock } from "@/lib/ask-ai-block";
 import {
   ASK_AI_PROMPT_MAX_CHARS,
@@ -11,6 +12,7 @@ import {
   askAiInsertionFor,
   askAiIsStale,
   askAiPageContext,
+  askAiReplyTarget,
   planAskAiRequest,
 } from "./ask-ai";
 
@@ -45,6 +47,30 @@ const pageContext = () =>
       { id: "b", text: "Beta two." },
     ],
   });
+
+describe("askAiReplyTarget", () => {
+  const schema = new Schema({ nodes: {
+    doc: { content: "askAi*" }, text: {},
+    askAi: { atom: true, attrs: { id: {}, prompt: {}, status: {}, output: {} } },
+  } });
+  const sent = schema.node("askAi", nodeAttrs({ status: "pending" }));
+  const doc = schema.node("doc", null, [schema.node("askAi", nodeAttrs({ id: "other" })), sent]);
+
+  it("uses the new position of an unchanged pending block", () => {
+    expect(askAiReplyTarget(doc, 1, sent, "q1")).toBe(1);
+    expect(askAiReplyTarget(doc, 0, sent, "q1")).toBeUndefined();
+    expect(askAiReplyTarget(doc, 1, sent, "other")).toBeUndefined();
+  });
+  it.each([undefined, -1, 2, NaN])("ignores a detached offset %s", (pos) => {
+    expect(askAiReplyTarget(doc, pos, sent, "q1")).toBeUndefined();
+  });
+  it.each([{ id: "dup" }, { prompt: "新问题" }, { status: "idle" }, { output: "replace" }])(
+    "discards stale replies after %o", (change) => {
+      const live = schema.node("askAi", { ...sent.attrs, ...change });
+      expect(askAiReplyTarget(schema.node("doc", null, live), 0, sent, "q1")).toBeUndefined();
+    },
+  );
+});
 
 describe("askAiBlockFromAttrs / askAiAttrsFromBlock (attrs ⇄ engine)", () => {
   it("reads a canonical block out of node attributes", () => {

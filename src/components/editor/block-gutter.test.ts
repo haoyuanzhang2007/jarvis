@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { nearestRowY } from "./block-gutter";
+import { leafGripY, nearestRowY } from "./block-gutter";
 
 describe("document margin row targeting", () => {
+  it("keeps the atom before the caret boundary for fractional and tall rows", () => {
+    for (const height of [4, 32, 60, 85, 720]) {
+      const y = leafGripY({top:333.25, height});
+      expect(y).toBeGreaterThanOrEqual(333.25);
+      expect(y).toBeLessThan(333.25 + height / 2);
+    }
+  });
   const rows = [
     { top: 90, bottom: 120 },
     { top: 120, bottom: 150 },

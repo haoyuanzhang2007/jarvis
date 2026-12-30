@@ -59,8 +59,8 @@ export function useAgentAttachments(
         toast.message(zh ? "最多添加 5 个文件。" : "You can attach up to 5 files.");
         return;
       }
-      // The macOS shell cancels this fixed same-origin link and presents
-      // AppKit's user-operated file picker. No filesystem IPC is exposed.
+      // The desktop shell cancels this fixed same-origin link and presents
+      // the system file picker. No filesystem IPC is exposed.
       window.location.assign("/_latent/choose-agent-files");
     },
   };

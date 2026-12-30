@@ -1003,6 +1003,16 @@
   width: 300px;
   border-radius: 11px;
   padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+/* The menu opens above the composer. Grow the model list upwards so the
+   Auto and workspace actions stay under the pointer during discovery. */
+.agent-model-menu > :not(.agent-model-options) { flex: none; }
+.agent-model-options {
+  min-height: 29px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .agent-model-menu [role="menuitem"] { padding: 4px 9px; min-height: 29px; gap: 9px; }
 .agent-model-menu [role="separator"] { margin: 5px 8px; }
@@ -1052,14 +1062,31 @@
 .ai-preview-choice .ai-model-badge {font-size:13px;color:var(--fg);}
 /* Reserve one badge row before typing. Classification never moves the
    textarea, the send button or the input method's candidate window. */
-.ai-draft-slot { height: 22px; flex: none; }
+.chat-execution-row { display:flex; align-items:center; gap:5px; height:24px; }
+.chat-execution-row .chat-target {
+  flex:none; gap:4px; padding:2px 5px; font-size:12px; color:var(--muted);
+}
+.chat-execution-row .chat-target[data-target="cloud"] { color:var(--accent); font-weight:500; }
+.ai-draft-slot { height:22px; min-width:0; flex:1; }
 .ai-draft-preview {flex-wrap:nowrap;margin-inline:5px;gap:3px;font-size:12px;line-height:20px;animation:fade var(--dur-1) var(--ease-open) backwards;}
-.ai-draft-preview>span {flex:none;}
+.ai-draft-preview>span {flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ai-draft-preview .ai-model-badge {flex-shrink:0;max-width:64%;}
 .assistant-panel .assistant-toolbar .ai-choice { min-width: 0; color: var(--muted); }
 .assistant-panel .assistant-send:not(:disabled):not([data-stop]) {background:#2383e2;color:white;}
 .assistant-panel .assistant-send:not(:disabled):not([data-stop]):hover {background:#1978d6;}
 .assistant-panel .assistant-send[data-stop] {color:var(--bg);background:var(--fg);}
 .ai-timeline {min-width:0;max-width:100%;font-size:13px;line-height:20px;margin:0 0 7px;color:var(--muted);}
+.ai-live-detail {
+  position:relative;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;
+  padding:5px 0 5px 25px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.ai-live-detail::before {
+  content:"";position:absolute;inset-inline-start:5px;top:12px;
+  width:6px;height:6px;border-radius:50%;background:var(--accent);
+}
+.ai-live-detail [role="status"] {color:var(--fg);}
+.ai-live-detail[data-delayed]::before {background:var(--warning,#c27b1c);}
+.ai-live-detail small {flex-basis:100%;font-size:12px;line-height:1.55;}
 .ai-timeline-heading {display:flex;gap:6px;align-items:center;flex-wrap:wrap;line-height:22px;min-height:24px;}
 .ai-timeline-toggle {gap:3px;margin-inline-start:-5px;padding:1px 5px;font-variant-numeric:tabular-nums;}
 .ai-timeline-toggle:disabled {cursor:default;}
@@ -1502,3 +1529,6 @@
   .chat-web-results summary,
   .chat-web-results summary > svg:last-child { transition: none; }
 }
+
+.ai-step-math {display:inline-block;max-width:100%;vertical-align:middle;overflow-x:auto;}
+.ai-step-math .katex {font-size:1em;}

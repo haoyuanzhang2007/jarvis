@@ -8,6 +8,7 @@ import {
 import { PageGlyph } from "../page-glyph";
 import { sendChatPrompt } from "../topbar/chat-bridge";
 import { sourceNames,type SourcePreset } from "@/lib/database-sources";
+import { t } from "@/lib/i18n";
 import type { ChartKind } from "@/lib/chart-options";
 import type { DesktopViewType } from "@/lib/dashboard";
 import { listDatabasesAction } from "@/server/actions/linked-database";
@@ -71,7 +72,7 @@ export function SourcePicker({workspaceId,parentId,locale,initialView="TABLE",in
   };
   const choose=(preset:SourcePreset,prompt?:string)=>perform(async()=>{
     if(start)return start(preset);
-    const title=sourceNames[preset][zh?1:0];
+    const title=preset==="empty"?t(locale,"newDatabase"):sourceNames[preset][zh?1:0];
     const result=await createPageAction({workspaceId,parentId,type:"DATABASE",title,
       initialView,initialChart,emptyDatabase:true,sourcePreset:preset});
     return "error" in result?result:{id:result.id,title,createdWithLayout:true};

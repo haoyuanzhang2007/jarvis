@@ -1,15 +1,14 @@
 import {
-  avatarSrcSet,
   dedupeUsers,
   presenceLabel,
-  resolveAvatar,
   stackPlan,
-  type Avatar,
   type AvatarSize,
   type AvatarUser,
 } from "@/lib/avatars";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/ui/avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /**
  * Topbar presence/avatar stack (§7 Avatars, docs/specs/realtime-collab.md
@@ -70,51 +69,23 @@ export type AvatarStackProps = {
   className?: string;
 };
 
-/** One overlapping face: a photo when the engine resolved one, else initials. */
-function AvatarFace({
-  name,
-  avatar,
-  size,
-  locale,
-}: {
-  name: string;
-  avatar: Avatar;
-  size: AvatarSize;
-  locale: string;
-}) {
-  const label = name.trim() === "" ? t(locale, "anonymous") : name.trim();
-  const srcSet = avatarSrcSet(avatar);
+/** Render the remaining faces only when opened. No directory lookup or
+ * additional contact details are needed to explain the overflow count. */
+function MemberNames({ members, locale }: { members: Map<string, AvatarUser>; locale: string }) {
+  const { visible } = stackPlan([...members.values()], { max: members.size });
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      // Dynamic: the per-user hue pair the avatar engine resolved from the id
-      // (`resolveAvatar`), so it cannot be a static utility class.
-      style={{ backgroundColor: avatar.background, color: avatar.foreground }}
-      className={cn(
-        "-ml-2 grid shrink-0 place-items-center overflow-hidden rounded-full border-2 border-bg",
-        "text-3xs font-medium leading-none outline-none first:ml-0 focus-visible:ring-2 focus-visible:ring-focus",
-      )}
+    <ul
+      tabIndex={0}
+      aria-label={t(locale, "members")}
+      className="scrollbar-thin max-h-[min(16rem,50vh)] overflow-y-auto rounded-control outline-none"
     >
-      <span
-        aria-hidden
-        className="grid place-items-center"
-        // Dynamic: the `size` prop (default 24), not a static design value.
-        style={{ width: size, height: size }}
-      >
-        {avatar.kind === "image" && avatar.src ? (
-          <img
-            src={avatar.src}
-            srcSet={srcSet === "" ? undefined : srcSet}
-            alt=""
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          avatar.initials
-        )}
-      </span>
-    </button>
+      {visible.map(entry => (
+        <li key={entry.id} className="flex items-center gap-2 px-2 py-1">
+          <Avatar user={members.get(entry.id)} size={24} aria-hidden alt={entry.name.trim() || t(locale, "anonymous")} />
+          <span className="min-w-0 break-words">{entry.name.trim() || t(locale, "anonymous")}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -131,12 +102,10 @@ export function AvatarStack({
   className,
 }: AvatarStackProps) {
   const plan = stackPlan(users, { max, size });
-  if (plan.visible.length === 0) return null;
-  // `stackPlan` picks who shows and who overflows; the paint of each visible
-  // face is re-resolved from the same user record so the render path is
-  // explicit about the engine call that owns the pixels.
-  const byId = new Map(dedupeUsers(users).map((user) => [user.id.trim(), user]));
+  const count = plan.visible.length + plan.overflow;
+  if (!count) return null;
   const label = presenceLabel(users, { selfId });
+  const members = new Map(dedupeUsers(users).map(user => [user.id.trim(), user]));
 
   return (
     <div
@@ -145,29 +114,38 @@ export function AvatarStack({
       data-testid="topbar-avatar-stack"
       className={cn("flex items-center", className)}
     >
-      {plan.visible.map((entry) => {
-        const user = byId.get(entry.id);
-        return (
-          <AvatarFace
-            key={entry.id}
-            name={entry.name}
-            avatar={user ? resolveAvatar(user, { size }) : entry.avatar}
-            size={size}
-            locale={locale}
-          />
-        );
-      })}
-      {plan.overflowLabel !== "" && (
-        <span
-          title={plan.overflowLabel}
-          aria-hidden
-          className="-ml-2 grid shrink-0 place-items-center rounded-full border-2 border-bg bg-surface-2 text-3xs font-medium text-muted"
-          // Dynamic: the same `size` prop as the faces, so the chip lines up.
-          style={{ width: size, height: size }}
+      <Popover>
+        <PopoverTrigger
+          aria-label={t(locale, "members")}
+          className="focus-ring flex items-center rounded-full"
         >
-          {plan.overflowLabel}
-        </span>
-      )}
+          {plan.visible.map(entry => (
+            <span key={entry.id} aria-hidden className="-ml-2 grid shrink-0 rounded-full border-2 border-bg first:ml-0">
+              <Avatar user={members.get(entry.id)} size={size} alt={entry.name.trim() || t(locale, "anonymous")} />
+            </span>
+          ))}
+          {plan.overflowLabel && (
+            <span
+              title={plan.overflowLabel}
+              aria-hidden
+              className="-ml-2 grid shrink-0 place-items-center rounded-full border-2 border-bg bg-surface-2 text-3xs font-medium text-muted first:ml-0"
+              style={{ width: size, height: size }}
+            >
+              {plan.overflowLabel}
+            </span>
+          )}
+        </PopoverTrigger>
+        <PopoverContent
+          aria-label={t(locale, "members")}
+          className="w-60 max-w-[calc(100vw-1.5rem)] p-1.5"
+          onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}
+        >
+          <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted">
+            {t(locale, "members")} <span className="tabular-nums">{count}</span>
+          </div>
+          <MemberNames members={members} locale={locale} />
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
