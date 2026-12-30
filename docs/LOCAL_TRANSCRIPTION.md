@@ -1,49 +1,51 @@
-# 在 Mac 上实时转写和整理会议
+# Live transcription and meeting notes on Mac
 
-Jarvis 的桌面会议记录使用 Apple SpeechAnalyzer 和 SpeechTranscriber。识别使用系统语言资源。音频缓冲留在本机，文字随页面保存。Codex 通过本机已登录的账号处理需要 AI 的步骤，这一步会把所需的文本交给模型并计入账号用量。识别本身不调用 Codex。[Apple 在 WWDC25 介绍的语音识别流程](https://developer.apple.com/videos/play/wwdc2025/277/)
+[简体中文](LOCAL_TRANSCRIPTION.zh-CN.md) · [Documentation](README.md)
 
-## 使用方法
+Jarvis uses Apple SpeechAnalyzer and SpeechTranscriber with system language resources. Audio buffers stay on your Mac and text is saved with the page. Only AI tasks use your signed-in Codex account. They send the necessary text to the model and count toward your quota. [Apple’s WWDC25 speech recognition walkthrough](https://developer.apple.com/videos/play/wwdc2025/277/)
 
-在设置里搜索「会议」可选择默认识别语言、纪要格式，以及停止转写后是否自动整理。使用「选择会议整理模型」可以直接打开 AI 设置里的会议任务。已保存的会议记录保留各自的内容。只想保留转写时，可以关闭自动整理。
+## Record a meeting
 
-1. 在桌面编辑器输入 `/meeting` 或使用 ⌘⇧Y 插入会议记录，打开区块设置选择识别语言。原生识别需要受支持的 Mac、macOS 26 或更高版本、可用的语言和使用相应 SDK 编译的桌面应用。第一次使用可能需要下载系统语言资源。网页预览和不支持的系统仍能输入笔记、粘贴或导入 TXT、Markdown、VTT、SRT。
-2. 开始转写前先告知参会人并取得同意。在原生弹窗选择仅麦克风，或麦克风加系统音频。首次使用需授予相应系统权限。也可以手动选取最长四小时的本地录音文件。无需填写云转写服务密钥。
-3. 转写中可以同时写笔记、暂停和继续。未确认的识别结果只作临时预览，定稿后随区块保存。两个通道分别标明麦克风和 Mac 音频，同一通道的不同声音不会自动区分人名。点击名称可以手动更名。关闭页面会停止采集。需要保留最后一句时，先点击停止，等到转写结束和页面保存完成再切换页面。
-4. 开启「结束时自动整理」时，实时录音累计满一分钟或一次音频文件导入完成且已识别出文字后，自动提交本次会议的笔记和转写。关闭后可以稍后手动点「生成摘要」。指令菜单支持常规、站会、项目、销售、访谈和本次额外要求。若生成过程中原文改变，旧摘要不会覆盖新内容。
-5. 点击摘要中的数字回到对应发言。通过「询问 AI」查看进度、区分决定与提议、起草回顾或自由提问。录音期间从这里发出的任务为只读。会后点击「创建跟进任务」会启动有写权限的助手，在该会议记录下面插入复选清单。可以从侧栏的改动回执撤销。具体可用范围受当前用户选择的来源、助手模式及页面锁约束。
+Search Settings for “meeting” to set the language, summary format and automatic summarization. The meeting model shortcut opens the corresponding task in AI settings. Changing defaults leaves saved meetings intact. Turn off automatic summaries for transcription alone.
 
-## 文本与上下文
+1. Type `/meeting` or press ⌘⇧Y in the desktop editor. Choose a language in the block settings. Native recognition needs a supported Mac running macOS 26 or later, an available language and a desktop build compiled with the corresponding SDK. The first session may download language resources. In web previews and on older systems you can still take notes, paste text or import TXT, Markdown, VTT and SRT files.
+2. Inform participants and get consent before transcribing. Choose the microphone alone or include system audio in the native dialog. Grant the corresponding permissions on first use. You can also select a local recording up to four hours long. No cloud transcription key is required.
+3. Take notes, pause and resume during recording. Interim text appears as a preview. Final text is saved in the block. Microphone and Mac audio have separate labels. Click to rename them manually. Jarvis cannot distinguish individual speakers on one channel. Closing the page stops capture. To keep the last sentence, click Stop and wait for transcription and saving to finish before leaving.
+4. With automatic summaries enabled, Jarvis submits the meeting notes and transcript after at least one minute of live recording or a completed audio import, provided there is recognized text. Otherwise generate a summary manually. Choose general, stand-up, project, sales or interview instructions and add meeting-specific requests. If the source changes during generation, stale results cannot overwrite newer content.
+5. Click a numbered reference to jump to the utterance. Ask AI to check progress, separate decisions from proposals, draft a recap or answer a question. These tasks are read-only during recording. Afterwards, creating follow-up tasks launches a write-enabled assistant that inserts a checklist below the meeting. Undo it from the sidebar change receipt. Selected sources, assistant mode and page locks determine access.
 
-- `Page.content` 中的 `meetingNotes` 区块包含笔记、摘要、来源顺序、发言时间、发言标签、语言和时长。单个区块可保存 32,000 字符笔记、160,000 字符转写正文、2,500 条发言和 24,000 字符摘要。接近上限时换新会议区块。已有录音文件继续保留在用户选择的位置。
-- 字幕导入支持 WebVTT 和 SRT。导入器保留起始时间及重叠发言，解析语音标签、常用的字符引用和多行字幕。合法的 WebVTT 文件头、样式、区域和注释不进入摘要。普通文本仍按原文处理。格式参考 [W3C 的 WebVTT 规范](https://www.w3.org/TR/webvtt1/)。
-- 单独的摘要请求走 `/api/ai/meeting`，只使用本场会议的文字和本次格式要求。生成前检查页面编辑权限，无需读取页面中其他区块。长记录里频繁出现的名字会单独列成索引，发言编号仍按原文顺序。模型选择沿用 AI 设置中的会议任务。
-- 侧栏、批注和会议快捷任务使用工作区 Agent。工作区搜索开启时，指向某一场会议仍可结合其他笔记、附件和表格完成任务。
-- `read_meeting` 可以列出页面上的会议，按区块读取手写笔记、摘要、转写或根据发言人和词语搜索。结果保留原文编号和时间，续读时检查版本。`read_page` 默认展示区块和邻接内容，`mode=article` 提供包括转写在内的全文。修改前使用现有的页面版本检查和可撤销的写入工具。
-- 会议入口只传区块引用。服务端在当前账号和工作区内重新解析。工作记录里展示读取的页面和操作名。用户主动问到的发言片段可能出现在助手的回答里。若只希望保存在本机，请关闭自动摘要并避免发起相关 AI 请求。
-- 对照 [Notion Notetaker 更新](https://www.notion.com/releases/2026-12-01) 和 [会议记录使用说明](https://www.notion.com/help/how-to-use-notion-notetaker)。本机版本保留工作区内与 AI 的协作，不包含会议机器人、企业会议集成和团队分发。
+## Text and context
 
-## 同机对照
+- The `meetingNotes` block in `Page.content` stores notes, summaries, source order, timestamps, speaker labels, language and duration. Start another block as you approach 32,000 note characters, 160,000 transcript characters, 2,500 utterances or 24,000 summary characters. Existing recordings stay where you selected them.
+- WebVTT and SRT imports preserve start times and overlaps. The importer handles voice tags, common character references and multiline cues. Valid WebVTT headers, styles, regions and comments stay out of summaries. Plain text passes through unchanged. See the [W3C WebVTT specification](https://www.w3.org/TR/webvtt1/).
+- Standalone summaries use `/api/ai/meeting` with just this meeting’s text and format instructions. Jarvis checks edit permission first without reading other blocks. Long transcripts get an index of frequent names and retain original utterance numbers. The meeting task in AI settings selects the model.
+- Sidebar requests, comments and meeting shortcuts use the workspace agent. With workspace search enabled, even a request about a specific meeting can draw on other notes, attachments and tables.
+- `read_meeting` lists meetings on a page, reads notes, summaries or transcripts by block and searches by speaker or keyword. Results preserve numbers and timestamps. Continuation checks the version. By default `read_page` shows blocks and surrounding content. Use `mode=article` for full text including transcripts. Edits use page version checks and undoable writes.
+- Meeting shortcuts pass only a block reference. The server resolves it within the current account and workspace. The activity log shows pages read and operation names. Answers may quote requested excerpts. For local-only use, disable automatic summaries and avoid AI requests about the meeting.
+- Compare the [Notion Notetaker update](https://www.notion.com/releases/2026-12-01) and [meeting notes guide](https://www.notion.com/help/how-to-use-notion-notetaker). Jarvis supports AI collaboration inside the workspace. Meeting bots, enterprise meeting integrations and team distribution are outside its scope.
 
-2026-12-24 在 Apple M1 Pro、16 GB、macOS 27.2 上测试。对照使用 whisper.cpp v1.9.6、Metal、4 线程、beam 5 和 [874 MB 的 large-v3-turbo Q8_0](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-large-v3-turbo-q8_0.bin)。应用内仅接入 Apple 的识别方案。
+## Same-machine comparison
 
-| 公开样本 | 总时长 | Apple 错误率 | Whisper 错误率 | 配对差值与 95% 区间，百分点 | Apple / Whisper 批量运行耗时 |
+Tested on 2026-12-24 on an Apple M1 Pro with 16 GB RAM and macOS 27.2. The comparison used whisper.cpp v1.9.6 with Metal, 4 threads, beam size 5 and [large-v3-turbo Q8_0, 874 MB](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-large-v3-turbo-q8_0.bin). Jarvis ships only the Apple recognition path.
+
+| Public sample and error metric | Duration | Apple | Whisper | Paired difference in percentage points (95% interval) | Apple / Whisper batch time |
 |---|---:|---:|---:|---:|---:|
-| FLEURS 普通话 60 段，字错误率 | 633.16 秒 | 9.02% | 8.58% | −0.44 [−1.43, 0.60] | 14.63 / 82.62 秒 |
-| FLEURS 美式英语 60 段，词错误率 | 572.46 秒 | 7.67% | 4.41% | −3.27 [−4.60, −1.98] | 20.69 / 68.65 秒 |
-| ASCEND 中英混合 373 段，混合错误率 | 1554.92 秒 | 19.08% | 17.65% | −1.43 [−3.08, 0.18] | 64.23 / 396.14 秒 |
+| FLEURS Mandarin, 60 clips, character | 633.16 s | 9.02% | 8.58% | −0.44 [−1.43, 0.60] | 14.63 / 82.62 s |
+| FLEURS US English, 60 clips, word | 572.46 s | 7.67% | 4.41% | −3.27 [−4.60, −1.98] | 20.69 / 68.65 s |
+| ASCEND Chinese/English, 373 clips, mixed | 1554.92 s | 19.08% | 17.65% | −1.43 [−3.08, 0.18] | 64.23 / 396.14 s |
 
-[FLEURS](https://huggingface.co/datasets/google/fleurs) 使用版本 `70bb2e84b976b7e960aa89f1c648e09c59f894dd`，CC BY 4.0。[ASCEND](https://huggingface.co/datasets/CAiRE/ASCEND) 使用版本 `737e9800ae31be9932ba8464c80366559bd28424`，CC BY-SA 4.0。仅记录汇总指标。统一大小写、全半角、繁简和标点后，普通话按字符，英语按词，混合语音以汉字、英文单词、数字串为单元计分。表中差值为 Whisper 减 Apple，按相同片段成对重复抽样 5,000 次。混合语音只有两位说话人，区间只反映该样本中的片段差异。混合样本里英文词召回率分别为 35.34% 和 67.78%。讲课中的英文术语、人名和数字应对照原文核实。
+[FLEURS](https://huggingface.co/datasets/google/fleurs) revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd` (CC BY 4.0) and [ASCEND](https://huggingface.co/datasets/CAiRE/ASCEND) revision `737e9800ae31be9932ba8464c80366559bd28424` (CC BY-SA 4.0). Only aggregate metrics are reported. Scoring normalized case, character width, traditional and simplified forms and punctuation. Units were Mandarin characters, English words or, for mixed speech, Chinese characters, English words and digit sequences. Differences are Whisper minus Apple with 5,000 paired resamples of matching clips. The mixed sample has only two speakers, so intervals reflect variation among these clips alone. English word recall was 35.34% for Apple and 67.78% for Whisper. Check technical terms, names and numbers against the original lecture.
 
-**流式计时**　选取混合样本中 20 段 3–8 秒的录音，段间间隔 1.6 秒。按正常速度每 50 毫秒向与应用相同的识别管线输入一批。约 120 秒的首次测试里，首个临时结果的 P50/P95 为 1.19 / 1.35 秒，句末定稿为 0.85 / 1.01 秒。同期统计识别探针和系统本地识别进程合计，CPU 平均约为一个核心的 4.64%，峰值 RSS 约 110 MiB。该统计不含应用其余界面、屏幕音频采集、GPU 或神经网络引擎负载。
+**Streaming latency**. The test replayed 20 mixed clips of 3–8 seconds with 1.6-second gaps, feeding the app’s recognition pipeline every 50 ms at normal speed. In the first roughly 120 seconds, P50/P95 latency was 1.19 / 1.35 s to first interim text and 0.85 / 1.01 s from sentence end to final text. The probe and local system recognizer together averaged about 4.64% of one CPU core and peaked at about 110 MiB RSS. This excludes the rest of the UI, screen audio capture, GPU and Neural Engine activity.
 
-修改空白识别结果处理后，以同一批样本重新运行 119.96 秒，得到 463 个临时结果和 20 个最终结果。首个临时结果 P50/P95 为 1.23 / 1.36 秒，句末定稿为 0.86 / 1.02 秒。该回放使用录音输入。
+After a fix for blank results, a 119.96-second replay of the same recordings produced 463 interim and 20 final results. P50/P95 was 1.23 / 1.36 s to first interim text and 0.86 / 1.02 s to final text after sentence end.
 
-## 麦克风和系统声音
+## Microphone and system audio
 
-2026-12-26 用已授权的 Mac 测试进程调用应用实际使用的会议采集和 Apple 识别代码。内置麦克风与 ScreenCaptureKit 同时采集，扬声器播放两句本机合成的普通话，中途暂停约 1.95 秒，再恢复并停止。有效采集约 9.91 秒，两路分别收到 7 和 8 个临时结果，各收到 3 个最终结果。两句主体在两路都能识别。出现了一处同音字错误，Apple 把「纪要」识别为「计要」。没有触发 Codex 摘要。
+On 2026-12-26 a Mac test process with existing permissions ran the app’s capture and Apple recognition code. The built-in microphone and ScreenCaptureKit recorded two locally synthesized Mandarin sentences played over speakers, with a pause of about 1.95 s before resuming and stopping. In about 9.91 s of active capture the channels produced 7 and 8 interim results respectively and 3 final results each. Both captured the substance of both sentences. Apple substituted the homophone “计要” for “纪要” (meeting minutes). No Codex summary ran.
 
-扬声器外放时，同一句话也会被麦克风收录。仅在同一次录音中，两路的开始和结束时间分别相差不超过 300 毫秒、每段至少 1.5 秒、去掉句尾标点后相同且至少有 8 个字母或数字（含汉字）时，合并成一条，优先保留系统声源。同声道重复、短答或错开时间的复述仍单独保留。手写笔记、字幕导入和人工校对不走这条规则。
+Speaker playback can reach the microphone too. Jarvis keeps the system copy when both channels in one recording start and end within 300 ms of each other, each segment lasts at least 1.5 s and both texts match after removing trailing punctuation with at least 8 letters or digits (including Chinese characters). Same-channel repeats, short replies and later repetitions stay separate. This rule excludes manual notes, imported subtitles and corrections.
 
-独立的 WebKit 与 Chromium 测试向会议界面回放已知的双路识别事件。两对重复发言合并后，加上本地短答，共保存三条。手工订正及手写笔记在重开后仍可读。可用 `npm run desktop:benchmark -- --meetings --webkit` 重测保存流程，去掉 `--webkit` 测 Chromium。该命令不访问真实录音设备。
+Separate WebKit and Chromium tests replayed known dual-channel events in the meeting UI. Two duplicate pairs merged and one short local reply remained, giving three saved entries. Corrections and notes survived reopening. Run `npm run desktop:benchmark -- --meetings --webkit` to repeat the persistence test or omit `--webkit` for Chromium. This test uses no recording devices.
 
-以上分别验证了硬件采集及页面保存。没有重置正式版的系统授权。首次授权、录音时撤销权限、多人交叠和远场噪声不在这次实测范围。
+Hardware capture and page persistence were tested separately. Production permissions were left intact. First authorization, permission revocation during capture, overlapping speakers and distant background noise remain untested.

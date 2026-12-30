@@ -1,8 +1,10 @@
-# Jarvis · macOS 开发指南
+# Jarvis · macOS development guide
 
-## 从源码运行
+[简体中文](MACOS_DEVELOPMENT.zh-CN.md) · [Documentation](README.md)
 
-准备 Node.js 24、npm、Rust stable、Xcode 命令行工具及 PostgreSQL 18 命令行程序。确认 `cargo`、`initdb`、`pg_ctl`、`createdb`、`psql` 在 PATH。以下命令从源码根目录执行，使用本地 Tauri CLI。
+## Run from source
+
+Install Node.js 24, npm, stable Rust, Xcode Command Line Tools and PostgreSQL 18 command-line utilities. Check that `cargo`, `initdb`, `pg_ctl`, `createdb` and `psql` are on PATH. Run these commands from the repository root with the local Tauri CLI.
 
 ```zsh
 npm ci
@@ -12,92 +14,92 @@ npm run desktop:icons
 npm run desktop:dev
 ```
 
-独立源码检出没有外层工具链时，自动使用 `~/Library/Application Support/app.latent.desktop.dev/launcher/` 保存开发环境。开发配置不需要事先构建正式版或准备生产数据库。新机器每次打开终端时要保证 Tauri CLI 在 PATH。
+Standalone checkouts without the outer toolchain keep the development environment under `~/Library/Application Support/app.latent.desktop.dev/launcher/`. You can start without a release build or production database. Make sure every new shell can find the Tauri CLI on PATH.
 
-| 操作 | 从源码根目录运行 |
+| Action | Run from the repository root |
 | --- | --- |
-| 启动 | `npm run desktop:dev` |
-| 查看状态 | `npm run desktop:dev:status` |
-| 停止 | `npm run desktop:dev:stop` |
+| Start | `npm run desktop:dev` |
+| Status | `npm run desktop:dev:status` |
+| Stop | `npm run desktop:dev:stop` |
 
-保留启动终端，使用另一终端检查状态。⌘Q 退出开发版，红色关闭按钮只隐藏窗口。
+Keep the launch terminal open and check status from another terminal. Press ⌘Q to quit Jarvis Dev. The red close button hides the window.
 
-### 首次打开文档和设置
+### Opening documents and settings for the first time
 
-热开发服务器按路由编译。第一次显示工作区后，服务器会在后台依次准备文档和设置弹窗。看到发往本机 `/w/~/~` 和 `/w/~/settings` 的两个 HEAD 请求属于正常情况。占位路径不对应用户笔记。打开文档仍会检查权限并读取当前内容。首次编译期间点击仍可能要等待，站内响应测试见桌面性能记录。
+The development server compiles routes on demand. After showing the workspace it prepares the document and settings dialogs in sequence. Expect local HEAD requests to `/w/~/~` and `/w/~/settings`. These placeholder routes contain no user notes. Opening a document still checks permissions and reads current content. The first compilation may delay a click. See the desktop performance notes for response tests.
 
-## 开发和验收
+## Development and verification
 
-- **页面与交互**　编辑 `src/app`、`src/components` 或 CSS，保存后观察窗口。React Fast Refresh 通常保留组件状态。混合导出、服务端模块、布局或配置变化可能引发整页重载。换页和重启前先等编辑器显示 Saved。
-- **原生功能**　修改 `src-tauri/src/*.rs` 会触发 Tauri 增量编译和窗口重启。用开发窗口核对菜单、快捷键、标题栏和拖动。开发版把 **Jarvis Dev** 标在标签栏右侧，便于区分。macOS 的三个窗口按钮和标签页共用顶部一行。拖动这一行的空白处即可移动窗口，包括侧栏开关和收件箱之间的空白。双击空白可以放大或还原窗口。按钮、标签和侧栏分隔线保留各自的操作。用 `⌘+` 或 `⌘=` 放大界面，`⌘-` 缩小，`⌘0` 重置。用 `⌃⌘F` 切换全屏，`⌘F` 在当前页面查找。热开发环境关闭 Next.js 的浮动状态按钮，构建错误仍会正常显示。浏览器可辅助检查布局，无法覆盖原生能力。
-- **数据库**　开发启动器只运行 `prisma migrate deploy`。修改模型时在独立开发库中生成、审阅并保留追加迁移，运行 `npm run` 查看仓库脚本，更新 Client 后重启。不要对正式工作区执行 `db push`、`migrate reset` 或 seed。开发库备份用 PostgreSQL 工具。开发版禁用面向内嵌数据库的重启与备份菜单。
-- **打包行为**　正式版的 macOS helper、内嵌 PGlite、启动握手、退出清理和安装资源需要单独验证。开发窗口没有启动这些组件。
+- **Pages and interactions.** Edit `src/app`, `src/components` or CSS and watch the window after saving. React Fast Refresh usually preserves component state. Mixed exports, server modules, layouts and configuration changes can cause a full reload. Wait for Saved before navigating or restarting.
+- **Native features.** Changes to `src-tauri/src/*.rs` trigger incremental Tauri compilation and reopen the window. Verify menus, shortcuts, title bar and dragging in the window marked **Jarvis Dev** on the right of the tab bar. The macOS window controls share a row with tabs. Drag any empty space, including the gap between the sidebar toggle and inbox, to move the window. Double-click empty space to zoom or restore. Buttons, tabs and the sidebar divider retain their actions. Zoom in with `⌘+` or `⌘=`, out with `⌘-` and reset with `⌘0`. Toggle full screen with `⌃⌘F` and find on the page with `⌘F`. Development hides the floating Next.js indicator while keeping build errors visible. Browser checks cover layout only.
+- **Database.** The launcher runs only `prisma migrate deploy`. Generate, review and retain additive migrations in an isolated development database. Run `npm run` to list scripts and restart after updating the client. Never run `db push`, `migrate reset` or seeds on a production workspace. Use PostgreSQL tools for development backups. Embedded database restart and backup menus are disabled in development.
+- **Packaged behavior.** Test the macOS helper, embedded PGlite, startup handshake, shutdown cleanup and installed resources separately. The development window runs none of these components.
 
-就绪检查可以用 `curl --noproxy '*' -fsS http://127.0.0.1:3200/api/health`。预期返回 `{"ok":true,"db":"up"}`。继续确认首页进入工作区并能打开页面。验证热更新时可临时修改一段文案，在不手动刷新的情况下查看开发窗口，再恢复原文。Rust 修改后检查窗口自动重开，确认地址仍为 3200。
+Run `curl --noproxy '*' -fsS http://127.0.0.1:3200/api/health` and expect `{"ok":true,"db":"up"}`. Confirm that Home enters the workspace and opens a page. To check hot reload, temporarily change a label, observe the window without refreshing and restore the text. After a Rust change verify automatic reopening on port 3200.
 
-## 代码和数据边界
+## Code and data boundaries
 
-| 项目 | 开发版 | 已安装正式版 |
+| Item | Development | Installed release |
 | --- | --- | --- |
-| 标识 | `app.latent.desktop.dev` | `app.latent.desktop` |
-| 服务 | `next dev --turbopack`，`127.0.0.1:3200` | 独立 `jarvis-node` helper，动态回环端口 |
-| 数据库 | PostgreSQL，`127.0.0.1:55485`，库名 `latent_dev` | 默认内嵌 PGlite |
-| 数据目录 | 开发目录 `~/Library/Application Support/app.latent.desktop.dev/launcher/`，数据库在 `pg/`，附件在 `data/uploads/` | `~/Library/Application Support/app.latent.desktop/` |
-| 构建缓存 | `.next-dev/`，`src-tauri/target/debug/` | `.next/`，`src-tauri/target/release/` |
+| Identifier | `app.latent.desktop.dev` | `app.latent.desktop` |
+| Service | `next dev --turbopack` at `127.0.0.1:3200` | Separate `jarvis-node` helper on a dynamic loopback port |
+| Database | PostgreSQL at `127.0.0.1:55485`, database `latent_dev` | Embedded PGlite by default |
+| Data | `~/Library/Application Support/app.latent.desktop.dev/launcher/` with database in `pg/` and attachments in `data/uploads/` | `~/Library/Application Support/app.latent.desktop/` |
+| Build cache | `.next-dev/`, `src-tauri/target/debug/` | `.next/`, `src-tauri/target/release/` |
 
-[启动器](../scripts/desktop/dev.mjs) 负责检查端口、准备开发数据库、启动 Next 并等健康检查通过，然后运行 Tauri。它使用 [开发配置](../src-tauri/tauri.dev.conf.json)，覆盖默认的 beforeDevCommand，避免重复启动 Next。开发配置的窗口数组完整声明了 macOS 标题栏和最小尺寸。
+The [launcher](../scripts/desktop/dev.mjs) checks ports, prepares the development database, starts Next, waits for a healthy response and runs Tauri. The [development configuration](../src-tauri/tauri.dev.conf.json) overrides beforeDevCommand to avoid starting Next twice. Its window array specifies the macOS title bar and minimum dimensions.
 
-[原生入口](../src-tauri/src/lib.rs) 在 dev 构建和开发标识同时匹配时保留 devUrl。[Cargo 运行脚本](../scripts/desktop/run-jarvis-dev) 只把调试二进制和图标放入临时 macOS 应用目录，保持 Tauri 对进程的监控。Rust 源码变化时 Next 和 Postgres 无需重启。正式构建使用 [macOS 配置](../src-tauri/tauri.macos.conf.json) 内的后台 helper。
+The [native entry point](../src-tauri/src/lib.rs) keeps devUrl when both the development build and identifier match. The [Cargo runner](../scripts/desktop/run-jarvis-dev) places only the debug binary and icon in a temporary macOS app bundle so Tauri can monitor the process. Rust edits leave Next and Postgres running. Release builds use the background helper in the [macOS configuration](../src-tauri/tauri.macos.conf.json).
 
-浏览器打开 [开发地址](http://127.0.0.1:3200/) 会访问同一开发库。旧的 3412 网页预览使用另一套数据库和构建。不要把免登录开发服务暴露到本机以外。密钥由启动器在本机生成，勿将它们放进源码、终端输出、截图或提交记录。
+The [development URL](http://127.0.0.1:3200/) in a browser shares the development database. The legacy preview on port 3412 uses a separate database and build. Keep the login-free service local. The launcher generates secrets locally. Keep them out of source, terminal output, screenshots and commits.
 
-### 网页书签
+### Web bookmarks
 
-在空白段落粘贴网址后选「书签」，或在已有卡片的更多菜单中选「更新预览」。桌面端会检查当前页面的写入权限，再读取公开网页。标题和摘要先返回，图标和封面缩小后保存在同一工作区。普通链接和重开已有笔记不会触发书签解析。网页要求登录、禁止访问或没有图片时，仍可点击原网址。
+Paste a URL in an empty paragraph and choose Bookmark, or refresh the preview from an existing card’s menu. Desktop checks page write access before fetching the public page. Title and summary arrive first. Resized icons and covers are saved in the workspace. Ordinary links and reopening notes do not trigger bookmark parsing. The original URL remains clickable if login is required, access is denied or images are unavailable.
 
-当系统只为公开域名返回 `198.18.0.0/15` 代理占位地址时，桌面书签会向[阿里公共 DNS](https://alidns.com/) 查询该域名的 IPv4 地址。该查询只包含域名和记录类型。返回的地址和所有跳转仍需通过公网地址检查。启动时设置 `LATENT_BOOKMARK_DNS_FALLBACK=0` 可关闭这项补查。离线复测见书签回归。
+If the system returns only proxy placeholders in `198.18.0.0/15` for a public domain, desktop bookmarks request IPv4 addresses from [AliDNS](https://alidns.com/). The query includes only domain and record type. Returned addresses and redirects still require public address checks. Set `LATENT_BOOKMARK_DNS_FALLBACK=0` at launch to disable this fallback. See the bookmark regression tests for offline checks.
 
-## Jarvis 图标和对话动效
+## Jarvis icons and chat animation
 
-[头像的 SVG 路径](../src/components/brand/jarvis-mark.tsx)同时用于应用图标、编辑器和对话。修改路径后在源码目录运行 `npm run desktop:icons`，重新生成启动页、浏览器图标和桌面资源。菜单栏使用透明的单色图，Dock 使用有留白的彩色图。应用标识符和数据目录沿用原值。
+The app icon, editor and chat share the [avatar SVG paths](../src/components/brand/jarvis-mark.tsx). After editing them run `npm run desktop:icons` from the repository root to regenerate the launch screen, browser icons and desktop assets. The menu bar uses a transparent monochrome image and the Dock uses a padded color icon. App identifiers and data directories stay unchanged.
 
-右下角的 Jarvis、对话栏头像和欢迎页头像在待机时轻轻呼吸、转头、眨眼。发出问题后进入思考状态，工具调用期间扫读，输出文字时切换口型，成功后点头一次。停止或失败时回到待机。关闭对话栏后右下角的头像继续反映当前任务。开启系统「减少动态效果」时保持静止。
+The lower-right, chat and welcome avatars breathe, turn and blink while idle. They think after a question, scan during tool calls, move their mouths during output and nod once on success. Stopping or failing restores idle state. The lower-right avatar still reflects tasks when chat closes. Reduce Motion keeps it still.
 
-展开对话中的活动记录，可以查看 Codex 公开进度、可用的思考摘要、工具名、目标、耗时和结果数量。摘要是否返回由模型决定。保存后的对话默认收起记录，点用时可再次展开。具体范围见[数据边界](AI-BOUNDARIES.md)。
+Expand chat activity to see public Codex progress, available reasoning summaries, tool names, targets, elapsed time and result counts. Summary availability depends on the model. Saved chats collapse activity by default. Click elapsed time to expand. See [data boundaries](AI-BOUNDARIES.md).
 
-独立构建后运行 `npm run desktop:benchmark -- --jarvis` 和 `npm run desktop:benchmark -- --jarvis --webkit`。两项测试在一次性工作区模拟返回事件，检查收起和展开、头像动作、停止、减少动态效果、分段摘要与历史记录。测试拦截模型请求。
+After a standalone build run `npm run desktop:benchmark -- --jarvis` and `npm run desktop:benchmark -- --jarvis --webkit`. Both intercept model requests and simulate events in disposable workspaces to check collapsing, expansion, animation, stopping, reduced motion, segmented summaries and history.
 
-## 完全退出后重新打开
+## Reopen after quitting
 
-用 ⌘Q 退出，再从外层入口打开开发版。开发启动器先准备服务和编译环境，窗口出现后由本机服务提供[启动页面](../src/app/api/desktop/launch/[file]/route.ts)。打包的应用从[内置启动页](../src-tauri/dist/index.html)开始，等待内嵌服务完成就绪握手。打包版和开发版都只在首次进入工作区时显示动画。点红色按钮隐藏窗口再从 Dock 恢复、重载、打开新页和切换标签都不重播。
+Quit with ⌘Q and reopen through the development launcher. It prepares services and compilation before the local service serves the [launch page](../src/app/api/desktop/launch/[file]/route.ts) in the window. The packaged app starts from the [bundled launch page](../src-tauri/dist/index.html) and waits for the embedded service handshake. Both animate only on first workspace entry. Restoring a hidden window from the Dock, reloading, opening pages and switching tabs skip replay.
 
-[启动图案](../src/components/brand/jarvis-launch.tsx)与[动画样式](../src-tauri/dist/launch.css)在入口和工作区共用。更改头像或启动图案后，运行 `npm run desktop:icons` 更新静态入口。深浅主题跟随应用。进度按正在处理的步骤显示，首次建库、升级或开发编译需要更长时间。
+The entry screen and workspace share [launch artwork](../src/components/brand/jarvis-launch.tsx) and [animation styles](../src-tauri/dist/launch.css). Run `npm run desktop:icons` after changing the avatar or artwork. Light and dark themes follow the app. Progress reflects the active step. Initial database setup, upgrades and development compilation may take longer.
 
-进度按阶段更新，阶段间平滑移动。进入最后一步需要预加载完成，并且主页或要恢复的文档已经显示。准备失败或等待超时时会让出界面以便恢复，跳过完成动画。工作区就绪后，进度线缩成笔记标题，纸张展开，正文和待办逐笔出现。Jarvis 点头时勾选待办。收尾约 820 毫秒，点击、按键、触摸或滚动会直接进入工作区。开启系统「减少动态效果」时保留进度，省略收尾。动画只绘制图形，不创建笔记或待办。
+Progress moves smoothly between stages. The final step waits for preloading and the home page or restored document to appear. Failure or timeout yields control for recovery and skips the ending. Once ready, the line becomes a note heading, paper unfolds, text and a task appear stroke by stroke and Jarvis nods as the task is checked. Click, type, touch or scroll to skip the roughly 820 ms ending. Reduce Motion retains progress and omits the ending. The animation creates no notes or tasks.
 
-独立构建后运行 `npm run desktop:benchmark -- --launch` 和 `npm run desktop:benchmark -- --launch --webkit`，模拟启动消息并检查真实工作区交接、失败重试、恢复文档、跳过收尾及重载。另用独立测试包检查 PGlite、本机就绪握手、退出与重新打开。参见性能与验证记录。
+After a standalone build run `npm run desktop:benchmark -- --launch` and `npm run desktop:benchmark -- --launch --webkit` to simulate startup messages and check workspace handoff, retries, document restoration, skipping and reloads. Use a separate test bundle for PGlite, local readiness, quitting and reopening. See performance and verification records.
 
-## 首次启动与新手引导
+## First launch and onboarding
 
-[首次创建本机身份](../src/lib/local-workspace.ts)时，新工作区进入[四步引导](../src/components/local-guide/guide.tsx)。进度只记录已到达的步骤。关闭应用后从该步继续。跳过、按 Esc 或完成后不再自动显示。升级、导入和已有工作区的进度字段为空，本机所有者可从侧边栏左下角「？」→「新手引导」主动打开。页面深链与设置链接优先打开原目标。
+[Creating a local identity](../src/lib/local-workspace.ts) starts the [four-step guide](../src/components/local-guide/guide.tsx) in a new workspace. Only the current step persists for resuming after closing. Skipping, pressing Esc or finishing stops automatic display. Upgraded, imported and existing workspaces have a null progress field. Local owners can open the guide from the question mark at the bottom left of the sidebar. Page and settings deep links take priority.
 
-- 「保存并继续」提交称呼、工作区名称和界面语言，外观使用原有桌面主题设置。切换语言只在首次设置时同步更新同一笔事务创建、内容未变的入门笔记。
-- 练习页与批注演示只修改内存，退出即丢弃。检查 Codex 由用户主动发起，启用前不保存模型选择。已有 AI 配置，包括停用的配置，都在「设置」→「Jarvis」中管理。
-- Mac 本机工作区所有者在最后一步可以选「用 OneDrive 同步」，查看首次启用、恢复码、另一台 Mac 的连接方法和上传状态说明。点「打开同步设置」后仍需主动启用。见 [Mac 版 OneDrive 同步](ONEDRIVE.md)。
-- 参观工作区会标出当前可见的入口。完成或退出不会创建页面。选「写一篇笔记」才会新建页面，会议入口不会自动录音。
+- Save and continue submits the preferred name, workspace name and interface language. Appearance follows desktop theme settings. During initial setup only, language changes also update untouched starter notes created in the same transaction.
+- Practice pages and comment demos run in memory and disappear on exit. Users initiate Codex checks. Model selection persists only after enabling. Manage existing AI configurations, including disabled ones, in Settings → Jarvis.
+- On the last step Mac workspace owners can choose OneDrive sync to review activation, recovery codes, connecting another Mac and upload status. Opening sync settings still requires explicit activation. See [OneDrive on Mac](ONEDRIVE.md).
+- The tour highlights visible controls. Finishing or exiting creates no pages. Writing a note creates a page. Opening meetings never starts recording automatically.
 
-独立构建后在源码目录执行以下验收。脚本在一次性 PGlite 数据库上首次启动，验证中英文切换、续看与重放、拖动、改写与撤销、导览、减少动态效果以及实际去向。测试拦截模型请求，无需改动已有工作区的启动状态。
+After a standalone build run these checks from the repository root. A disposable PGlite database tests first launch, English and Chinese switching, resume and replay, dragging, rewriting and undoing, the tour, reduced motion and navigation. Model requests are intercepted. Existing onboarding state stays intact.
 
 ```zsh
 npm run desktop:benchmark -- --guide
 npm run desktop:benchmark -- --guide --webkit
 ```
 
-## 调试与测试
+## Debugging and tests
 
-公式、文档、离线依赖和命令行准备流程见[本机 LaTeX](LOCAL_LATEX.md)。在 Mac 上执行 `npm run desktop:benchmark -- --latex` 前，先准备常用宏包。测试使用独立工作区，禁止向模型发送请求。
+See [local LaTeX](LOCAL_LATEX.md) for formulas, documents, offline dependencies and CLI preparation. Prepare common packages before running `npm run desktop:benchmark -- --latex` on Mac. Use an isolated workspace and block model requests.
 
-在源码目录打开第二个终端，使用相同的工具链。
+Open a second terminal at the repository root with the same toolchain.
 
 ```zsh
 npm test -- scripts/desktop src/lib/local-mode.test.ts --maxWorkers=4
@@ -106,21 +108,21 @@ node_modules/.bin/eslint scripts/desktop/dev.mjs next.config.ts
 (cd src-tauri && cargo test --locked --lib)
 ```
 
-完整单元测试使用 `npm test -- --maxWorkers=4`。上游部分端到端脚本仍假定有登录表单、演示账户和 3200 生产服务器。运行前检查目标地址及样本，避免混用日常开发库。
+Run the full unit suite with `npm test -- --maxWorkers=4`. Some upstream end-to-end scripts expect login forms, demo accounts and a production server on port 3200. Check targets and fixtures first to protect the everyday development database.
 
-| 现象 | 先检查 |
+| Symptom | First checks |
 | --- | --- |
-| 终端提示端口占用 | `npm run desktop:dev:status` 和 `lsof -nP -iTCP:3200 -iTCP:55485 -sTCP:LISTEN`。仅停止已确认属于本项目的实例 |
-| 浏览器就绪但窗口还没出现 | 开发目录 `~/Library/Application Support/app.latent.desktop.dev/launcher/logs/tauri.log`，首次 Rust 编译完成后才会出现窗口 |
-| 修改交互图的独立 HTML 渲染器后没有变化或出现空白 | `src/lib/visuals/frame-client.ts` 和它导入的模块在启动时打包，响应头包含脚本的校验值。执行 `npm run desktop:dev:stop` 和 `npm run desktop:dev` 同步更新两者。编辑工作区里的 HTML 内容无需重启 |
-| 页面错误或保存后没有变化 | 检查窗口标题、终端启动目录和 `logs/next.log`，确认开发服务运行。修改启动器、配置或依赖后完整重启开发版 |
-| 数据库连接或迁移失败 | 检查启动终端和 `logs/postgres.log`，核对 PostgreSQL 版本和端口。不要删除 `pg/`、`pg.pass` 或 `auth.secret` |
-| 原生事件、菜单或命令问题 | 看 `data/logs/jarvis.log` 和 `src-tauri/capabilities`。保留现有导航与 IPC 权限范围。调整 `tauri.dev.conf.json` 或窗口能力授权后，在开发版空闲时重启并核对原生命令 |
-| Mac 右上角没有 Jarvis 图标 | 菜单栏图标默认隐藏，可在「设置 → 偏好设置 → 桌面应用 → 在菜单栏显示 Jarvis」开启。关窗后可点 Dock 中的 Jarvis 恢复窗口。验收时区分正式版和开发版，分别检查冷启动和重新打开窗口 |
+| Port busy | Run `npm run desktop:dev:status` and `lsof -nP -iTCP:3200 -iTCP:55485 -sTCP:LISTEN`. Stop only confirmed project instances. |
+| Browser ready but no window | Check `~/Library/Application Support/app.latent.desktop.dev/launcher/logs/tauri.log`. Wait for the first Rust compilation. |
+| HTML visual renderer unchanged or blank | Startup bundles `src/lib/visuals/frame-client.ts` and its imports. Response headers include the script digest. Run `npm run desktop:dev:stop` then `npm run desktop:dev` to update both. Editing HTML content in the workspace needs no restart. |
+| Page error or saved edits missing | Check the window title, launch directory and `logs/next.log`. Confirm the development service is running. Restart fully after launcher, configuration or dependency changes. |
+| Database connection or migration failure | Check the terminal and `logs/postgres.log`, PostgreSQL version and port. Preserve `pg/`, `pg.pass` and `auth.secret`. |
+| Native events, menus or commands fail | Inspect `data/logs/jarvis.log` and `src-tauri/capabilities`. Preserve navigation and IPC permissions. After changing `tauri.dev.conf.json` or window capabilities, restart when idle and retest native commands. |
+| No menu bar icon | Hidden by default. Enable Show Jarvis in menu bar under Settings → Preferences → Desktop app. Restore a closed window from the Dock. Test cold launch and reopening separately in development and release builds. |
 
-## 构建 macOS 应用
+## Build the macOS app
 
-在源码目录执行，先停止开发服务器。构建会生成独立的 Next.js 服务并打包本机的 Node.js，确认 Node.js 是可分发的独立运行时。以下数据库地址仅供构建解析。冒烟测试使用临时空目录。
+From the repository root, stop the development server first. The build creates a standalone Next.js service and packages local Node.js. Confirm that Node.js is a redistributable standalone runtime. The database address below is for build-time parsing only. Smoke tests use an empty temporary directory.
 
 ```zsh
 npm run desktop:dev:stop
@@ -129,4 +131,4 @@ DATABASE_URL=postgresql://localhost:5432/jarvis_build tauri build --bundles app
 npm run desktop:smoke:embedded
 ```
 
-产物位于 `src-tauri/target/release/bundle/macos/Jarvis.app`。发布前请按[发布清单](RELEASING.md)验证。构建本身不会更新已安装的应用。
+The app is at `src-tauri/target/release/bundle/macos/Jarvis.app`. Follow the [release checklist](RELEASING.md) before publishing. Building leaves the installed app unchanged.

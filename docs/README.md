@@ -1,18 +1,22 @@
 # Jarvis documentation
 
-[中文介绍](../README.md) · [English overview](../README.en.md) · [Release history](../CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [Project overview](../README.md) · [Release history](../CHANGELOG.md)
 
 ## Jarvis for macOS
 
-- [OneDrive](ONEDRIVE.md) · [Cloud Agent](CLOUD_AGENT.md)
+- [Choose a model for each task](AUTO_ROUTING.md)
+- [Set up a cloud agent](CLOUD_AGENT.md)
+- [Transcribe meetings and generate summaries](LOCAL_TRANSCRIPTION.md)
+- [Write and compile LaTeX locally](LOCAL_LATEX.md)
+- [Create interactive charts and import ChatGPT conversations](INTERACTIVE_CONTENT.md)
+- [Sync and recover a workspace with OneDrive](ONEDRIVE.md)
+- [Run, test and build Jarvis on macOS](MACOS_DEVELOPMENT.md)
 
-- [Development and builds](MACOS_DEVELOPMENT.md) · [Release checklist](RELEASING.md)
-- [AI data boundaries](AI-BOUNDARIES.md) · [Model selection](AUTO_ROUTING.md)
-- [Meeting transcription](LOCAL_TRANSCRIPTION.md) · [LaTeX](LOCAL_LATEX.md) · [Interactive content](INTERACTIVE_CONTENT.md)
+[AI data boundaries](AI-BOUNDARIES.md) · [Release checklist](RELEASING.md)
 
 ## Technical reference
 
-The following engineering references include inherited Noema material. Historical screenshots, hosted deployments and other platforms do not describe the scope of the Jarvis 1.0.0 release.
+These engineering references include material inherited from Noema. Historical screenshots, hosted deployments and other platforms may differ from the current Jarvis release for Mac.
 
 ## Understand the product
 

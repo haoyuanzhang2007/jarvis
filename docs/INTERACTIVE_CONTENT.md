@@ -1,66 +1,67 @@
-# 交互图与 ChatGPT 对话迁移
+# Interactive visuals and ChatGPT imports
 
-这套功能用于桌面上的课件、笔记、会议复盘和报告。正文使用和其他编辑器块相同的本地页面存储、权限检查与历史版本。聊天和页面调用同一组渲染器。
+[简体中文](INTERACTIVE_CONTENT.zh-CN.md) · [Documentation](README.md)
 
-## 操作
+Use interactive blocks in slides, notes, meeting reviews and reports on desktop. They share local page storage, permission checks and version history with other editor blocks. Chat and pages use the same renderers.
 
-- 在页面输入 `/交互` 或 `/HTML`，粘贴源码、打开本地文件或尝试函数、图表、波形、轨道与流程示例。工具栏可以放大、修改源代码、复制、重置或拖动底边调整高度。拖动图内控件改变数据。移动整个块用左侧六点手柄。
-- 在侧栏询问一个有参数关系的问题，例如「用这份课件说明权重为什么会改变均方误差」。AI 会优先考虑能解释因果关系的控件，也能在一份报告中撰写多个交互块。用户要求纯文本、直接翻译或简单改字时应保留指定格式。可以把当前图连同调过的值插入正在编辑的页面。
-- 在聊天菜单选择「保存对话」，可新建页面或插入当前页面。选择整段对话时从本机服务读取完整消息，包含暂未显示的早期轮次。操作会把仍在当前会话缓存里的控件值一起保存。长期保留调节后的数值请保存到页面。
-- 在页面中用 `/ChatGPT`，也可从聊天菜单或设置的导入入口打开。支持复制对话、粘贴公开链接以及选择导出文件。检查轮次、公式、表格和缺失项后再保存。外部 HTML 代码示例默认保留为代码，预览时可以选择转换。插到正文的内容可以直接按 ⌘Z 撤销。
+## Getting started
 
-## 数据库里的图表与自定义视图
+- Type `/HTML` or `/交互` on a page. Paste source, open a local file or try a function, chart, waveform, orbit or flow example. Use the toolbar to enlarge, edit, copy or reset. Drag the bottom edge to resize, controls inside the visual to change data or the six-dot handle on the left to move the block.
+- Ask the sidebar about a relationship between parameters, such as “Use these slides to show how changing the weights affects mean squared error.” AI favors controls that illustrate cause and effect and can write several interactive blocks in one report. Requests for plain text, direct translation or minor edits should retain the requested format. Insert the visual with its current values into the active page.
+- Choose Save conversation in the chat menu to create a page or insert into the current one. Saving the entire conversation fetches all messages from the local service, including earlier turns outside the current view. Saving also captures control values still cached in the session. Save to a page to keep adjustments long term.
+- Type `/ChatGPT` or open the importer from chat or Settings. Paste copied conversations or public links, or choose an export file. Review turns, equations, tables and missing items before saving. External HTML examples remain code unless you convert them during preview. Undo an insertion with ⌘Z.
 
-通过数据库视图旁边的加号新建「仪表盘」或「自定义」。也可以在空段落使用 `/dashboard` 和 `/custom` 建立带对应视图的数据库。两种布局跟同一数据库的表格共用记录，复制视图不会复制页面。
+## Dashboards and custom database views
 
-- 在仪表盘点击统计数字或条形图可查看明细，点击记录进入详情。「编辑布局」允许用六点手柄移动、分隔线调宽高、组件菜单重命名、筛选、复制和移除。按方向键也能调整。编辑过程中撤销和重做只影响布局，「取消」保留原布局，「完成」保存。单个组件可以来自同一数据库内的其他视图。跨数据库组件和团队仪表盘不在当前范围。
-- 统计范围取决于已加载记录和当前视图的筛选。若还有记录未加载，页面会标明范围。在数据库底部加载更多即可更新。链接其他视图时再应用该视图的筛选和排序。
-- 自定义视图可以编辑、导入本地 HTML 或载入示例。选择字段后点击「预览」或按 ⌘ Enter。保存后关闭重开，视图根据最新记录重新运行。脚本能读取 `window.records[i].title` 和 `window.records[i].values`，字段名按同一顺序保存在 `window.columns`。数据来自显示值，每个值都是字符串。用 `textContent` 显示记录，避免把标题当成标记执行。
-- HTML 最长 64,000 个字符，最多 24 个附加字段。整个预览连同转义后的数据最多 160,000 个字符。超过时只传完整记录，并显示数量。HTML 在受限环境中执行，不具有网络、任意本地文件或直接写回数据库的权限。示例有搜索和翻页。保存的是代码和选列，临时的搜索内容不会写入记录。
-- 两种布局的「用 AI 编辑」在侧栏准备指令，补充希望的效果并发送。Codex 通过数据库工具读取与修改布局，改动可从 AI 回执撤销。脚本没有继承该权限。
+Click the plus beside database views and choose Dashboard or Custom. In an empty paragraph, `/dashboard` and `/custom` create a database with the corresponding view. Both layouts share records with the table. Duplicating a view leaves the pages shared.
 
+- Click a metric or bar to inspect records, then open a record for details. In layout editing, drag six-dot handles to move widgets and dividers to resize them. Arrow keys also work. The widget menu supports renaming, filtering, duplication and removal. Undo and redo apply only to the layout. Cancel restores the original and Done saves. Widgets can use other views in the same database. Cross-database widgets and team dashboards are outside the current scope.
+- Totals reflect loaded records and current filters. If more records exist, the page indicates coverage. Load more at the bottom to update totals. Linked views also apply their own filters and sorting.
+- Edit a custom view, import local HTML or load an example. Select fields and click Preview or press ⌘ Enter. Reopening a saved view runs it against current records. Scripts read `window.records[i].title` and `window.records[i].values`. Field names follow the same order in `window.columns`. All display values are strings. Use `textContent` so titles render as text.
+- HTML supports up to 64,000 characters and 24 additional fields. The entire preview including escaped data fits within 160,000 characters. If it would overflow, Jarvis passes only whole records and displays the count. Sandboxed HTML cannot access the network, arbitrary local files or database writes. Examples include search and pagination. Only code and selected columns persist. Temporary searches leave records unchanged.
+- Edit with AI prepares a sidebar prompt for either layout. Describe the desired result and send. Codex reads and changes layouts through database tools. Undo changes from the AI receipt. Scripts never inherit these permissions.
 
-## 为什么选 Open Intelligent UI
+## Why Open Intelligent UI
 
-[OpenAI 的工程说明](https://openai.com/index/how-we-built-intelligent-ui/) 将解释性文字与低层组件、状态和计算放在一份逐步呈现的回答中。它介绍了编译、未完成语法的处理、渲染器和独立运行环境。[产品说明](https://help.openai.com/en/articles/20001598-intelligent-ui-in-chatgpt) 描述用户能在 ChatGPT 中直接操作的界面。这些公开资料没有提供可直接挂到本地 Codex 会话上的完整原生渲染器。Jarvis 自行实现流式协议、状态保存、工具调用及沙箱。以下比较使用本地开源实现和文档，未量测付费 ChatGPT 内部引擎。
+[OpenAI’s engineering article](https://openai.com/index/how-we-built-intelligent-ui/) describes progressive answers combining explanations with low-level components, state and computation. It covers compilation, incomplete syntax, renderers and isolated runtimes. The [product guide](https://help.openai.com/en/articles/20001598-intelligent-ui-in-chatgpt) describes interfaces users can manipulate in ChatGPT. These public resources provide no complete native renderer for a local Codex session. Jarvis implements streaming, persistence, tool calls and sandboxing independently. This comparison covers local open-source implementations and documentation. It excludes the internal engines of paid ChatGPT products.
 
-| 项目 | 本地评估 | 采用方式 |
+| Project | Local evaluation | Use in Jarvis |
 | --- | --- | --- |
-| [Thesys Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui/tree/068982d3135664386641faab7f2c31feebb1969f) | 现成的 SVG、图表、滑块、按钮和变量表达式适合课件。流中可引用稍后定义的值。 | 使用其组件库和 OpenUI 语言渲染器。关闭外部媒体、链接、Markdown 和任意 HTML 入口。 |
-| [AnswerUI](https://github.com/0xcro3dile/answerui/tree/9a993359cfd01279e1f46edf15e4bddbfba7c7d2) | 流式片段和未完成表达式的处理有助于降低画面闪动。 | 采用流式源码补全思路，保留 Jarvis 的本地消息、工具和页面结构。 |
-| [Vercel json-render](https://github.com/vercel-labs/json-render/tree/0e1893d47fe889fdf0e31c567e81675104aaab00) | 结构化补丁清晰，适合组件目录固定的表单。在当前试验里需要额外定义绘制、表达式求值和输入绑定。 | 作为对照保留设计结论。 |
+| [Thesys Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui/tree/068982d3135664386641faab7f2c31feebb1969f) | SVG, charts, sliders, buttons and variable expressions suit teaching materials. Streams can reference values defined later. | Component library and OpenUI language renderer with external media, links, Markdown and arbitrary HTML disabled. |
+| [AnswerUI](https://github.com/0xcro3dile/answerui/tree/9a993359cfd01279e1f46edf15e4bddbfba7c7d2) | Handling partial expressions and streamed fragments helps reduce flicker. | Adapted the source completion approach while retaining local messages, tools and page structure. |
+| [Vercel json-render](https://github.com/vercel-labs/json-render/tree/0e1893d47fe889fdf0e31c567e81675104aaab00) | Structured patches suit forms with fixed component catalogs. This experiment required extra drawing, expression evaluation and input bindings. | Design reference for comparison. |
 
-一次可调速度的 Motion 示例，把字符串按每 8 个字符增量交给解析器，独立运行 50 次。在测试的组件配置下，OpenUI 描述长 255 字符，完整解析耗时中位数约 0.64 毫秒。json-render 对照使用 10 条补丁和 1,016 个字符，完整解析中位数约 0.14 毫秒。补丁示例只构造组件描述，没有实现等价的表达式引擎。这项测试不能用于推断最终画图速度。选择依据是表达所需的模型输出长度、可用组件和实现交互所需的额外工作。源码和许可见 [交互组件署名](../src/lib/interactive-credits.json)。
+A Motion example with adjustable speed fed the parser 8 characters at a time over 50 independent runs. With the tested components, OpenUI needed 255 characters and a median full parse of about 0.64 ms. The json-render version used 10 patches and 1,016 characters with a median of about 0.14 ms. The patches built component descriptions only and lacked an equivalent expression engine. These timings cannot predict rendering speed. The decision reflected model output length, available components and additional interaction work. See [component credits](../src/lib/interactive-credits.json) for source and licenses.
 
-[Notion 的嵌入说明](https://www.notion.com/help/embed-and-connect-other-apps) 重点是链接和第三方服务。Jarvis 另有本地 HTML、SVG 和受限 Canvas 运行环境，所以不用先把教学示例上传到外部网站。
+[Notion’s embed guide](https://www.notion.com/help/embed-and-connect-other-apps) focuses on links and third-party services. Local HTML, SVG and restricted Canvas support let Jarvis run teaching examples without uploading them.
 
-## 流式响应和保存
+## Streaming and persistence
 
-1. [提示规则](../src/lib/visuals/guide.ts) 同时用于问答、生成课件与工具写入。模型在 Markdown 中输出 `openui`、`html-live`、`svg-live`、`mermaid-live` 或 `database-live` 围栏。工具 `visual_guide` 提供可执行示例和语法检查。交互图出现时要保留单位、数据来源和文字结论。
-2. [格式校验](../src/lib/visuals/spec.ts) 将页面中的原子块存为 `interactiveVisual`。`version`、`kind`、`source`、`title`、`height` 和 `state` 是可移植字段。源码上限 160,000 个 JS 字符，状态上限 16,384 个 JS 字符。包含状态时 Markdown 使用 `latent-visual` 保留完整对象。正文的 HTML 导出会把源码转义为可展开文本，静态文件不会自行执行脚本。
-3. React 层按块区分输入状态。长时间拖动时合并更新，交互写入不逐帧污染撤销栈。聊天中的草稿值在会话被换成已保存的消息时保留。页面离开和 Agent 开始读取时会先提交待写入的值。两个窗口改动不同交互块时可以合并，同一控件出现冲突则保留草稿并提示。
-4. [OpenUI 组件](../src/components/visuals/openui-view.tsx) 不提供工具执行器。普通 HTML 和 SVG 走单独的 [静态预览页](../src/app/api/visual-frame/route.ts)。固定引导脚本由 CSP 哈希限定，使用独立来源和专用 MessagePort。用户脚本只进入 QuickJS，受限的 DOM 与 Canvas 接口负责绘图和本地事件，不能直接访问父页面、数据库、网络或文件。每个实例的 JS 堆上限为 24 MiB，初始执行、普通事件、动画帧的时间预算分别为 150、64、32 毫秒。外部 CDN、任意浏览器 API 及完整第三方网页应用超出此环境。
-5. 修改预览器后运行 `node scripts/visuals/prepare.cjs` 并重启开发服务器，使 CSP 和静态文件匹配。更新组件目录时同步运行 `node scripts/visuals/schema.mjs`，复核禁用的组件并运行相关测试。
+1. [Prompt rules](../src/lib/visuals/guide.ts) apply to answers, slide generation and tool writes. The model emits Markdown fences labeled `openui`, `html-live`, `svg-live`, `mermaid-live` or `database-live`. The `visual_guide` tool provides runnable examples and syntax checks. Include units, data sources and a written conclusion alongside visuals.
+2. [Format validation](../src/lib/visuals/spec.ts) stores atomic page blocks as `interactiveVisual`. Portable fields are `version`, `kind`, `source`, `title`, `height` and `state`. Source and state limits are 160,000 and 16,384 JavaScript characters respectively. Markdown uses `latent-visual` to preserve the full object with state. HTML export escapes source into expandable text so static exports never execute it automatically.
+3. React tracks input state per block. Long drags coalesce updates to keep individual frames out of undo history. Draft controls survive the switch to saved chat messages. Pending values flush before leaving a page or starting an agent read. Changes to separate blocks across windows can merge. Conflicting edits to one control retain the draft and prompt the user.
+4. [OpenUI components](../src/components/visuals/openui-view.tsx) expose no tool executor. HTML and SVG use a separate [static preview](../src/app/api/visual-frame/route.ts) with a CSP hash for the fixed bootstrap script, an isolated origin and a dedicated MessagePort. User scripts run only in QuickJS. Restricted DOM and Canvas interfaces support drawing and local events without direct access to the parent page, database, network or files. Each instance has a 24 MiB JS heap. Initial execution, ordinary events and animation frames have budgets of 150, 64 and 32 ms respectively. External CDNs, arbitrary browser APIs and complete third-party web apps are unsupported.
+5. After changing the previewer, run `node scripts/visuals/prepare.cjs` and restart the development server to align CSP and static files. When updating the component catalog, also run `node scripts/visuals/schema.mjs`, review disabled components and run relevant tests.
 
-## 从数据库生成联动图
+## Live database charts
 
-向侧栏或批注里的 Agent 指明表和数值口径，例如「把观测记录按地点分组，展示每组的鸟类总数，在报告里插入可以随记录更新的图。」当任务需要整张表的实时结果时，模型可先读取结构，再在聊天或页面写入 `database-live`。图示以数据库和字段 ID 关联数据，正文只保存图表配置和选项。截图和静态导出不再跟随数据库变化。
+Tell the sidebar or comment agent which table and measure to use. For example, “Group observations by location, total the birds at each site and insert a chart in the report that updates with the records.” For live results across the table, the model can inspect the schema and write `database-live` in chat or on a page. Database and field IDs link the source. The page stores chart settings and options only. Screenshots and static exports freeze the result.
 
-- 支持竖条、横条、折线、环图、饼图和单一数值。按字段分组，数值列可用求和、平均、最小、最大、中位数，记录数不要求数值列。日期可按天、周、月、季度或年汇总。
-- 读取当前用户有权查看的全部有效记录，按 1,000 条一批续读，仅查询绘图和筛选涉及的字段值。只在服务端用于筛选的单元格不会传回图表。能打开分组查看对应记录。切换页面或窗口后可重新加载。来源删除、关键字段失效或无权读取时不能依赖旧数据继续汇总。
-- 来源中的可选 `viewId` 将联动图限定为同一数据库中已保存的视图。普通筛选、嵌套条件和从图表下钻后保留的分组条件按原视图计算。表单只统计该表单的答卷。省略 `viewId` 时按整表计算。引用的视图或筛选字段失效、不受支持、读取期间发生版本变化时中止本次读取。筛选字段类型范围与图表维度相同。
-- 视图只确定统计范围，图表独立控制排序和显示。已保存的筛选会触发引用该视图的图表重新读取。临时搜索、手动勾选、抽样、预测或派生序列使用 OpenUI 等快照图并标注口径。不要把样本图当成全表汇总。
-- [配置校验](../src/lib/visuals/live-chart.ts)、[查询范围](../src/server/queries/live-chart.ts)、[Agent 写入检查](../src/server/agent/live-chart.ts)与[更新流程](../src/components/visuals/use-live-chart.ts)分别验证字段、数据可见性、来源限制和跨窗口读取。联动数据不会交给 HTML 脚本执行。
+- Choose columns, horizontal bars, lines, doughnuts, pies or one number. Group by field and aggregate numeric columns by sum, mean, minimum, maximum or median. Counts need no numeric column. Group dates by day, week, month, quarter or year.
+- Jarvis reads all active records visible to the user in batches of 1,000. Queries fetch only chart and filter fields. Cells used solely for server filtering stay on the server. Open a group to see records. Reload after switching pages or windows. If the source disappears, key fields break or access is lost, stale data cannot support further aggregation.
+- An optional `viewId` selects a saved view of the same database. Ordinary filters, nested conditions and group conditions retained after drill-down follow the view. Forms count only their own submissions. Omit `viewId` for the full table. Invalid or unsupported views or filter fields and version changes during a read abort the request. Filter fields support the same types as chart dimensions.
+- The view defines scope. Charts control ordering and display independently. Saving filters triggers a fresh read for dependent charts. Use labeled snapshots such as OpenUI for temporary searches, manual selections, samples, forecasts or derived series. Identify sample coverage explicitly.
+- [Configuration validation](../src/lib/visuals/live-chart.ts), [query scope](../src/server/queries/live-chart.ts), [agent write checks](../src/server/agent/live-chart.ts) and the [refresh process](../src/components/visuals/use-live-chart.ts) cover fields, visibility, source restrictions and cross-window reads respectively. Live data stays outside HTML scripts.
 
-## 网页对话如何迁移
+## Importing web conversations
 
-[ChatGPT 分享链接说明](https://help.openai.com/en/articles/7925741-sharing-conversations-and-scheduled-tasks-in-chatgpt) 和 [数据导出说明](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data) 分别对应两种来源。优先使用导出文件，尤其适用于长对话。需要保留一段富文本时直接粘贴通常更方便。
+See the [ChatGPT sharing guide](https://help.openai.com/en/articles/7925741-sharing-conversations-and-scheduled-tasks-in-chatgpt) and [data export guide](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data). Prefer exports for long conversations. Pasting is convenient for a short rich-text excerpt.
 
-- 在本机 Worker 里读 ZIP、分片 JSON、HTML 或文本。ZIP 仅读取已知对话文件，选中内容合计最多 512 MiB。先显示标题与消息数，选中后解析活动分支。保留可恢复的角色、正文、代码、公式、表格和图示。可见回答中带有明确匹配标记的网页引用会成为链接，实体标签保留名称。无关搜索记录、未匹配的引用元数据和隐藏内容不会进入页面。导入器不访问引用链接。不会把其他对话、隐藏推理、工具内部数据或外链附件一并写入。
-- 在本地可编辑页面中粘贴公开的 ChatGPT 分享链接，按回车或选择「嵌入 ChatGPT 对话」。选「URL」只保留链接。对话卡片保存当时能读取的全部可见消息，长对话点「展开完整对话」，查找和导出包含折叠的部分。点「查看原对话」可回到分享页。导入时可取消，完成后按 ⌘Z 可退回原链接。读取失败或单页空间不足时保留链接，超长对话可从 `/ChatGPT` 导入到新页面。
-- 分享模式只读取公开的 HTTPS 分享页。Mac 桌面版先验证工作区权限，再让独立的 WebKit 会话匿名下载固定站点上的分享页。只传入经校验的分享编号。禁用页面脚本与持久化数据，限时 15 秒，响应上限 12 MiB。网页端沿用服务端受限读取。两条路径都不借用浏览器的登录态。
-- 网页只渲染部分消息时，优先从页面随附的对话数据提取完整的可见正文。仅有占位行、正文截断、需要登录或链接失效时，不会把残缺的列表当成完整对话保存。可改用导出 ZIP 或粘贴需要的内容。
-- 2026-12-26 在隔离的 Mac 桌面测试工作区用四条公开分享链接验证。三条完成预览、保存和重开，分别为 2、196、2 条可读消息。长对话首屏只有 17 条，保存后可核对 74 条提问和 122 条回复。空行、没有可转移正文的附件等不计入消息数。第四条连续返回 HTTP 404，未创建空页，仍可在同一窗口继续导入。这是几个样例的结果，其他链接取决于分享页实际返回的内容。
-- 选择单个对话后最多处理 5,000 条消息、180 万个 JavaScript 字符和 20,000 个顶层块。保存请求的编码上限为 8 MiB。图像、附件、依赖私有运行时的 ChatGPT 原生组件可能只能保留说明或文本。
-- 新建页面时，正文含块 ID 在 2,000,000 字节以内就保留为单页。超过后自动生成带链接的目录和按顺序编号的子页，优先让问题和答复在同一页。单条消息太长时再按区块、段落、代码或表格行分割，保留交互图。整个写入在一个数据库事务内完成。若不可分割的块过大、展开后超过 24,000,000 字节或需要 40 页以上，操作会失败，请按内容分段导入。
-- 插入当前页仍是一笔可撤销编辑，要满足单页上限。超出时改用新建页面。导出本机对话从同一次数据库快照连续取回，避免保存期间其他窗口的修改造成错位。
+- A local worker reads ZIP, split JSON, HTML or text. ZIP processing reads only recognized conversation files, up to 512 MiB selected in total. Review titles and message counts before selecting the active branch to parse. Recoverable roles, text, code, formulas, tables and visuals survive. Explicit matching markers in visible replies become citation links and entities retain names. Unrelated searches, unmatched metadata and hidden content stay out. Import never follows citations or adds other conversations, hidden reasoning, internal tool data or remote attachments.
+- Paste a public ChatGPT share link on an editable local page. Press Return or choose Embed ChatGPT conversation. Choose URL to keep just the link. The card saves every visible message available at import. Expand long conversations to read them. Search and export include collapsed sections. Open the original to revisit the share page. Cancel during import or press ⌘Z afterwards to restore the link. Failed reads or insufficient space leave the link intact. Use `/ChatGPT` to import long threads into a new page.
+- Sharing accepts only public HTTPS share pages. The Mac app checks workspace permissions and passes only a validated share ID to an anonymous, isolated WebKit session on a fixed host. Scripts and persistent storage are disabled. Limits are 15 seconds and 12 MiB. The web version uses restricted server fetching. Neither path uses browser login sessions.
+- When the page renders only some messages, the importer first reads embedded conversation data for complete visible text. Placeholder rows, truncated text, login requirements or expired links prevent saving a partial list as complete. Try the ZIP or paste the desired content.
+- On 2026-12-26 an isolated Mac workspace tested four public links. Three previewed, saved and reopened with 2, 196 and 2 readable messages. Only 17 initially appeared in the long thread. The saved result contained 74 questions and 122 replies. Blank rows and attachments without transferable text were excluded. The fourth repeatedly returned HTTP 404. No empty page appeared and the same window remained usable. Other links depend on the returned content.
+- Each selected conversation supports 5,000 messages, 1.8 million JavaScript characters and 20,000 top-level blocks. Encoded save requests have an 8 MiB limit. Images, attachments and native ChatGPT components requiring private runtimes may retain only descriptions or text.
+- A new page holds up to 2,000,000 bytes including block IDs. Larger imports create a linked index and numbered subpages, keeping questions with replies where possible. Oversized messages split by block, paragraph, code or table row while preserving visuals. One database transaction covers the entire write. Import in sections if an indivisible block is too large, expanded content exceeds 24,000,000 bytes or more than 40 pages are needed.
+- Inserting into the current page is one undoable edit subject to the single-page limit. Create a new page for larger imports. Local conversation exports read consecutive batches from one database snapshot so concurrent edits cannot shift the saved messages.
