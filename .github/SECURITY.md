@@ -8,5 +8,5 @@ Once a private channel is available, include the version, platform, impact and s
 
 - The local workspace assumes a trusted user session. Keep its service bound to loopback. Other software on the same computer may be able to reach it.
 - Back up the entire application data directory while Jarvis is closed. Restrict access to both the original and the backup.
-- AI requests, web search and bookmark previews can send content to external services. Review [data boundaries](docs/AI-BOUNDARIES.md) before using confidential material.
+- AI requests, web search and bookmark previews can send content to external services. Review [data boundaries](../docs/AI-BOUNDARIES.md) before using confidential material.
 - The v1.0.0 archive is ad hoc signed. A matching SHA-256 digest checks the bytes against the release manifest. It does not establish an Apple-verified publisher identity.

@@ -19,7 +19,7 @@ services:
       # host part binds EVERY interface of the machine, so anyone who can
       # reach the host can talk to the database - and the database holds every
       # workspace's content, password hashes and token hashes. Keep it on
-      # 127.0.0.1 (see SECURITY.md).
+      # 127.0.0.1 (see .github/SECURITY.md).
       - "127.0.0.1:5433:5432"
     volumes:
       - latent-db-data:/var/lib/postgresql/data

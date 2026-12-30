@@ -1,6 +1,6 @@
 # Jarvis documentation
 
-[简体中文](README.zh-CN.md) · [Project overview](../README.md) · [Release history](../CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [Project overview](../README.md) · [Release history](CHANGELOG.md)
 
 ## Jarvis for macOS
 

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/Jarvis-1.5.1-macOS-arm64.zip"><strong>Download ↓</strong></a> ·
   <a href="docs/README.md">Docs</a> ·
-  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="docs/CHANGELOG.md">Changelog</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
@@ -37,7 +37,7 @@ Connect Codex in Settings to ask about pages or attachments. To edit a passage, 
 
 ## Write and organize
 
-Pages and attachments live on your Mac. You can write, search and manage records offline. Jarvis aims to match Notion’s core editing and database interactions 1:1. [Independent project notice](#notice)
+Pages and attachments live on your Mac. You can write, search and manage records offline. Jarvis draws inspiration from Notion’s editing and database workflows while maintaining its own implementation and identity. [Independent project notice](#notice)
 
 <table>
   <tr>
@@ -157,10 +157,10 @@ npm run desktop:dev
 
 </details>
 
-[Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/haoyuanzhang2007/jarvis/issues/new/choose) · [Security](SECURITY.md) · [MIT license](LICENSE)
+[Contributing](.github/CONTRIBUTING.md) · [Report an issue](https://github.com/haoyuanzhang2007/jarvis/issues/new/choose) · [Security](.github/SECURITY.md) · [MIT license](LICENSE)
 
 ## Notice
 
-Jarvis is maintained by [@haoyuanzhang2007](https://github.com/haoyuanzhang2007) and builds on [Noema](https://github.com/Guembri01/noema/tree/2a0bc234281426b6da471ca4a2fff6232d9dbf97) by Bilel Guembri and Wissal Ben Othmen. See [authors and contributors](AUTHORS.md).
+Jarvis is maintained by [@haoyuanzhang2007](https://github.com/haoyuanzhang2007) and builds on [Noema](https://github.com/Guembri01/noema/tree/2a0bc234281426b6da471ca4a2fff6232d9dbf97) by Bilel Guembri and Wissal Ben Othmen. See [authors and contributors](docs/AUTHORS.md).
 
 **Notion is a trademark of its respective owner.** Jarvis is an independent project with no affiliation, sponsorship, or endorsement from Notion. Its Notion-style interactions are based on publicly observable behavior. Jarvis uses no Notion source code or brand assets.

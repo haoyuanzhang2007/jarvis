@@ -591,7 +591,7 @@ LATENT_NO_EMBEDDED_DB 1 = skip PGlite and use a managed/configured database
 LATENT_ALLOW_LOOPBACK_TARGETS  1 = allow an outbound webhook to point at the
                                 loopback range (127.0.0.0/8, ::1, localhost);
                                 unset = refused (the default). The opt-in
-                                opens the loopback range only — see SECURITY.md
+                                opens the loopback range only — see .github/SECURITY.md
 ```
 
 `HOSTNAME` is **not** honoured by the desktop boot wrapper: a value inherited

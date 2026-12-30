@@ -16,10 +16,10 @@ you have contributed and are missing, open a pull request that adds you.
 
 - **Florian Reisinger**
 
-See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for how to get involved, and
+See [`CONTRIBUTING.md`](../.github/CONTRIBUTING.md) for how to get involved, and
 [`CHANGELOG.md`](./CHANGELOG.md) for what has shipped.
 
 ## Citing
 
-If you reference Jarvis in academic or technical work, [`CITATION.cff`](./CITATION.cff)
+If you reference Jarvis in academic or technical work, [`CITATION.cff`](../CITATION.cff)
 gives the metadata in the format GitHub and reference managers understand.

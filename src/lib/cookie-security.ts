@@ -10,7 +10,7 @@
  *    (`src/app/s/[token]/unlock/route.ts`) already follow. A development
  *    server runs on plain HTTP, and a browser drops a `Secure` cookie there,
  *    which would break every sign-in locally. A production deployment is
- *    expected to be served over HTTPS (`SECURITY.md`: "Serve over HTTPS, and
+ *    expected to be served over HTTPS (`.github/SECURITY.md`: "Serve over HTTPS, and
  *    keep `secure` cookies on").
  *
  *  - **the `__Host-` prefix** binds a cookie to the exact host that set it: a

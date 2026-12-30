@@ -10,7 +10,7 @@
 
 - Drag one or more blocks with a live preview, an insertion line and persistent selection.
 - Save articles and shared conversations to the shelf and search their contents.
-- Sync a workspace with [OneDrive](docs/ONEDRIVE.md) or configure a [Cloud Agent](docs/CLOUD_AGENT.md).
+- Sync a workspace with [OneDrive](ONEDRIVE.md) or configure a [Cloud Agent](CLOUD_AGENT.md).
 - Load long documents in sections and export PDFs with bundled CJK fonts.
 
 ## [1.0.0](https://github.com/haoyuanzhang2007/jarvis/releases/tag/v1.0.0) · 2026-12-27

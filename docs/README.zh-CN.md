@@ -1,6 +1,6 @@
 # Jarvis 文档
 
-[English](README.md) · [项目介绍](../README.zh-CN.md) · [更新记录（英文）](../CHANGELOG.md)
+[English](README.md) · [项目介绍](../README.zh-CN.md) · [更新记录（英文）](CHANGELOG.md)
 
 ## Mac 版 Jarvis 使用与开发指南
 

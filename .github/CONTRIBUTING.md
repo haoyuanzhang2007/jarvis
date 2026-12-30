@@ -1,6 +1,8 @@
 # Contributing to Jarvis
 
-Jarvis targets the local macOS workspace. Start with the [macOS guide](docs/MACOS_DEVELOPMENT.md) and use Jarvis Dev with disposable data. Leave the installed app, its data directory and any other local servers alone.
+Jarvis targets the local macOS workspace. Start with the [macOS guide](../docs/MACOS_DEVELOPMENT.md) and use Jarvis Dev with disposable data. Leave the installed app, its data directory and any other local servers alone.
+
+Please follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Before opening a pull request
 
@@ -18,6 +20,6 @@ npm test -- --maxWorkers=4
 (cd src-tauri && cargo test --locked --lib)
 ```
 
-The optional local hook runs the metadata and secret checks. Enable it per clone with `git config core.hooksPath .githooks`. The checks are also defined in [the CI workflow](.github/workflows/ci.yml).
+The optional local hook runs the metadata and secret checks. Enable it per clone with `git config core.hooksPath .githooks`. The checks are also defined in [the CI workflow](../.github/workflows/ci.yml).
 
-Keep credentials, personal notes, attachments, local databases and generated builds out of Git. Use the [security policy](SECURITY.md) for sensitive reports. Contributions are covered by the [MIT license](LICENSE).
+Keep credentials, personal notes, attachments, local databases and generated builds out of Git. Use the [security policy](SECURITY.md) for sensitive reports. Contributions are covered by the [MIT license](../LICENSE).

@@ -18,7 +18,7 @@ import { appVersion } from "@/lib/runtime-mode";
  * Credits belong where the person *using* the app can see them, not only where
  * someone browsing the repository can: a bundled installer has no README next to
  * it. The values come from `@/lib/project-info`, which is also what the
- * repository's `LICENSE`, `AUTHORS.md` and `package.json` describe, so the two
+ * repository's `LICENSE`, `docs/AUTHORS.md` and `package.json` describe, so the two
  * cannot disagree.
  *
  * The version is read through `appVersion()`: the shell's own value in the

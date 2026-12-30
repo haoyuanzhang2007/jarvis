@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/haoyuanzhang2007/jarvis/releases/download/v1.5.1/Jarvis-1.5.1-macOS-arm64.zip"><strong>下载 Mac 版 ↓</strong></a> ·
   <a href="docs/README.zh-CN.md">文档</a> ·
-  <a href="CHANGELOG.md">更新记录</a> ·
+  <a href="docs/CHANGELOG.md">更新记录</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -37,7 +37,7 @@
 
 ## 写作与整理
 
-页面和附件保存在你的 Mac 上。断网后仍可写作、检索和管理数据库。Jarvis 以 1:1 还原 Notion 的核心编辑和数据库交互为目标。[独立项目声明](#声明)
+页面和附件保存在你的 Mac 上。断网后仍可写作、检索和管理数据库。Jarvis 在文本编辑和数据库操作上借鉴了 Notion 的设计思路，同时坚持独立开发，保留自己的产品风格。[独立项目声明](#声明)
 
 <table>
   <tr>
@@ -157,10 +157,10 @@ npm run desktop:dev
 
 </details>
 
-[贡献指南](CONTRIBUTING.md) · [反馈问题](https://github.com/haoyuanzhang2007/jarvis/issues/new/choose) · [安全政策](SECURITY.md) · [MIT 许可证](LICENSE)
+[贡献指南](.github/CONTRIBUTING.md) · [反馈问题](https://github.com/haoyuanzhang2007/jarvis/issues/new/choose) · [安全政策](.github/SECURITY.md) · [MIT 许可证](LICENSE)
 
 ## 声明
 
-Jarvis 由 [@haoyuanzhang2007](https://github.com/haoyuanzhang2007) 维护，基于 Bilel Guembri 和 Wissal Ben Othmen 开发的 [Noema](https://github.com/Guembri01/noema/tree/2a0bc234281426b6da471ca4a2fff6232d9dbf97)。详见[作者与贡献者](AUTHORS.md)。
+Jarvis 由 [@haoyuanzhang2007](https://github.com/haoyuanzhang2007) 维护，基于 Bilel Guembri 和 Wissal Ben Othmen 开发的 [Noema](https://github.com/Guembri01/noema/tree/2a0bc234281426b6da471ca4a2fff6232d9dbf97)。详见[作者与贡献者](docs/AUTHORS.md)。
 
 **Notion 商标归其权利人所有。** Jarvis 是独立项目，与 Notion 无隶属或合作关系，也未获得其赞助或背书。与 Notion 相似的交互基于公开可观察的产品行为实现，未使用 Notion 的源代码或品牌素材。

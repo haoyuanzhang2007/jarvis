@@ -8,7 +8,7 @@
  * is local — a repository cannot version it — and `git commit --no-verify`
  * skips the hook anyway. The hook was therefore never the boundary, but the
  * documentation called it a "gate" and left the activation step out of
- * `CONTRIBUTING.md`, the file a contributor reads before their first commit.
+ * `.github/CONTRIBUTING.md`, the file a contributor reads before their first commit.
  *
  * The rules:
  *
@@ -24,7 +24,7 @@
  *      versioned (tracked by git) and executable, it must run both checks, and
  *      it must fail the commit when a check fails.
  *   3. **The activation is documented where a contributor looks.**
- *      `CONTRIBUTING.md` must carry the exact command
+ *      `.github/CONTRIBUTING.md` must carry the exact command
  *      `git config core.hooksPath .githooks` and name the workflow that
  *      enforces the check. Without the command the statement is not
  *      actionable, and a reader cannot tell an opt-in from a boundary.
@@ -413,9 +413,9 @@ function main() {
   }
 
   // 3. The activation is documented where a contributor looks.
-  const problems = auditDocs(readFileSync(join(ROOT, "CONTRIBUTING.md"), "utf8"));
-  if (problems.length === 0) ok("CONTRIBUTING.md documents the activation and names the CI workflow");
-  else for (const problem of problems) fail(`CONTRIBUTING.md ${problem}`);
+  const problems = auditDocs(readFileSync(join(ROOT, ".github/CONTRIBUTING.md"), "utf8"));
+  if (problems.length === 0) ok(".github/CONTRIBUTING.md documents the activation and names the CI workflow");
+  else for (const problem of problems) fail(`.github/CONTRIBUTING.md ${problem}`);
 
   // The local status: reported, never enforced.
   const hooksPath = localHooksPath();

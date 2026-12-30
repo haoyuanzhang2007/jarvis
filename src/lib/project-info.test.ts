@@ -11,7 +11,7 @@ import {
 
 /**
  * The About box and the landing footer read their credits from this module, and
- * the repository states them again in `LICENSE`, `AUTHORS.md`, `CITATION.cff`
+ * the repository states them again in `LICENSE`, `docs/AUTHORS.md`, `CITATION.cff`
  * and `package.json`. Two copies of a credit line is exactly how one of them
  * ends up missing a name, so the copies are compared here rather than trusted.
  */
@@ -43,7 +43,7 @@ describe("project info", () => {
   });
 
   it("names the authors in the files that credit them", () => {
-    for (const file of ["AUTHORS.md", "LICENSE"]) {
+    for (const file of ["docs/AUTHORS.md", "LICENSE"]) {
       const source = read(file);
       for (const author of PROJECT_AUTHORS) {
         expect(source, `${file} must credit ${author}`).toContain(author);

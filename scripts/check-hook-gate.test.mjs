@@ -4,12 +4,12 @@
 // is a setting of the clone, and a repository cannot version it — and
 // `git commit --no-verify` skips it. The hook was never the check, but the
 // documentation called it a "gate" and left the activation step out of
-// CONTRIBUTING.md, so a contributor had no way to tell an opt-in from a
+// .github/CONTRIBUTING.md, so a contributor had no way to tell an opt-in from a
 // boundary.
 //
 // The gate: `scripts/check-hook-gate.mjs`. It asserts that CI enforces the
 // two checks the hook runs, that the hook stays an opt-in convenience that
-// fails the commit when a check fails, and that CONTRIBUTING.md carries the
+// fails the commit when a check fails, and that .github/CONTRIBUTING.md carries the
 // activation command and names the workflow that enforces the check. This
 // file pins the scanner against the workflow and the hook as they are (green)
 // and against the shapes that would make the documentation a lie (red).
@@ -161,7 +161,7 @@ describe("the hook stays an opt-in convenience that fails the commit", () => {
 
 describe("the activation is documented where a contributor looks", () => {
   it("passes on the documentation in the repository", () => {
-    expect(auditDocs(read("CONTRIBUTING.md"))).toEqual([]);
+    expect(auditDocs(read(".github/CONTRIBUTING.md"))).toEqual([]);
   });
 
   it("passes on a documentation that carries the command and the workflow", () => {
