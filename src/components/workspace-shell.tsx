@@ -30,7 +30,7 @@ import {
 import { usePathname, useRouter, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { WorkspaceRouteBar, workspaceRoute } from "@/components/workspace-route";
 import { Menu, Plus, Search, X } from "lucide-react";
-import { AppendCreatedPage, VisitHistory, WorkspacePages } from "@/components/workspace-pages";
+import { AppendCreatedPage, ConfirmedPageTitle, VisitHistory, WorkspacePages } from "@/components/workspace-pages";
 import { NavHistory } from "@/components/nav-history";
 import { SidebarProvider } from "@/components/sidebar/sidebar-context";
 import type { SidebarSnapshot } from "@/lib/sidebar-tabs";
@@ -207,8 +207,28 @@ export function WorkspaceShell({
       pages: [...(previous?.base === serverTree ? previous.pages : []), page],
     })));
   }, [serverTree]);
-  const tree = useMemo(() => additions?.base === serverTree
-    ? [...serverTree, ...additions.pages] : serverTree, [serverTree, additions]);
+  // Publish only acknowledged renames while the user is still typing.
+  // Keep the active document mounted, including its IME and native undo.
+  const [renames, setRenames] = useState<{ base: typeof serverTree; names: Map<string, string> } | null>(null);
+  if (renames && renames.base !== serverTree) setRenames(null);
+  const confirmTitle = useCallback((id: string, title: string) => {
+    setRenames(previous => ({
+      base: serverTree,
+      names: new Map(previous?.base === serverTree ? previous.names : undefined).set(id, title),
+    }));
+  }, [serverTree]);
+  const names = renames?.base === serverTree ? renames.names : null;
+  const tree = useMemo(() => {
+    const pages = additions?.base === serverTree ? [...serverTree, ...additions.pages] : serverTree;
+    return names ? pages.map(page => {
+      const title = names.get(page.id);
+      return title && title !== page.title ? { ...page, title } : page;
+    }) : pages;
+  }, [serverTree, additions, names]);
+  const visibleFavorites = useMemo(() => names ? favorites.map(item => {
+    const title = names.get(item.page.id);
+    return title ? { ...item, page: { ...item.page, title } } : item;
+  }) : favorites, [favorites, names]);
   const acceptPage = local && workspace.role === "OWNER" ? appendPage : null;
   const [nativeDesktop, setNativeDesktop] = useState(false);
   const [nativeBar, setNativeBar] = useState(false);
@@ -910,6 +930,7 @@ export function WorkspaceShell({
   return (
     <VisitHistory viewId={searchParams.get("v")} key={workspace.id} openInTab={openInTab} openInPeek={openInPeek} workspaceId={workspace.id} workspacePath={overlay || route === "settings" ? null : pathname} contentPath={contentPath} pageId={pageId} meetings={meetingEvents} openTickets={openTickets}>
     <AppendCreatedPage.Provider value={acceptPage}>
+    <ConfirmedPageTitle.Provider value={local ? confirmTitle : null}>
     <CustomAgents.Provider value={agentDirectory}>
     {local&&<LocalNotices workspaceId={workspace.id} slug={workspace.slug} locale={locale} unread={inbox.badge} events={meetingEvents} prefs={notices}/>}
     <SidebarProvider local={local} key={workspace.id+":"+user.id} initial={sidebar} workspace={workspace} tree={tree} threads={chatThreads} hasTeamspaces={teamspaces.length>0} locale={locale} userId={user.id}>
@@ -962,7 +983,7 @@ export function WorkspaceShell({
           calendarFeeds={calendarFeeds}
           projects={projects}
           openTickets={openTickets}
-          favorites={favorites}
+          favorites={visibleFavorites}
           user={user}
           unreadCount={local&&!notices.badge?0:inbox.badge}
           onInbox={()=>{dismissPreview();
@@ -1226,6 +1247,7 @@ export function WorkspaceShell({
     </LocalAutofill>
     </SidebarProvider>
     </CustomAgents.Provider>
+    </ConfirmedPageTitle.Provider>
     </AppendCreatedPage.Provider>
     </VisitHistory>
   );

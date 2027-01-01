@@ -14,6 +14,8 @@ export async function checkJarvis(browser, url) {
   let escaped = 0;
   await context.route("**/*", (route) => {
     const target = new URL(route.request().url());
+    if (target.pathname === "/api/desktop/codex-status" && route.request().headers()["x-jarvis-local"])
+      return route.fulfill({ status: 204 });
     if (target.pathname === "/api/chat/stream") {
       escaped++;
       return route.abort();
@@ -114,6 +116,12 @@ export async function checkJarvis(browser, url) {
     await send("Explain the observations on this page.");
     assert.ok((await animations()).includes("jarvis-blink"));
     const timeline = page.getByTestId("chat-streaming").locator(".ai-timeline");
+    await expect.poll(() => activeAnimations(timeline)).toContain("ai-signal-beat");
+    await emit({ type: "stage", stage: { phase: "accepted", continued: true, connectionMs: 46 } });
+    await expect(timeline.locator(".ai-live-action")).toContainText("Resumed chat");
+    await emit({ type: "stage", stage: { phase: "thinking" } });
+    await expect(timeline.locator(".ai-live-action")).toContainText("Thinking");
+    await expect(timeline.locator("[data-summary]")).toHaveCount(0);
     await emit({ type: "model", decision: {
       model: "gpt-6.3-astra", effort: "low", task: "chat", origin: "default", reasons: [],
     } });
@@ -137,6 +145,7 @@ export async function checkJarvis(browser, url) {
     } });
     await activity("started");
     await phase("tool");
+    await expect.poll(() => activeAnimations(timeline)).toContain("ai-page-scan");
     assert.ok((await animations()).includes("jarvis-scan"));
     await expect(timeline.locator("[data-active] code")).toHaveText("read_page");
     await timeline.locator(".ai-timeline-toggle").click();
@@ -152,6 +161,27 @@ export async function checkJarvis(browser, url) {
     await expect(timeline.locator(".ai-tool-details")).toContainText("5 blocks");
     await expect(timeline.locator(".ai-tool-details")).toContainText("64 ms");
     await expect(timeline.locator(".ai-step-resource")).toHaveAttribute("href", "/w/personal/fieldstart");
+    const toolEvent = (name, state, elapsedMs) => emit({
+      type: "activity", event: { name, state, ...(elapsedMs !== undefined ? { elapsedMs } : {}) },
+    });
+    await timeline.evaluate(el => {
+      window.toolAnimations = [];
+      el.addEventListener("animationstart", e => window.toolAnimations.push(e.animationName));
+    });
+    // A very short local read may start and finish in a single paint.
+    await toolEvent("read_page", "started");
+    await toolEvent("read_page", "done", 7);
+    await expect.poll(() => page.evaluate(() => window.toolAnimations)).toEqual(
+      expect.arrayContaining(["ai-page-finish", "ai-draw-check"]));
+    for (const [name, animation] of [
+      ["search_pages", "ai-search"], ["query_database_rows", "ai-page-scan"], ["edit_page", "ai-write"],
+    ]) {
+      await toolEvent(name, "started");
+      await expect.poll(() => activeAnimations(timeline.locator("[data-active]"))).toContain(animation);
+      await toolEvent(name, "done", 514);
+    }
+    await expect(timeline.locator("[data-active]")).toHaveCount(0);
+    await expect.poll(() => activeAnimations(timeline)).toEqual(["ai-signal-beat", "ai-signal-beat", "ai-signal-beat"]);
     await emit({ type: "text", delta: "The morning count" });
     await phase("replying");
     assert.ok((await animations()).includes("jarvis-smile"));
@@ -187,6 +217,7 @@ export async function checkJarvis(browser, url) {
       assert.deepEqual(await animations(), []);
       await activity("started");
       await phase("tool");
+      assert.deepEqual(await activeAnimations(timeline), []);
       assert.deepEqual(await animations(), []);
       await activity("done");
       await emit({ type: "text", delta: "Stopped answer" });
@@ -231,7 +262,7 @@ export async function checkJarvis(browser, url) {
     await expect(comment.locator(".disc-send")).toBeDisabled();
     assert.equal(escaped, 0);
     assert.deepEqual(errors, []);
-    return { idle: true, tools: true, activityDetails: true, publicNotes: true, savedActivity: true, mention: true, editorMention: true, streaming: true, completion: true, collapsed: true, reducedMotion: true, cancelBeforeResponse: true, repeatedStop: true, error: true, modelCalls: escaped };
+    return { idle: true, tools: true, toolMotion: true, fastRead: true, activityDetails: true, publicNotes: true, savedActivity: true, mention: true, editorMention: true, streaming: true, completion: true, collapsed: true, reducedMotion: true, cancelBeforeResponse: true, repeatedStop: true, error: true, modelCalls: escaped };
   } finally {
     await context.close();
   }

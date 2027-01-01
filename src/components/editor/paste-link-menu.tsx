@@ -1,7 +1,6 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { AtSign, Bookmark, CodeXml, Link2, MessagesSquare, Newspaper } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   useCallback,
@@ -32,9 +31,6 @@ const labels = {
   bookmark: { en: "Bookmark", zh: "书签" },
   embed: { en: "Embed", zh: "嵌入" },
 };
-const icons = { mention: AtSign, link: Link2, bookmark: Bookmark, embed: CodeXml,
-  chatShare: MessagesSquare, xpost: Newspaper };
-
 export function PasteLinkMenu({
   editor,
   target,
@@ -165,7 +161,6 @@ export function PasteLinkMenu({
         </div>
         {styles.map((kind, i) => {
           const label = labels[kind];
-          const Icon = icons[kind];
           return (
             <button
               id={listId + "-" + kind}
@@ -180,7 +175,6 @@ export function PasteLinkMenu({
               }}
               onClick={() => pick(kind)}
             >
-              <Icon aria-hidden="true" size={16} />
               {zh ? label.zh : label.en}
             </button>
           );

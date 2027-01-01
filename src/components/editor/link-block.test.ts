@@ -26,7 +26,7 @@ describe("Link block behavior", () => {
     const doc = schema.node("doc", null, [line, p]);
     let s = EditorState.create({ doc, plugins: [history()] });
     s = s.apply(bookmarkForLine(s, 0)!);
-    expect(s.doc.firstChild?.attrs).toMatchObject({ id: "original", url: href, title: "Build a page" });
+    expect(s.doc.firstChild?.attrs).toMatchObject({ id: "original", url: href, title: "example.org" });
     expect(s.doc.lastChild).toBe(p);
     expect(s.selection.$from.parent.content.size).toBe(0);
     undo(s, tr => { s = s.apply(tr); });
@@ -75,7 +75,7 @@ describe("Link block behavior", () => {
       type: "bookmark",
       attrs: {
         id: "embed-id",
-        title: "Build a page",
+        title: "example.org",
         url: href,
         host: "example.org",
       },
@@ -102,6 +102,14 @@ describe("Link block behavior", () => {
     expect(next.doc.childCount).toBe(1);
     expect(next.doc.firstChild?.eq(tail)).toBe(true);
     expect(next.selection.from).toBe(1);
+  });
+  it("keeps explicit titles and the readable mention when using the site as a bookmark placeholder", () => {
+    const card = changeLinkStyle(state(), 0, href, origin, "bookmark", "My guide")!;
+    expect(card.doc.firstChild?.attrs.title).toBe("My guide");
+    const mention = changeLinkStyle(state(), 0, href, origin, "mention")!;
+    expect(mention.doc.firstChild?.textContent).toBe("Build a page");
+    const local = changeLinkStyle(state(), 0, "/w/personal/home", origin, "bookmark")!;
+    expect(local.doc.firstChild?.attrs.title).toBe("Jarvis");
   });
   it("uses only registry URLs for embedded content", () => {
     const s = state(true);

@@ -77,3 +77,73 @@ describe("page title editing", () => {
     expect(writer.dirty()).toBe(false);
   });
 });
+
+describe("saving a focused title", () => {
+  function field() {
+    vi.useFakeTimers();
+    const writer = pageTitleSave("旧标题");
+    const rename = vi.fn<(old: string, next: string) => Promise<boolean>>().mockResolvedValue(true);
+    const dispose = registerTitle(writer, () => writer.save(rename));
+    return {writer, rename, dispose};
+  }
+
+  it("does not save pinyin even if the user pauses, then saves one confirmed name", async () => {
+    const {writer, rename, dispose} = field();
+    try {
+      writer.edit("新");
+      await vi.advanceTimersByTimeAsync(400);
+      writer.composition(true);
+      writer.edit("新biao'ti");
+      await vi.advanceTimersByTimeAsync(2200);
+      expect(await flushTitles()).toBe(false);
+      expect(writer.receive("旧标题")).toBe(false);
+      expect(rename).not.toHaveBeenCalled();
+      writer.composition(false);
+      writer.edit("新标");
+      await vi.advanceTimersByTimeAsync(400);
+      writer.edit("新标题");
+      await vi.advanceTimersByTimeAsync(599);
+      expect(rename).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(rename.mock.calls).toEqual([["旧标题", "新标题"]]);
+      expect(titlesSaved()).toBe(true);
+      expect(await flushTitles()).toBe(true);
+      expect(rename).toHaveBeenCalledTimes(1);
+    } finally { dispose(); vi.useRealTimers(); }
+  });
+
+  it.each([true, false])("flushes only committed words on unmount (marked text %s)", async marked => {
+    const {writer, rename, dispose} = field();
+    try {
+      writer.edit("已确认");
+      if (marked) {
+        writer.composition(true);
+        writer.edit("已确认hou");
+      }
+      dispose();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rename.mock.calls).toEqual([["旧标题","已确认"]]);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(rename).toHaveBeenCalledTimes(1);
+      expect(titlesSaved()).toBe(true);
+    } finally { dispose(); vi.useRealTimers(); }
+  });
+
+  it("keeps a blank field editable during a pause and never retries a failed idle save on close", async () => {
+    const {writer, rename, dispose} = field();
+    try {
+      writer.edit("   ");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(rename).not.toHaveBeenCalled();
+      expect(writer.dirty()).toBe(true);
+      rename.mockResolvedValue(false);
+      writer.edit("保留草稿");
+      await vi.advanceTimersByTimeAsync(900);
+      expect(writer.dirty()).toBe(true);
+      writer.composition(true);
+      dispose();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(rename).toHaveBeenCalledTimes(1);
+    } finally { dispose(); vi.useRealTimers(); }
+  });
+});

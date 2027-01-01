@@ -28,6 +28,17 @@ model. Keeping pages on disk does not make these requests offline.
   capabilities. Tool calls go through the [workspace adapter](MCP.md).
   The thread cannot choose an arbitrary local path or launch a shell. Jarvis
   performs the requested writes with its own permission checks and undo journal.
+- For local sidebar chats with history enabled, a committed draft edit can
+  start one metadata check for the upcoming turn. A bodyless same-origin
+  request carries the workspace and optional conversation ID. The desktop
+  checks ownership and the enabled provider. An idle thread can check itself,
+  or one empty helper can wait up to 15 seconds. Draft text, pages, tools and
+  instructions stay out of this check. No turn starts. Mounting, restoring a
+  draft and unconfirmed IME candidates do not initiate a check. A subsequent
+  edit can refresh it after 15 seconds. There is no background polling.
+  Sending still checks access, budget, context and the login. A prepared model
+  and quota result expires after 12 seconds and is consumed once. Account or
+  quota notifications invalidate it. Closing the panel releases an unused helper.
 - Local sidebar follow-ups reuse the same ephemeral Codex thread in memory.
   Each turn rechecks the owner, account, limits and allowed tools. Jarvis sends
   the new request and a fresh workspace snapshot without replaying the transcript.
@@ -36,6 +47,12 @@ model. Keeping pages on disk does not make these requests offline.
   interrupted turns, missing history, restart or eviction start a fresh thread.
   Up to four idle threads are retained for 30 minutes each. Cloud jobs, selection-only
   tasks and background jobs stay separate.
+- The chat timeline accepts public progress messages, provider-prepared
+  reasoning summaries and authorised tool metadata. A reasoning status alone
+  does not generate a summary. Only the observed status, time to acceptance and
+  thread reuse flag are recorded for local connection details. Internal
+  reasoning content and raw tool arguments are never displayed or saved as
+  progress. Streamed sections and final corrections share the same local key.
 - [Routing](AUTO_ROUTING.md) can run entirely on the Mac. If the owner enables the
   secondary routing check, an uncertain decision can send up to 1,500 characters
   from the beginning of the instruction in a separate, metered model request.

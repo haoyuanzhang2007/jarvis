@@ -3,6 +3,7 @@ import { TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { MaybeRange } from "@/lib/block-selection";
 import { TAG_SEQUENCE } from "@/lib/palette";
 import { selectedBlocks } from "./block-commands";
+import { changeRows, MarqueeRows } from "./marquee-rows";
 
 type ColorKind = "text" | "highlight" | "background";
 type Hue = (typeof TAG_SEQUENCE)[number];
@@ -52,8 +53,10 @@ export function repeatPaint(
   const tr = closeHistory(state.tr);
   const { selection, schema } = state;
   const { kind, hue } = paint;
+  if (selection instanceof MarqueeRows && kind === "background")
+    return changeRows(state, selection, { color: hue });
   const run =
-    range || !(selection instanceof TextSelection)
+    !(selection instanceof MarqueeRows) && (range || !(selection instanceof TextSelection))
       ? selectedBlocks(state, range)
       : null;
   if (range && !run) return null;
@@ -64,8 +67,8 @@ export function repeatPaint(
     if (run) {
       let pos = run.from;
       for (const node of run.nodes) {
-        if ("blockColor" in node.attrs)
-          tr.setNodeMarkup(pos, undefined, { ...node.attrs, blockColor: hue });
+        if ("blockColor" in node.attrs && node.attrs.blockColor !== hue)
+          tr.setNodeAttribute(pos, "blockColor", hue);
         pos += node.nodeSize;
       }
     } else if ($from.sameParent(selection.$to)) {
@@ -92,16 +95,19 @@ export function repeatPaint(
     if (from === to && $from.parent.type.allowsMarkType(mark)) {
       if (color) tr.addStoredMark(mark.create({ color }));
       else tr.removeStoredMark(mark);
-    } else
-      state.doc.nodesBetween(from, to, (node, pos, parent) => {
+    } else for (const { from: left, to: right } of
+        (selection instanceof MarqueeRows && selection.picked) || [{ from, to }])
+      state.doc.nodesBetween(left, right, (node, pos, parent) => {
+        // The payload of an imported card is not editable document prose.
+        if (!node.isText && (node.isAtom || ["xPost","chatShare"].includes(node.type.name))) return false;
         if (
           !node.isText ||
           !parent?.type.allowsMarkType(mark) ||
           node.marks.some((v) => v.type !== mark && v.type.excludes(mark))
         )
           return;
-        const start = Math.max(from, pos),
-          end = Math.min(to, pos + node.nodeSize);
+        const start = Math.max(left, pos),
+          end = Math.min(right, pos + node.nodeSize);
         const attrs = { ...mark.isInSet(node.marks)?.attrs, color };
         if (Object.values(attrs).some((v) => v != null))
           tr.addMark(start, end, mark.create(attrs));

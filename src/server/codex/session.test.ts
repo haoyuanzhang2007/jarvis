@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CODEX_DEFAULT_MODEL as model } from "@/lib/codex-model";
-import { codexStream, inspectCodex, type CodexRequest } from "./session";
+import { codexStream, inspectCodex, prepareLocal, releaseLocal, type CodexRequest } from "./session";
 import { type CodexChannel, type RpcMessage, codexErrors } from "./channel";
 
 const args = { model, input: "test question", system: "test instruction" };
@@ -252,6 +252,33 @@ describe("Codex progress shown to the user",()=>{
       { kind: "summary", id: "r-1", text: item.summary[1], replace: true },
     ]);
   });
+  it("follows section boundaries and recovers only final public commentary without replaying it as an answer", async () => {
+    const onProgress = vi.fn();
+    const item = { type: "agentMessage", phase: "commentary", id: "c", text: "读取本页。" };
+    const peer = fake({}, [
+      method("item/started", { item: { type: "reasoning", id: "r", summary: ["标题"], content: ["PRIVATE"] } }),
+      method("item/reasoning/summaryPartAdded", { itemId:"r", summaryIndex:1 }),
+      method("item/reasoning/summaryTextDelta", { itemId:"r", delta:"核对" }),
+      method("item/reasoning/textDelta", { itemId:"r", delta:"PRIVATE" }),
+      method("item/agentMessage/delta", { itemId:"c", phase:"commentary", delta:"读取" }),
+      method("item/completed", { item }),
+      delta,
+      method("turn/completed", { turn: { id: turnId, status:"completed", items: [
+        item, { ...item, id: "new", text: "已核对两页。" },
+        { type: "reasoning", id: "x", content: ["PRIVATE"] },
+        { type: "other", text: "PRIVATE", phase: "commentary" },
+      ] } }),
+    ]);
+    expect(await peer.run({ onProgress })).toBe("answer");
+    expect(onProgress.mock.calls.map(([e]) => e)).toEqual([
+      { kind:"summary", id:"r-0", text:"标题", replace:true },
+      { kind:"summary", id:"r-1", text:"核对" },
+      { kind:"update", id:"c-0", text:"读取" },
+      { kind:"update", id:"c-0", text:"读取本页。", replace:true },
+      { kind:"update", id:"new-0", text:"已核对两页。", replace:true },
+    ]);
+  });
+
   it("does not announce a model when the turn was rejected",async()=>{
     const onAccepted=vi.fn();
     const peer=fake({"turn/start":{turn:{}}});
@@ -310,7 +337,7 @@ it("reports only this turn's retries and recovery without replaying or leaking d
   const onStage=vi.fn();
   expect(await peer.run({onStage})).toBe("answer");
   expect(onStage.mock.calls.map(([s])=>s)).toEqual([
-    {phase:"checking"},{phase:"starting"},{phase:"accepted"},
+    {phase:"checking"},{phase:"starting"},{phase:"accepted",connectionMs:expect.any(Number),continued:false},
     {phase:"retrying",attempt:1},{phase:"retrying",attempt:2},{phase:"resumed"},{phase:"thinking"},
   ]);
   expect(peer.outgoing.filter(m=>m.method==="turn/start")).toHaveLength(1);
@@ -340,5 +367,127 @@ describe("local sidebar continuity", () => {
       ...(mode==="tools"?{tools:{definitions:[],call:vi.fn()}}:{})});
     expect(b.outgoing.filter(m=>m.method==="thread/start")).toHaveLength(1);
     expect(b.outgoing.at(-1)?.params?.input).toMatchObject([{text:args.input}]);
+  });
+});
+
+describe("local sidebar preflight", () => {
+  const chat = (id: string, previous: string | null = null) => ({
+    owner: id, key: id + "-chat", previous, next: previous === null ? "one" : "two",
+    scope: "local", frame: { open: "<x>", close: "</x>" }, input: "follow-up",
+  });
+  const count = (peer: ReturnType<typeof fake>, name: string) =>
+    peer.outgoing.filter(m => m.method === name).length;
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+
+  it("overlaps the checks with drafting once and verifies identity at send on both new and reused threads", async () => {
+    const peer = fake(), open = vi.fn(peer.open);
+    const first = chat("fast");
+    prepareLocal("fast", undefined, open);
+    prepareLocal("fast", undefined, open);
+    await flush();
+    expect(open).toHaveBeenCalledOnce();
+    expect(peer.outgoing.map(m => m.method)).toEqual([
+      "initialize", "initialized", "account/read", "model/list", "account/rateLimits/read",
+    ]);
+    expect(JSON.stringify(peer.outgoing)).not.toContain(args.input);
+    expect(await peer.run({ continuity: first })).toBe("answer");
+    prepareLocal("fast", first.key, open);
+    prepareLocal("fast", first.key, open);
+    await flush();
+    expect(count(peer, "turn/start")).toBe(1);
+    expect(count(peer, "account/rateLimits/read")).toBe(2);
+    const onStage = vi.fn();
+    expect(await peer.run({ continuity: chat("fast", "one"), onStage })).toBe("answer");
+    expect(onStage).toHaveBeenCalledWith({ phase: "accepted", continued: true, connectionMs: expect.any(Number) });
+    expect(open).toHaveBeenCalledOnce();
+    expect(count(peer, "thread/start")).toBe(1);
+    expect(count(peer, "account/read")).toBe(4);
+    expect(count(peer, "account/rateLimits/read")).toBe(2);
+    expect(count(peer, "turn/start")).toBe(2);
+    // A later unprepared turn cannot use an earlier result.
+    await peer.run({ continuity: chat("fast", "two") });
+    expect(count(peer, "account/rateLimits/read")).toBe(3);
+  });
+
+  it("joins a pending check with a single reader when immediately sent", async () => {
+    const peer = fake();
+    const fallback = fake();
+    prepareLocal("quick", undefined, peer.open);
+    await fallback.run({ continuity: chat("quick") });
+    expect(fallback.outgoing).toHaveLength(0);
+    expect(count(peer, "initialize")).toBe(1);
+    expect(count(peer, "account/rateLimits/read")).toBe(1);
+    expect(count(peer, "turn/start")).toBe(1);
+  });
+
+  it("keeps the blank helper separate by owner and drops a stale proxy before use", async () => {
+    const peer = fake(), other = fake(), fresh = fake();
+    peer.channel.alive = () => true;
+    prepareLocal("first", undefined, peer.open);
+    await flush();
+    await other.run({ continuity: chat("other") });
+    expect(count(other, "turn/start")).toBe(1);
+    expect(count(peer, "turn/start")).toBe(0);
+    peer.channel.alive = () => false;
+    await fresh.run({ continuity: chat("first") });
+    expect(peer.channel.close).toHaveBeenCalledOnce();
+    expect(count(fresh, "turn/start")).toBe(1);
+  });
+
+  it("rejects an account switch before sending anything from the workspace", async () => {
+    const account = { type: "chatgpt", email: "first" };
+    const peer = fake({ "account/read": { account } });
+    prepareLocal("switched", undefined, peer.open);
+    await flush();
+    account.email = "someone-else";
+    await expect(peer.run({ continuity: chat("switched") })).rejects.toMatchObject({ code: "account" });
+    expect(count(peer, "thread/start")).toBe(0);
+    expect(count(peer, "turn/start")).toBe(0);
+    expect(peer.channel.close).toHaveBeenCalledOnce();
+  });
+
+  it.each(["expired", "notified"] as const)("rechecks %s quota before the first turn", async mode => {
+    const info = { accountId: "id", ordinaryUsageAllowed: true };
+    const peer = fake({ "account/rateLimits/read": info });
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    try {
+      prepareLocal(mode, undefined, peer.open);
+      await flush();
+      info.ordinaryUsageAllowed = false;
+      if (mode === "expired") now.mockReturnValue(12_000);
+      else peer.incoming.push({ method: "account/rateLimits/updated", params: {} });
+      await expect(peer.run({ continuity: chat(mode) })).rejects.toMatchObject({ code: "limit" });
+      expect(count(peer, "account/rateLimits/read")).toBe(2);
+      expect(count(peer, "turn/start")).toBe(0);
+    } finally { now.mockRestore(); }
+  });
+
+  it("cannot send or replay a cancelled question while the helper is opening", async () => {
+    const peer = fake(), stop = new AbortController();
+    let resolve!: (value: CodexChannel) => void;
+    prepareLocal("cancelled", undefined, () => new Promise(r => { resolve = r; }));
+    const response = peer.run({ signal: stop.signal, continuity: chat("cancelled") });
+    stop.abort();
+    resolve(peer.channel);
+    await expect(response).rejects.toMatchObject({ name: "AbortError" });
+    expect(peer.outgoing).toHaveLength(0);
+    expect(peer.channel.close).toHaveBeenCalledOnce();
+  });
+
+  it("expires or releases an unused helper and never creates a thread", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const action of ["release", "timeout"]) {
+        const peer = fake();
+        prepareLocal(action, undefined, peer.open);
+        await vi.advanceTimersByTimeAsync(10);
+        releaseLocal("other");
+        expect(peer.channel.close).not.toHaveBeenCalled();
+        if (action === "release") releaseLocal(action);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(peer.channel.close).toHaveBeenCalledOnce();
+        expect(count(peer, "thread/start")).toBe(0);
+      }
+    } finally { vi.useRealTimers(); }
   });
 });

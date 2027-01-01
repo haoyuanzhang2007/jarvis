@@ -126,7 +126,18 @@ export function EditorRowChrome({
 }) {
   const visible = Boolean(state.hovered || state.focused || state.selected);
   const chrome = useRef<HTMLSpanElement>(null);
-  const [gripTip, setGripTip] = useState(false);
+  // Pointer capture starts before the drag threshold. A pending hover timer
+  // can fire while the button is held still, even if no tip was visible yet.
+  const tipBlocked = useRef(false);
+  const [tip, setTip] = useState<"grip" | "add" | null>(null);
+  function changeTip(action: "grip" | "add", open: boolean) {
+    if (!open) {
+      setTip(current => current === action ? null : current);
+      return;
+    }
+    const flags = chrome.current?.ownerDocument.body.dataset;
+    if (!tipBlocked.current && !flags?.dragging && !flags?.marquee) setTip(action);
+  }
   useEffect(() => {
     if (chrome.current) return watchRowGrip(chrome.current);
   }, []);
@@ -143,10 +154,20 @@ export function EditorRowChrome({
       data-table-handle={tableHandle || undefined}
       data-heading-level={headingLevel || undefined}
       data-chrome-visible={visible ? "true" : "false"}
+      onPointerDownCapture={() => {
+        tipBlocked.current = true;
+        setTip(null);
+      }}
+      onPointerMoveCapture={event => {
+        if (event.buttons) event.preventDefault();
+        else tipBlocked.current = false;
+      }}
+      onFocusCapture={event => {
+        if (event.target.matches(":focus-visible")) tipBlocked.current = false;
+      }}
     >
       {onMenu ? (
-        <Tooltip className="row-action-tip" open={gripTip} onOpenChange={open =>
-          setGripTip(open && !chrome.current?.ownerDocument.body.dataset.dragging)}
+        <Tooltip className="row-action-tip" open={tip === "grip"} onOpenChange={open => changeTip("grip", open)}
           delayDuration={360} sideOffset={4} disableHoverableContent label={<>
           <span><strong>{zh?"拖动":"Drag"}</strong>{zh?"以移动":" to move"}</span>
           <span><strong>{alt}{zh?" 拖动":"-drag"}</strong>{zh?"以复制":" to copy"}</span>
@@ -156,8 +177,6 @@ export function EditorRowChrome({
           className="latent-drag-handle focus-ring"
           type="button"
           aria-label={desktopLabel(locale, "Block actions")}
-          onPointerDownCapture={() => setGripTip(false)}
-          onPointerMove={event => { if (event.buttons) event.preventDefault(); }}
           onClick={(event) => {
             // Radix cancels its pending hover timer after this click. Marking
             // the click as prevented lets a late tip intercept the menu's Esc.
@@ -174,7 +193,8 @@ export function EditorRowChrome({
         </span>
       )}
       {onAdd ? (
-        <Tooltip className="row-action-tip" delayDuration={360} sideOffset={4} disableHoverableContent label={<>
+        <Tooltip className="row-action-tip" open={tip === "add"} onOpenChange={open => changeTip("add", open)}
+          delayDuration={360} sideOffset={4} disableHoverableContent label={<>
           <span><strong>{zh?"点击":"Click"}</strong>{zh?"在下方添加":" to add below"}</span>
           <span><strong>{alt}{zh?" 点按":"-click"}</strong>{zh?"在上方添加":" to add above"}</span>
         </>}>
@@ -189,7 +209,6 @@ export function EditorRowChrome({
             event.stopPropagation();
           }}
           onClick={(event) => {
-            event.preventDefault();
             event.stopPropagation();
             onAdd(event.altKey);
           }}

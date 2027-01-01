@@ -16,6 +16,39 @@ async function checkTitleReload(page, modifier) {
   page.on("request", start);
   page.on("requestfinished", finish);
   try {
+    await title.click();
+    // Exercise the unconfirmed pause and cancellation independently of blur.
+    const compose = (type, data) => title.evaluate((el, [type, data]) => {
+      el.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }));
+    }, [type, data]);
+    const current = page.locator('[data-testid="page-title-bar"] [aria-current="page"] > span.truncate').first();
+    const printTitle = page.locator("h1[data-print-title]").first();
+    const previous = await current.innerText();
+    const stableHeader = async () => {
+      await expect(current).toHaveText(previous);
+      await expect(printTitle).toHaveAttribute("data-print-title", original);
+    };
+    await compose("compositionstart", "");
+    await title.fill("mei'tuan");
+    await page.waitForTimeout(800);
+    assert.deepEqual(events, [], "A composition pause must not save pinyin");
+    await expect(title).toHaveValue("mei'tuan");
+    await stableHeader();
+    await title.fill(original);
+    await compose("compositionend", "");
+    await stableHeader();
+    await compose("compositionstart", "");
+    await title.fill("ni'hao");
+    await stableHeader();
+    await title.fill("你好 · 保持焦点");
+    await compose("compositionend", "你好 · 保持焦点");
+    await expect(current).toHaveText("你好 · 保持焦点");
+    await expect(printTitle).toHaveAttribute("data-print-title", "你好 · 保持焦点");
+    await expect.poll(() => events).toEqual(["save", "ack"]);
+    await expect(title).toBeFocused();
+    await expect(title).toHaveValue("你好 · 保持焦点");
+    await expect(page.locator("[data-tab-id]").filter({ hasText: "你好 · 保持焦点" }).first()).toBeVisible();
+    await expect(title).toBeFocused();
     for (const value of ["美团 · 校园招聘", original]) {
       events.length = 0;
       await title.fill(value);
@@ -169,7 +202,7 @@ export async function checkBookmarks(browser, url) {
     const target = route.request().postDataJSON().url;
     const refresh = target === first && requests.includes(first);
     requests.push(target);
-    if (target === stale || (target === first && requests.length === 1)) {
+    if (target === stale || target === first) {
       await new Promise((resume) => release.set(target, resume));
     }
     const name = refresh
@@ -224,26 +257,43 @@ export async function checkBookmarks(browser, url) {
     await page.keyboard.press("ArrowLeft");
     await leaveSpace();
     await paste(first);
+    const popup = page.locator(".paste-link-menu");
+    await expect(popup.getByRole("option")).toHaveText(["Mention", "URL", "Bookmark"]);
+    await expect(popup.locator("[role=option] svg")).toHaveCount(0);
+    await expect(editor).toBeFocused();
     assert.equal(requests.length, 0, "Plain paste must not contact a remote site");
     await bookmark.click();
     await expect.poll(() => release.has(first)).toBe(true);
+    const provisional = cards.first();
+    await expect(provisional).toHaveAttribute("aria-busy", "true");
+    await expect(provisional.locator(".latent-bookmark-title")).toHaveText("example.org");
+    await expect(provisional.locator(".latent-bookmark-host")).toHaveText(first);
+    await expect(provisional.locator(".latent-bookmark-host svg")).toHaveCount(0);
     await paste(second + "\r\n");
     release.get(first)();
+    release.delete(first);
     await expect(cards.first()).toContainText("Research 索引");
+    await expect(provisional).not.toHaveAttribute("aria-busy", "true");
     await expect(bookmark).toBeVisible();
     await bookmark.click();
     await expect(cards.nth(1)).toContainText("Read later");
     await expect(cards.first().locator("a")).toHaveAttribute("href", first);
     await expect(cards.first().locator(".latent-bookmark-image")).toBeVisible();
     await expect(cards.nth(1).locator("img")).toHaveCount(0);
+    await expect(cards.nth(1).locator(".latent-bookmark-site")).toBeEmpty();
+    await expect(cards.nth(1).locator(".latent-bookmark-site")).toBeHidden();
+    await expect.poll(() => cards.first().locator(".latent-bookmark-site").evaluate(el => el.offsetHeight)).toBe(21);
     for (const index of [0, 1]) {
       const layout = await cards.nth(index).evaluate((card) => {
         const rect = (selector) => card.querySelector(selector).getBoundingClientRect();
         const site = rect(".latent-bookmark-site");
         const title = rect(".latent-bookmark-title");
+        const summary = rect(".latent-bookmark-desc");
         const address = rect(".latent-bookmark-host");
-        return site.bottom <= title.top && title.bottom <= address.top &&
-          site.left === title.left && title.left === address.left;
+        const expectedTop = site.height ? 47 : 20;
+        return Math.abs(title.top - card.getBoundingClientRect().top - expectedTop) < 1 &&
+          site.bottom <= title.top && title.bottom <= summary.top && summary.bottom <= address.top &&
+          site.left === title.left && title.left === address.left && title.left === summary.left;
       });
       assert.ok(layout, "Site icon, title and URL should stack on one left edge");
     }
@@ -272,6 +322,7 @@ export async function checkBookmarks(browser, url) {
     await paste(stale);
     await bookmark.click();
     await expect.poll(() => release.has(stale)).toBe(true);
+    await expect(cards.nth(2).locator(".latent-bookmark-title")).toHaveText("example.org");
     // Playwright considers a fully transparent button visible. Confirm the
     // rendered toolbar itself before trying to click one of its controls.
     const controls = cards.nth(2).locator(".latent-bookmark-actions");
@@ -444,7 +495,12 @@ export async function checkBookmarks(browser, url) {
     await page.getByRole("menuitem", { name: "Update preview" }).hover();
     await expect(actions).toHaveCSS("opacity", "1");
     await page.getByRole("menuitem", { name: "Update preview" }).click();
+    await expect.poll(() => release.has(first)).toBe(true);
+    await expect(cards.first().locator(".latent-bookmark-host svg")).toBeVisible();
+    await expect(cards.first().locator(".latent-bookmark-title")).toHaveText("Research 索引");
+    release.get(first)();
     await expect(cards.first()).toContainText("Research updated");
+    await expect(cards.first().locator(".latent-bookmark-host svg")).toHaveCount(0);
     await expect(cards.first().locator(".latent-bookmark-image")).toHaveAttribute("src", file);
     assert.deepEqual(requests, [first, second, stale, replacement, first]);
     const note = page.url();
@@ -618,9 +674,24 @@ export async function checkBookmarks(browser, url) {
     await expect(cards).toHaveCount(3);
     await expect(cards.first()).toContainText("Research updated");
     await checkBlockGroup(page, editor, ctrl);
+
+    // A user-supplied link label must survive both parts of an automatic
+    // preview, even when the website returns a different title.
+    await editor.evaluate(root => root.editor.commands.setContent(
+      '<p><a href="https://example.org/paper">My reading list</a></p><p>After</p>',
+    ));
+    await editor.locator("p").first().click({ position: { x: 2, y: 11 } });
+    await page.keyboard.press(ctrl + "+/");
+    await menu.getByRole("menuitem", { name: "Turn into bookmark" }).click();
+    await expect(card.locator(".latent-bookmark-desc")).toHaveText("A short summary.");
+    await expect(card).not.toHaveAttribute("aria-busy", "true");
+    await expect(card.locator(".latent-bookmark-title")).toHaveText("My reading list");
+    await expect(card.getByRole("link")).toHaveAttribute("href", "https://example.org/paper");
     assert.deepEqual(errors, []);
     return {
       mixedBlockDragAndDelete: true,
+      bookmarkHostWhileLoading: true,
+      preservedLinkLabel: true,
       cards: 3,
       titleReload: true,
       dragCancel: true,

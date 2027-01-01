@@ -9,7 +9,7 @@ import {
   type AiCallUsage,
   type AiRuntimeConfig,
 } from "@/lib/ai-provider";
-import { updateSteps, type AgentStep } from "@/lib/agent-progress";
+import { observeStage, updateSteps, type AgentStep, type LocalFeedback } from "@/lib/agent-progress";
 import type { AgentStreamEvent } from "@/lib/agent-changes";
 import { linkifyReferences, type ChatReference } from "@/lib/chat-context";
 import { json, ToolError, asObject, type AgentRun } from "./common";
@@ -55,9 +55,11 @@ export async function finishReceipt(
 
 function progressLog() {
   let steps: AgentStep[] = [];
+  let feedback: LocalFeedback | undefined;
   const started = Date.now();
   return {
     received(event: AgentStreamEvent) {
+      if (event.type === "stage") feedback = observeStage(feedback, event.stage);
       if (event.type === "activity" || event.type === "progress")
         steps = updateSteps(steps, event);
     },
@@ -67,6 +69,7 @@ function progressLog() {
       );
       return {
         steps,
+        ...(feedback ? { localFeedback: feedback } : {}),
         elapsedMs: Math.max(0, Date.now() - started),
         activity: [...new Set(activity)],
       };
@@ -100,6 +103,7 @@ async function generate(
   );
   if (signal.aborted) return false;
   const model = config.model;
+  const partIds = new Map<string, string>();
   agent.run.model = model;
   const { run, tools, system, context, references } = agent;
   let answer = "";
@@ -122,7 +126,13 @@ async function generate(
         continuity: agent.continuity,
         onStage(stage) { emit({ type: "stage", stage }); },
         onProgress(event) {
-          emit({ type: "progress", event });
+          // The timeline needs stable keys, not provider item identifiers.
+          const key = event.kind + "/" + event.id;
+          const id = partIds.get(key) ?? "part-" + partIds.size;
+          partIds.set(key, id);
+          emit({ type: "progress", event: {
+            kind: event.kind, id, text: event.text, ...(event.replace ? { replace: true } : {}),
+          } });
         },
         onUsage: (usage) => {
           capturedUsage = usage;

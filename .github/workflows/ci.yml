@@ -80,12 +80,20 @@ jobs:
       - name: CSP gate
         run: node scripts/check-csp-gate.mjs
 
-      # = tsc --noEmit && eslint --quiet . && vitest run --changed --passWithNoTests
-      # Note: in CI the checkout is clean, so `vitest --changed` sees no diff and
-      # may run 0 tests; tsc + eslint still gate every push. Switching this line
-      # to `npm test` (full unit suite) is a candidate CI v2 tweak.
-      - name: check:fast
-        run: npx tsc --noEmit && npx eslint --quiet . && npm test  # full suite: --changed is vacuous on a clean checkout
+      # Whole-project analysis exceeds the runner's default 2 GiB Node heap.
+      # Run sequentially and leave the test workers on their default limits.
+      - name: TypeScript
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+        run: npx eslint --quiet .
+
+      - name: Full test suite
+        run: npm test
 
       - name: Coherence gate
         run: node scripts/check-coherence.mjs

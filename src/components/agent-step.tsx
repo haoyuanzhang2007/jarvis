@@ -1,3 +1,4 @@
+import { DUR } from "@/lib/design-tokens";
 import { ProgressEquation } from "./assistant-equation";
 import Link from "next/link";
 import { memo } from "react";
@@ -11,6 +12,7 @@ import {
   MessageSquare,
   NotebookPen,
   Paperclip,
+  PenLine,
   Search,
   SquareCheck,
   Table2,
@@ -33,6 +35,17 @@ const icons = {
   project: SquareCheck,
   page: FileText,
 };
+
+/** Pick a motion by the operation, independently of its translated caption.
+ * A read and a write on the same page should be recognisable at a glance. */
+export function operationFor(name: string) {
+  if (name.startsWith("search_") || name === "get_backlinks") return "search";
+  if (name.startsWith("query_") || name === "get_database_schema") return "query";
+  if (/^(read_|get_page|inspect_|list_)/.test(name)) return "read";
+  if (/^(edit_|update_|create_|append_|format_|insert_|transfer_|suggest_|block_manage|import_)/.test(name))
+    return "write";
+  return "call";
+}
 
 const units: Record<ActivityMeasure["unit"], [string, string]> = {
   blocks: ["block", "个内容块"],
@@ -101,19 +114,21 @@ export const AgentStepRow = memo(function AgentStepRow({
   step,
   zh,
   live,
+  writing,
   slug,
 }: {
   step: AgentStep;
   zh: boolean;
   live: boolean;
+  writing?: boolean;
   slug?: string;
 }) {
   if (step.kind !== "tool") {
     const summary = step.kind === "summary";
     const Icon = summary ? Brain : NotebookPen;
     return (
-      <li className="ai-public-step" data-summary={summary || undefined}>
-        <Icon aria-hidden />
+      <li className="ai-public-step" data-summary={summary || undefined} data-writing={writing || undefined}>
+        <span className="ai-step-icon" aria-hidden><Icon /></span>
         <div>
           <span className="ai-step-kind">
             {summary
@@ -130,12 +145,12 @@ export const AgentStepRow = memo(function AgentStepRow({
     );
   }
 
-  const Icon =
-    step.name === "search_web"
-      ? Globe
-      : step.name === "search_pages"
-        ? Search
-        : icons[agentGroup(step.name)];
+  const operation = operationFor(step.name);
+  const Icon = step.name === "search_web" ? Globe
+    : operation === "search" ? Search
+    : operation === "write" ? PenLine
+    : operation === "query" ? Table2
+    : icons[agentGroup(step.name)];
   const failed = step.state === "error";
   const active = step.state === "started" && live;
   const stopped = step.state === "started" && !live;
@@ -165,14 +180,20 @@ export const AgentStepRow = memo(function AgentStepRow({
   return (
     <li
       className="ai-tool-step"
+      data-operation={operation}
+      data-done={step.state === "done" || undefined}
+      data-quick={step.state === "done" && (step.elapsedMs ?? 0) < DUR.base || undefined}
       data-active={active || undefined}
       data-failed={failed || undefined}
       data-stopped={stopped || undefined}
     >
-      <Icon aria-hidden />
-      <div>
+      <span className="ai-step-icon" aria-hidden>
+        <Icon />
+        <i />
+      </span>
+      <div className="ai-tool-body">
         <div className="ai-tool-caption">
-          <span>{caption}</span>
+          <span className="ai-tool-verb">{caption}</span>
           {href ? (
             <Link
               className="ai-step-resource focus-ring"
@@ -187,7 +208,9 @@ export const AgentStepRow = memo(function AgentStepRow({
               {text}
             </span>
           ) : null}
-          {!active && <Status className="ai-step-status" aria-hidden />}
+          {active
+            ? <span className="ai-step-pulse" aria-hidden />
+            : <Status className="ai-step-status" aria-hidden />}
         </div>
         <div className="ai-tool-details">
           <code>{step.name}</code>

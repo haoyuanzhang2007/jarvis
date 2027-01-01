@@ -7,7 +7,7 @@ import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { extendSelection, resolveRange, selectAll, type MaybeRange } from "@/lib/block-selection";
 import { OPEN_BLOCK_MENU, pageFindAllowed, type BlockMenuRequest } from "@/lib/editor-events";
-import { editBlocks, selectedBlocks, toggleCurrentBlock, toggleSelectedBlocks, type BlockAction } from "./block-commands";
+import { editBlocks, selectedBlocks, toggleCurrentBlock, toggleRows, toggleSelectedBlocks, type BlockAction } from "./block-commands";
 import { PREVIEW_IMAGE } from "./media-insert";
 import { REPLACE_BOOKMARK } from "./bookmark-preview";
 import { continueAfterBlock } from "./line-edit";
@@ -15,6 +15,8 @@ import { separateEdit } from "./edit-history";
 import { topLevelBlockIds } from "./page-editor-blockrefs";
 import { extendListSelection, ListSelection, selectedItem } from "./list-selection";
 import { moveRow } from "./move-row";
+import { stepRows } from "./row-selection";
+import { MarqueeRows } from "./marquee-rows";
 
 export type PaintRange = (range: MaybeRange) => void;
 
@@ -57,18 +59,33 @@ function movePageCaret(view: EditorView, up: boolean, command: boolean) {
   return true;
 }
 
+// Moving a range must preserve which end Shift+Arrow adjusts. The menu
+// may supply a range independently of the current text selection.
+function reversed(first: PMNode, selection: Selection, range?: MaybeRange) {
+  return range ? range.anchorId !== range.headId && range.headId === first.attrs.id
+    : selection instanceof ListSelection && selection.anchor > selection.head;
+}
+
 /** A list's id identifies the entire list. Use the item's actual node range
  * for nested rows, so subsequent commands cannot act on its neighbours. */
-function selectRun(view: EditorView, paint: PaintRange, pos: number, count: number) {
+function selectRun(view: EditorView, paint: PaintRange, pos: number, count: number, reverse = false) {
   const { state } = view;
   const point = state.doc.resolve(pos);
   if (point.depth === 0) {
     const first = point.index();
     const start = point.nodeAfter?.attrs.id;
     const end = state.doc.maybeChild(first + count - 1)?.attrs.id;
-    if (start && end) paint({ anchorId: start, headId: end });
+    if (start && end)
+      paint(reverse ? { anchorId: end, headId: start } : { anchorId: start, headId: end });
   } else if (["listItem", "taskItem"].includes(point.nodeAfter?.type.name ?? "")) {
-    const rows = ListSelection.rows(point, point.index(), point.index() + count - 1);
+    const first = point.index(), last = first + count - 1;
+    const rows = ListSelection.rows(point, reverse ? last : first, reverse ? first : last);
+    view.dispatch(state.tr.setSelection(rows).scrollIntoView());
+  } else if (count > 1 && point.index() + count <= point.parent.childCount) {
+    // A visual move can enter an open branch. Keep its selected children
+    // without promoting the parent title to a member of the range.
+    const end = point.posAtIndex(point.index() + count);
+    const rows = MarqueeRows.between(state.doc, reverse ? end : pos, reverse ? pos : end);
     view.dispatch(state.tr.setSelection(rows).scrollIntoView());
   } else if (count === 1 && point.nodeAfter?.isBlock && NodeSelection.isSelectable(point.nodeAfter)) {
     view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)).scrollIntoView());
@@ -98,12 +115,15 @@ export function applyBlockAction(
   if (!view.editable || view.isDestroyed || view.composing) return false;
   const run = selectedBlocks(view.state, range, at);
   if (!run) return false;
-  const result = editBlocks(view.state, run, action);
+  const reverse = reversed(run.nodes[0], view.state.selection, range);
+  const result = range && (action === "up" || action === "down")
+    ? moveRow(view.state, run, action)
+    : editBlocks(view.state, run, action);
   if (!result) return false;
   const keep = !!range || selectedItem(view.state.selection);
   view.dispatch(result.transaction);
   if (paint && (action === "duplicate" || (keep && action !== "delete"))) {
-    selectRun(view, paint, result.destination, run.nodes.length);
+    selectRun(view, paint, result.destination, run.nodes.length, reverse);
   }
   return true;
 }
@@ -149,7 +169,8 @@ export function handleBlockKey(
     const move = moveRow(state, run, key === "arrowup" ? "up" : "down");
     if (move) {
       view.dispatch(move.transaction);
-      if (selected) selectRun(view, paint, move.destination, run.nodes.length);
+      if (selected) selectRun(view, paint, move.destination, run.nodes.length,
+        reversed(run.nodes[0], selection, range));
     }
     return consume();
   }
@@ -160,8 +181,9 @@ export function handleBlockKey(
   if (plainMod && (key === "/" || event.code === "Slash")) {
     const run = selectedBlocks(state, range);
     if (!run) return false;
-    const coords = view.coordsAtPos(run.from);
-    const detail: BlockMenuRequest = { pos: run.from, x: coords.left, y: coords.bottom, range };
+    const pos = selection instanceof MarqueeRows ? selection.from : run.from;
+    const coords = view.coordsAtPos(pos);
+    const detail: BlockMenuRequest = { pos, x: coords.left, y: coords.bottom, range };
     view.dom.dispatchEvent(new CustomEvent(OPEN_BLOCK_MENU, { detail }));
     return consume();
   }
@@ -201,13 +223,16 @@ export function handleBlockKey(
   if (plainMod && key === "enter") {
     const run = range || selectedItem(selection) ? selectedBlocks(state, range) : null;
     if (range && !run) return consume();
-    const heading = (!run || run.nodes.length === 1) && outlineOf(doc).find(item => item.explicit &&
+    const mixed = selection instanceof MarqueeRows;
+    const heading = !mixed && (!run || run.nodes.length === 1) && outlineOf(doc).find(item => item.explicit &&
       selection.from >= item.pos && selection.from < item.titleEnd);
     if (heading) {
       view.dispatch(state.tr.setMeta(toggleHeadingPluginKey, { toggle: heading.id }));
       return consume();
     }
-    const tr = run ? toggleSelectedBlocks(state, run) : toggleCurrentBlock(state);
+    const tr = mixed
+      ? toggleRows(state, selection.rows().map(({ from }) => ({ node: doc.nodeAt(from)!, pos: from })))
+      : run ? toggleSelectedBlocks(state, run) : toggleCurrentBlock(state);
     if (tr) {
       view.dispatch(tr);
       // Keyboard changes do not emit the checkbox's native change event.
@@ -230,9 +255,9 @@ export function handleBlockKey(
       return consume();
     }
     // StarterKit's fallback inserts a hard break, replacing the whole range.
-    return range || selection instanceof NodeSelection || selectedItem(selection) ? consume() : false;
+    return range || mixed || selection instanceof NodeSelection || selectedItem(selection) ? consume() : false;
   }
-  if (plainMod && key === "a" && range) {
+  if (plainMod && key === "a" && (range || selection instanceof MarqueeRows || selectedItem(selection))) {
     paint(selectAll(topLevelBlockIds(doc)));
     return consume();
   }
@@ -243,6 +268,7 @@ export function handleBlockKey(
     return consume();
   }
   if (mod || event.altKey) return false;
+  if (vertical && stepRows(view, paint, key === "arrowdown" ? 1 : -1, event.shiftKey)) return consume();
   if (!range && selectedItem(selection)) {
     if (vertical) {
       const step = key === "arrowup" ? -1 : 1;

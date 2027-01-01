@@ -157,16 +157,25 @@ export function editBlocks(state: EditorState, run: BlockRun, action: BlockActio
 /** Block mode selects the complete list. Treat its direct tasks as a group,
  * leaving nested checkboxes and the contents of collapsed toggles alone. */
 export function toggleSelectedBlocks(state: EditorState, run: BlockRun) {
-  const tasks: { node: PMNode; pos: number }[] = [];
-  const toggles: { node: PMNode; pos: number }[] = [];
   let pos = run.from;
-  for (const node of run.nodes) {
+  return toggleRows(state, run.nodes.map(node => {
+    const item = { node, pos };
+    pos += node.nodeSize;
+    return item;
+  }));
+}
+
+type RowTarget = { node: PMNode; pos: number };
+
+export function toggleRows(state: EditorState, rows: RowTarget[]) {
+  const tasks: RowTarget[] = [];
+  const toggles: RowTarget[] = [];
+  for (const { node, pos } of rows) {
     if (node.type.name === "toggle") toggles.push({ node, pos });
     if (node.type.name === "taskItem") tasks.push({ node, pos });
     if (node.type.name === "taskList") {
       node.forEach((task, offset) => tasks.push({ node: task, pos: pos + 1 + offset }));
     }
-    pos += node.nodeSize;
   }
   if (!tasks.length && !toggles.length) return null;
   const tr = separateEdit(state.tr);

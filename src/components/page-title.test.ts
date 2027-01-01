@@ -301,6 +301,17 @@ describe("PageTitleRow render", () => {
     expect(render({ title: "", database: true, locale: "fr" })).toContain('placeholder="Nouvelle base"');
   });
 
+  it("keeps IME text in the title field while the breadcrumb and print heading stay committed", () => {
+    const html = render({ title: "样地", fieldValue: "样地guan", locale: "zh" });
+    expect(html).toMatch(/<textarea[^>]*>样地guan<\/textarea>/);
+    expect(html).toContain('data-print-title="样地"');
+    expect(html).toMatch(/aria-current="page"[^>]*>[\s\S]*?>样地<\/span>/);
+    expect(html.match(/样地guan/g)).toHaveLength(1);
+    const empty = render({ title: "", fieldValue: "ping", locale: "zh" });
+    expect(empty).toMatch(/aria-current="page"[^>]*>[\s\S]*?>无标题<\/span>/);
+    expect(empty).toMatch(/<textarea[^>]*>ping<\/textarea>/);
+  });
+
   it("localizes only the fallback in the current breadcrumb", () => {
     const current = (title: string) => render({ title, locale: "zh" })
       .match(/<button[^>]*aria-current="page"[^>]*>[\s\S]*?<\/button>/)?.[0];

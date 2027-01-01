@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Globe2, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { externalImageSrc } from "@/lib/external-image";
 import { sanitizeHref } from "@/lib/validation";
 
@@ -16,8 +16,8 @@ type BookmarkLinkProps = {
 };
 
 function Picture({ src, icon = false }: { src: string; icon?: boolean }) {
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-  if (!src || status === "failed") return icon ? <Globe2 aria-hidden="true" /> : null;
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return null;
   const picture = (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -26,14 +26,11 @@ function Picture({ src, icon = false }: { src: string; icon?: boolean }) {
       decoding="async"
       alt=""
       draggable={false}
-      onLoad={icon ? () => setStatus("ready") : undefined}
-      onError={() => setStatus("failed")}
+      onError={() => setFailed(true)}
       className={icon ? "latent-bookmark-favicon" : "latent-bookmark-image"}
     />
   );
-  return icon ? (
-    <>{status === "loading" && <Globe2 aria-hidden="true" />}{picture}</>
-  ) : <span className="latent-bookmark-thumbnail">{picture}</span>;
+  return icon ? picture : <span className="latent-bookmark-thumbnail">{picture}</span>;
 }
 
 /** Identical content in the editor and the read-only document. Old externally
@@ -62,18 +59,21 @@ export function BookmarkLink({
     <a href={href ?? "#"} target="_blank" rel="noreferrer noopener" className="latent-bookmark-link" draggable={false}>
       <span className="latent-bookmark-text">
         <span className="latent-bookmark-site" aria-hidden="true">
-          {refreshing && !favicon ? <LoaderCircle /> : <Picture key={favicon} src={favicon} icon />}
+          {favicon && <Picture key={favicon} src={favicon} icon />}
         </span>
         <span dir="auto" className="latent-bookmark-title" title={label ?? undefined}>
           {label}
         </span>
-        {summary && summary !== label && summary !== address && (
-          <span dir="auto" className="latent-bookmark-desc">
-            {summary}
-          </span>
-        )}
+        <span className="latent-bookmark-excerpt">
+          {summary && summary !== label && summary !== address && (
+            <span dir="auto" className="latent-bookmark-desc">
+              {summary}
+            </span>
+          )}
+        </span>
         <span className="latent-bookmark-host" title={href ?? undefined}>
           <span dir="ltr">{address}</span>
+          {refreshing && <LoaderCircle size={13} aria-hidden="true" />}
         </span>
       </span>
       {cover && <Picture key={cover} src={cover} />}

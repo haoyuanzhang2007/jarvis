@@ -1,5 +1,13 @@
 # Jarvis release notes
 
+## Unreleased
+
+- Select individual list items or multiple blocks from the page margin. Use ⌘ ⇧ click to add or remove items, then drag the group by any selected handle. Keep the selection after moving and restore each action with Undo.
+- Keep unconfirmed Chinese input inside the title field. Save confirmed text after a pause and protect mixed selections containing rich blocks during composition.
+- Show the host and address while a bookmark is loading. Keep keyboard focus after moving empty PDF, map, synced page and database pickers.
+- Prepare the local Codex connection after a committed edit. Show connection timing, public progress, available summaries and tool activity, including quick page reads. Respect Reduce Motion.
+- Update js-yaml to 4.3.3 and zbus to 5.19.3. Run type checking, linting and the full test suite as separate CI steps.
+
 ## [1.5.1](https://github.com/haoyuanzhang2007/jarvis/releases/tag/v1.5.1) · 2026-12-30
 
 - Validate OneDrive parent links and shelf destinations inside the write transaction. Reject links across workspaces and self-references.

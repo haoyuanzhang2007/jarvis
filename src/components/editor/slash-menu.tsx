@@ -365,7 +365,7 @@ const SLASH_ITEMS: SlashItem[] = [
   { label: "HTML",hint:"Embed local HTML and canvas",icon:<CodeXml/>,keywords:"html web script embed css javascript canvas 交互式 网页 代码 嵌入",group:"embeds",run:c=>c.insertVisual("html").run() },
   { label: "SVG",hint:"Embed a vector drawing",icon:<Spline/>,keywords:"svg vector drawing illustration draw 矢量 图示 绘图",group:"media",run:c=>c.insertVisual("svg").run() },
   { label: "PDF preview", hint: "Embed an inline PDF viewer", icon: <FileText className="h-4 w-4" />, keywords: "pdf document file preview embed viewer attachment", group: "embeds", file: "PDF" },
-  { label: "Map", hint: "Embed a map for a place", icon: <MapIcon className="h-4 w-4" />, keywords: "map location place geo coordinates address directions", group: "embeds", run: (c) => c.setMapBlock().run() },
+  { label: "Map", labelKey: "mapBlock", hint: "Embed a map for a place", icon: <MapIcon className="h-4 w-4" />, keywords: "map location place geo coordinates address directions 地图块 经纬度 坐标", group: "embeds", run: (c) => c.setMapBlock().run() },
   { label: "Breadcrumb", labelKey: "blockBreadcrumb", hint: "Parent page trail", hintKey: "breadcrumbHint", icon: <Compass className="h-4 w-4" />, keywords: "breadcrumb path trail navigation", group: "advanced", run: (c) => c.setBreadcrumb().run() },
   { label: "Move to", hint: "Move this block to another page", icon: <CornerUpRight />, keywords: "moveto move to page 移动到 跨页", group: "advanced", edit: "transfer" },
   { label: "Duplicate", labelKey: "duplicate", hint: "Duplicate this block", icon: <Copy />, keywords: "duplicate clone copy block", group: "advanced", edit: "duplicate" },

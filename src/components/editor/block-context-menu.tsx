@@ -19,7 +19,7 @@ import { indentBlocks } from "./indent-edit";
 import { isList, listForRow } from "./list-edit";
 import { blockTypesByDigit, blockShortcut } from "@/lib/block-type-keys";
 import { IndentIncrease, IndentDecrease, FilePlus } from "lucide-react";
-import { rememberPaint } from "./repeat-paint";
+import { parsePaint, rememberPaint, repeatPaint, type Paint } from "./repeat-paint";
 import { blockPaintOptions, BlockColorMenu } from "./block-color-menu";
 export { BlockColorMenu } from "./block-color-menu";
 import { lineTitle } from "@/lib/line-page";
@@ -30,7 +30,8 @@ import { desktopLabel } from "@/lib/desktop-locale";
 import { blockMove, liveBlockPosition, nodeAtOffset } from "./block-target";
 import { applyBlockAction, type PaintRange } from "./block-command-keys";
 import { bookmarkForLine, changeLinkStyle } from "./link-block";
-import { MarqueeRows, editRows } from "./marquee-rows";
+import { MarqueeRows, editRows, indentRows } from "./marquee-rows";
+import { ListSelection } from "./list-selection";
 import { selectedBlocks } from "./block-commands";
 import { requestMove } from "./transfer-editor";
 import { useIsMac } from "@/lib/use-is-mac";
@@ -286,6 +287,18 @@ export function BlockContextMenu({
   const [filter, setFilter] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const relinquish=useRef(false);
+  const restoreOnEscape = useRef(false);
+  // Radix unmounts the closing menu after its exit animation. Give the next
+  // keystroke to the editor immediately, without waiting for that animation.
+  useEffect(() => {
+    if (open || !restoreOnEscape.current) return;
+    restoreOnEscape.current = false;
+    if (editor.isDestroyed || !editor.isEditable || !editor.view.dom.isConnected) return;
+    const owner = editor.view.dom.ownerDocument;
+    if (owner.activeElement !== owner.body && !owner.activeElement?.closest(".block-action-menu")) return;
+    editor.view.focus();
+    if (editor.view.hasFocus()) relinquish.current = true;
+  }, [editor, open]);
   const openAfterClose=useRef<(()=>void)|null>(null);
   const previous = useRef<Editor["state"]["selection"] | null>(null);
   const cancel = (outside: boolean) => {
@@ -364,7 +377,16 @@ export function BlockContextMenu({
       const run = active && selectedBlocks(editor.state, active);
       const range = run && at >= run.from && at < run.to ? active : undefined;
       const current = editor.state.selection;
-      const box = current instanceof MarqueeRows && at >= current.from && at < current.to ? current : undefined;
+      let box: MarqueeRows | undefined;
+      if (current instanceof MarqueeRows ? current.includes(at) : at >= current.from && at < current.to) {
+        if (current instanceof MarqueeRows) box = current;
+        if (current instanceof ListSelection) {
+          // A keyboard range inside a list has the same row boundaries as a
+          // marquee. Opening the menu must not replace it with its first item.
+          box = new MarqueeRows(current.$anchor, current.$head);
+          editor.view.dispatch(editor.state.tr.setSelection(box).setMeta("addToHistory", false));
+        }
+      }
       previous.current = range || box ? null : current;
       setPoint({ x, y, fromHandle });
       setTarget({ pos: at, node, range, box });
@@ -779,7 +801,7 @@ export function BlockContextMenu({
   const move = (direction: -1 | 1) => {
     if (pos === null || editor.isDestroyed || !editor.isEditable) return;
     if (box) return editRows(editor.view,box,direction===-1?"up":"down");
-    applyBlockAction(editor.view, direction === -1 ? "up" : "down", range, undefined, pos);
+    applyBlockAction(editor.view, direction === -1 ? "up" : "down", range, paintBlockRange, pos);
     editor.view.focus();
   };
 
@@ -908,18 +930,19 @@ export function BlockContextMenu({
 
   const whole = pos !== null && range ? selectedBlocks(editor.state, range) : null;
   const selection = box ? {nodes: box.content().content.content} : whole;
-  const shadeSelected = (color: string | null) => {
-    if (box) return editRows(editor.view,box,{color});
-    if (!range || !editor.isEditable) return;
-    const run = selectedBlocks(editor.state, range);
-    if (!run) return;
-    let at = run.from;
-    const tr = editor.state.tr;
-    for (const node of run.nodes) {
-      if ("blockColor" in node.attrs) tr.setNodeMarkup(at, undefined, { ...node.attrs, blockColor: color });
-      at += node.nodeSize;
+  const palette = multiple && selection ? {
+    text: selection.nodes.some(node => !node.isAtom && blockPaintOptions(node).text),
+    background: selection.nodes.some(node => "blockColor" in node.attrs),
+  } : null;
+  const paintSelection = (kind: Paint["kind"], value: string | null) => {
+    const color = parsePaint(kind,value);
+    if (!color || editor.isDestroyed || !editor.isEditable || editor.view.composing ||
+        (box ? editor.state.selection !== box : !range)) return;
+    const tr = repeatPaint(editor.state, color, range);
+    if (tr) {
+      rememberPaint(kind,value);
+      editor.view.dispatch(tr);
     }
-    if (tr.docChanged) {rememberPaint("background",color);editor.view.dispatch(tr);}
     editor.view.focus();
   };
   const rowItem=selectedNode?.type.name==="listItem"||selectedNode?.type.name==="taskItem";
@@ -981,19 +1004,28 @@ export function BlockContextMenu({
           </DropdownMenuItem>
         ) : null;
       }) : null;
-  const canMove = (step: 1 | -1) => box ? (step===-1 ? box.from>box.$from.depth : box.to+box.$to.depth<box.$to.doc.content.size) : whole
-    ? (step === -1 ? whole.first > 0 : whole.last + 1 < whole.parent.childCount)
-    : pos !== null && !!blockMove(editor.state.doc, pos, step);
+  const canMove = (step: 1 | -1) => {
+    if (box) {
+      const { $from, $to } = box.edges;
+      if ($from.depth > 1 && $from.sameParent($to))
+        return step < 0 ? $from.index() > 0 : $to.index() < $to.parent.childCount;
+      return step < 0 ? $from.pos > $from.depth : $to.pos + $to.depth < $to.doc.content.size;
+    }
+    return whole
+      ? (step === -1 ? whole.first > 0 : whole.last + 1 < whole.parent.childCount)
+      : pos !== null && !!blockMove(editor.state.doc, pos, step);
+  };
   const transfer = () => {
     if (pos !== null && canTransfer) requestMove(editor, range, pos);
   };
   const moveLabel = locale.startsWith("zh") ? "移动到" : "Move to";
-  const nesting = box || pos===null || (!term && !multiple && !rowItem) ? [] : [false,true].flatMap(lift=>{
-    if(!indentBlocks(editor.state,lift,range,pos))return [];
+  const nesting = pos===null || (!term && !multiple && !rowItem) ? [] : [false,true].flatMap(lift=>{
+    if(!(box ? indentRows(editor.state,box,lift) : indentBlocks(editor.state,lift,range,pos)))return [];
     const label=lift?(locale.startsWith("zh")?"减少缩进":"Unindent"):(locale.startsWith("zh")?"增加缩进":"Indent");
     return [{label,keywords: lift?"outdent unindent 减少缩进":"indent tab 增加缩进",icon:lift?IndentDecrease:IndentIncrease,
       run:()=>{
         if(editor.isDestroyed||!editor.isEditable||(!range && nodeAtOffset(editor.state.doc,pos)!==selectedNode))return;
+        if (box) return editRows(editor.view, box, { lift });
         const transaction=indentBlocks(editor.state,lift,range,pos);
         if(transaction)editor.view.dispatch(transaction);
         editor.view.focus();
@@ -1095,6 +1127,7 @@ export function BlockContextMenu({
           sticky="always" sideOffset={point.fromHandle ? 3 : 0} collisionPadding={{top:46,bottom:8,left:8,right:8}}
           onEscapeKeyDown={(event) => {
             if (keepOpenDuringComposition(event)) return;
+            restoreOnEscape.current = true;
             cancel(false);
           }}
           onPointerDownOutside={() => cancel(true)}
@@ -1126,11 +1159,26 @@ export function BlockContextMenu({
                   else item?.focus();
                 }} />
             </label>
-            {!term && <small>{multiple && selection ? (zh ? "已选中 "+count+" 个内容块" : count+" blocks selected") : typeLabel}</small>}
+            {!term && <small>{multiple && selection ? (zh ? "已选中 "+count+" 个内容块" : count+(count===1?" block selected":" blocks selected")) : typeLabel}</small>}
           </div>
           {term || multiple ? (
             <div className="block-action-results">
               {!multiple&&matches(languageLabel,"language 语言")&&languages}
+              {palette && !term && (palette.text || palette.background) && <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <PaintRoller className="size-4 text-muted"/> {t(locale, "colorLabel")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="block-color-menu scrollbar-thin" sideOffset={-2} collisionPadding={10}>
+                  <BlockColorMenu
+                    options={palette}
+                    isMac={isMac}
+                    locale={locale}
+                    onPickText={value => paintSelection("text",value)}
+                    onPickBackground={value => paintSelection("background",value)}
+                    onClearHighlight={() => paintSelection("highlight",null)}
+                  />
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>}
               {searchedActions.map(action => (
                 <DropdownMenuItem key={action.label} disabled={"disabled" in action && action.disabled}
                   onSelect={action.run}>
@@ -1165,9 +1213,9 @@ export function BlockContextMenu({
                 <DropdownMenuItem onSelect={()=>requestBlockEquation(editor.view,pos)}>
                   <Sigma/> {locale.startsWith("zh")?"块级公式":"Block equation"}
                 </DropdownMenuItem>}
-              {(selection ? selection.nodes.some(node=>"blockColor" in node.attrs) : paintable.background) && BLOCK_COLOR_CATALOGUE.filter(color => matches(color.label, desktopLabel(locale, color.label + " background"), "color background 颜色 背景")).map(color => (
+              {(palette ? term && palette.background : paintable.background) && BLOCK_COLOR_CATALOGUE.filter(color => matches(color.label, desktopLabel(locale, color.label + " background"), "color background 颜色 背景")).map(color => (
                 <DropdownMenuItem key={color.label} onSelect={() => multiple
-                  ? shadeSelected(color.hue) : paint(color.hue, "background")}>
+                  ? paintSelection("background",color.hue) : paint(color.hue, "background")}>
                   <span className="block-swatch" style={{ backgroundColor: color.tint }}>A</span>
                   {desktopLabel(locale, color.label + " background")}
                 </DropdownMenuItem>

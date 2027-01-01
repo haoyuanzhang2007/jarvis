@@ -16,3 +16,16 @@ export async function readCodexStatus(
   if (!response.ok) throw new Error("Codex status unavailable");
   return response.json();
 }
+
+/** No draft, source list, model choice or question is included. The ordinary
+ * send route works independently if this best-effort hint is unavailable. */
+export function hintLocalCodex(workspaceId: string, action: "prepare" | "release", threadId?: string | null) {
+  void fetch("/api/desktop/codex-status", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: {
+      "x-latent-workspace": workspaceId,
+      "x-jarvis-local": action,
+      ...(threadId ? { "x-jarvis-thread": threadId } : {}),
+    },
+  }).catch(() => undefined);
+}

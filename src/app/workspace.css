@@ -607,10 +607,12 @@
   }
 }
 .row-action-tip[role=tooltip] {
+  pointer-events:none;
   display:flex; flex-direction:column; align-items:center; padding:5px 9px;
   border-radius:5px; background:var(--workspace-tip-bg, #30302e);
   color:#cbcac7; font-size:12px; line-height:17px; font-weight:400; white-space:nowrap;
 }
+body:is([data-dragging],[data-marquee]) .row-action-tip[role=tooltip] { display:none; }
 .row-action-tip strong { color:white; font-weight:500; }
 .page-action-tip[role=tooltip] {
   padding: 4px 8px;
@@ -2048,10 +2050,10 @@ body:has(> .settings-scrim[data-fixed-workspace]) .workspace-root {
 .block-action-empty:not(:only-child) { display: none; }
 /* A node view may render an opaque image, card, or embedded editor.
    Tint the entire unit without replacing its own background or hit targets. */
-.latent-page-canvas .ProseMirror > .latent-block-selected:is(div,figure,section,aside,blockquote,pre):not(.node-bookmark,.tableWrapper) {
+.latent-page-canvas .ProseMirror .latent-block-selected:is(div,figure,section,aside,blockquote,pre):not(.node-bookmark,.tableWrapper) {
   position: relative;
 }
-.latent-page-canvas .ProseMirror > .latent-block-selected:is(div,figure,section,aside,blockquote,pre):not(.node-bookmark,.tableWrapper)::after {
+.latent-page-canvas .ProseMirror .latent-block-selected:is(div,figure,section,aside,blockquote,pre):not(.node-bookmark,.tableWrapper)::after {
   content: "";
   position: absolute;
   inset: 0 -6px;
@@ -2062,7 +2064,7 @@ body:has(> .settings-scrim[data-fixed-workspace]) .workspace-root {
 }
 .latent-page-canvas .ProseMirror:has(.latent-block-selected)::selection,
 .latent-page-canvas .ProseMirror:has(.latent-block-selected) *::selection { background: transparent; }
-.latent-page-canvas .ProseMirror > .latent-block-selected:not(div,figure,section,aside,blockquote,pre,.node-bookmark,.tableWrapper) {
+.latent-page-canvas .ProseMirror .latent-block-selected:not(div,figure,section,aside,blockquote,pre,ul,ol,li,.node-bookmark,.tableWrapper) {
   background-color: var(--editor-block-selection) !important; border-radius: 4px;
   box-shadow: 6px 0 var(--editor-block-selection), -6px 0 var(--editor-block-selection);
 }
@@ -2074,7 +2076,7 @@ body:has(> .settings-scrim[data-fixed-workspace]) .workspace-root {
 }
 
 /* Keep the gutter and marker inside each row, with a gap between items. */
-.latent-page-canvas .ProseMirror > :is(ul,ol):is(.latent-block-selected,.ProseMirror-selectednode):not(.node-bookmark, .tableWrapper) {
+.latent-page-canvas .ProseMirror :is(ul,ol):is(.latent-block-selected,.ProseMirror-selectednode):not(.node-bookmark, .tableWrapper) {
   background: transparent !important;
   box-shadow: none !important;
 }
@@ -2620,9 +2622,13 @@ a.agent-item:hover { text-decoration-color: currentColor; }
   text-align: start;
   cursor: pointer;
 }
-.paste-link-menu .slash-option > svg { color: var(--muted); flex: none; }
 .paste-link-menu .slash-option[aria-selected=true] {
-  background: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .paste-link-menu.slash-palette.animate-rise {
+    animation: workspace-menu-in var(--dur-1) var(--ease-smooth);
+  }
 }
 .latent-editor .ProseMirror a.latent-link-mention {
   padding: 1px 3px;
@@ -3316,6 +3322,14 @@ a.agent-item:hover { text-decoration-color: currentColor; }
   .page-row-peek { animation: tab-peek-in var(--dur-1) var(--ease-panel) both; }
 }
 
+/* One inherited paint value keeps text, table cells, bookmarks and rich
+   blocks in sync. The cursor and moving rectangle always follow the pointer. */
+@property --editor-block-selection {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 /* The moving rectangle and intersected rows tint independently. */
 .block-marquee, [data-block-drag-preview], [data-block-drop-guide], [data-block-drop-old] {
   position: fixed;
@@ -3332,7 +3346,7 @@ body[data-marquee] .document-root { user-select: none; cursor: default; }
 body[data-marquee] .latent-row-chrome, .latent-drag-active .latent-row-chrome {
   opacity: 0 !important;
 }
-body[data-marquee] .latent-page-canvas, .latent-page-canvas[data-dragging] {
+body[data-marquee] .latent-page-canvas .ProseMirror, .latent-page-canvas[data-dragging] {
   --editor-block-selection: transparent;
 }
 [data-block-drop-guide], [data-block-drop-old] {
@@ -3357,8 +3371,17 @@ body[data-marquee] .latent-page-canvas, .latent-page-canvas[data-dragging] {
   border-radius: 4px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-block-drop-guide] { animation: guide-arrive var(--dur-hover) var(--ease-out); }
-  [data-block-drop-old] { animation: guide-leave var(--dur-dismiss) var(--ease-out) forwards; }
+  /* Override u-no-transition on the canvas only. Descendants and drag
+     geometry must stay locked to the pointer for the entire gesture. */
+  .latent-page-canvas, .latent-page-canvas.latent-drag-active {
+    transition: --editor-block-selection var(--dur-shift) var(--ease-loop) !important;
+  }
+  .block-marquee > div + div { animation: guide-arrive var(--dur-shift) var(--ease-loop); }
+  [data-block-drop-guide] { animation: guide-arrive var(--dur-control) var(--ease-out); }
+  [data-block-drop-old] { animation: guide-leave var(--dur-shift) var(--ease-loop) forwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .latent-page-canvas { transition: none !important; }
 }
 @keyframes guide-arrive { from { opacity: 0; } }
 @keyframes guide-leave { to { opacity: 0; } }

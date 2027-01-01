@@ -19,6 +19,7 @@ import { ALL_SOURCES, type AgentSources } from "@/lib/agent-sources";
 import { webSources, type WebSource } from "@/lib/web-sources";
 import { useChatWeb, WebSearchButton, WebSourceList } from "./chat-web";
 import {ChatCodexUsage} from "./chat-codex-usage";
+import { hintLocalCodex } from "./read-codex-status";
 import { ChatExecutionTarget, CloudAgentLabel, type ExecutionTarget } from "./chat-execution-target";
 import {ChatDictation} from "./chat-dictation";
 import { ChatSourcesMenu } from "./chat-sources-menu";
@@ -127,7 +128,7 @@ import { AgentChanges } from "@/components/agent-changes";
 import { AgentSuggestions } from "@/components/agent-suggestions";
 import { activitySummary } from "@/lib/agent-verbs";
 import { agentUndoLabel, type AgentChange } from "@/lib/agent-changes";
-import {readSteps,updateSteps,type AgentStep} from "@/lib/agent-progress";
+import {observeStage,readFeedback,readSteps,updateSteps,type AgentStep,type LocalFeedback} from "@/lib/agent-progress";
 import {defaultPolicy,decodeChoice,encodeChoice,parseDecision,levelNames,taskNames,reviewCandidate,type CodexDecision,type Target} from "@/lib/codex-routing";
 import {ChatCodexChoice,DecisionBadge,hasModelSuggestions,useSuggestedDecision} from "./codex-choice";
 import {AgentTimeline} from "./agent-timeline";
@@ -161,6 +162,7 @@ export type ChatMessageMeta = {
   discussion?:{pageId:string;rootId:string;commentId:string};
   decision?: CodexDecision;
   steps?:AgentStep[];
+  localFeedback?:LocalFeedback;
   webSources?: WebSource[];
   elapsedMs?:number;
   changes?: AgentChange[];
@@ -814,6 +816,7 @@ export function ChatEmptyState(props: PromptProps) {
 
 export type ChatMessageItemProps = {
   role?: string | null;
+  finishLog?: "fold" | "keep";
   body: string;
   createdAt?: string | Date | null;
   meta?: ChatMessageMeta | null;
@@ -893,6 +896,7 @@ export const ChatMessageItem = forwardRef<HTMLLIElement, ChatMessageItemProps>(
       pending = false,
       menu,
       feedback,
+      finishLog,
       className,
       ...rest
     },
@@ -917,6 +921,7 @@ export const ChatMessageItem = forwardRef<HTMLLIElement, ChatMessageItemProps>(
     const referenceCount = references?.length ?? 0;
     const decision=meta?.provider==="codex"?parseDecision(meta.decision):undefined;
     const steps=meta?.provider==="codex"?readSteps(meta.steps):[];
+    const localFeedback=meta?.provider==="codex"?readFeedback(meta.localFeedback):undefined;
     // A saved import may have no model metadata. Never attribute a past
     // answer to whichever model happens to be selected for the next turn.
     const model = meta?.model || (!createdAt && modelLabel !== "no model" ? modelLabel : undefined);
@@ -943,8 +948,8 @@ export const ChatMessageItem = forwardRef<HTMLLIElement, ChatMessageItemProps>(
         className={cn(spec.rowClassName, "animate-rise", className)}
       >
         <div className={cn("flex min-w-0 flex-col", isAssistant ? "w-full" : "relative max-w-[85%] items-end")}>
-          {isAssistant && (decision || steps.length) ? (
-            <AgentTimeline decision={decision} steps={steps} zh={zh} menu={cloud}
+          {isAssistant && (decision || steps.length || localFeedback) ? (
+            <AgentTimeline decision={decision} steps={steps} finishLog={finishLog} feedback={localFeedback} zh={zh} menu={cloud}
               slug={slug} elapsedMs={meta?.elapsedMs} interrupted={meta?.interrupted}/>
           ) : isAssistant && isWorkspaceAction(meta) ? (
             <div className="flex items-center gap-1.5 pb-1 text-xs text-muted">
@@ -1077,6 +1082,7 @@ type TranscriptActions = {
 };
 
 type TranscriptProps = {
+  finishLog?: "fold" | "keep";
   workspaceId: string;
   threadId: string;
   threadPageId: string | null;
@@ -1125,7 +1131,7 @@ const TranscriptRows = memo(function TranscriptRows({
 
 // Pagination and feedback replace only a small part of the transcript.
 const SavedTurn = memo(function SavedTurn({
-  message, question, last, live, followedByLive, actions,
+  message, question, last, live, followedByLive, actions, finishLog,
   slug, locale, workspaceId, threadId, threadPageId, insertPageId, codex, pending, modelLabel,
 }: TranscriptProps & {
   message: PanelMessage;
@@ -1208,6 +1214,7 @@ const SavedTurn = memo(function SavedTurn({
       onRegenerate={onRegenerate}
       insertPageId={insertPageId}
       className={live ? "animate-none" : undefined}
+      finishLog={live ? finishLog : undefined}
       visualOrigin={codex ? { workspaceId, messageId: message.id, resume: live } : undefined}
       origin={meta?.provider === "codex" ? { workspaceId, messageId: message.id } : undefined}
       onSaveTable={codex && meta?.provider === "codex" && !meta.interrupted
@@ -1286,8 +1293,11 @@ export function ChatPanel({
   const [liveChanges, setLiveChanges] = useState<AgentChange[]>([]);
   const [liveStage, setLiveStage] = useState<import("./agent-timeline").LiveStage>();
   const [liveSteps,setLiveSteps]=useState<AgentStep[]>([]);
+  const [liveFeedback,setLiveFeedback]=useState<LocalFeedback>();
   const [liveWeb, setLiveWeb] = useState<WebSource[]>([]);
   const [liveMessageId,setLiveMessageId]=useState<string>();
+  const logChoice = useRef<boolean | undefined>(undefined);
+  const [finishLog,setFinishLog] = useState<"fold" | "keep">();
   const [liveDecision,setLiveDecision]=useState<CodexDecision>();
   const [reviewer,setReviewer]=useState<Target>();
   const [editMode, setEditMode] = useState<"agent" | "suggest" | "ask">(initialMode ?? "agent");
@@ -1354,6 +1364,25 @@ export function ChatPanel({
   const [importDialog,setImportDialog]=useState<{threadId?:string;pageId?:string|null}>();
   const [activeThreadId, setActiveThreadId] = useState<string | null>(requested ?? null);
   const [contextBudget, setContextBudget] = useState(DEFAULT_CONTEXT_BUDGET);
+  // A deliberate composer edit, not a restored draft or a pending IME
+  // candidate, signals intent. Never poll while the user is away.
+  const preflight = useRef<{ thread: string | null; at: number } | null>(null);
+  const localComposer = codex && visible && executionTarget === "local" && contextBudget > 0;
+  const prepareComposer = (hasText: boolean) => {
+    if (!localComposer || !hasText || pending) return;
+    const last = preflight.current;
+    const at = performance.now();
+    if (last && last.thread === activeThreadId && at - last.at < 15_000) return;
+    preflight.current = { thread: activeThreadId, at };
+    hintLocalCodex(workspaceId, "prepare", activeThreadId);
+  };
+  useEffect(() => {
+    if (!localComposer) return;
+    return () => {
+      if (preflight.current) hintLocalCodex(workspaceId, "release");
+      preflight.current = null;
+    };
+  }, [workspaceId, localComposer]);
   const [budgetLoaded, setBudgetLoaded] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [showJump, setShowJump] = useState(false);
@@ -1715,7 +1744,11 @@ export function ChatPanel({
     setMention(null);setSlash(null);
     setLiveWeb([]);
     const localProgress = codex && executionTarget !== "cloud";
+    if (localProgress) preflight.current = null;
     setLiveStage(localProgress ? {phase:"preparing", at:Date.now()} : undefined);
+    logChoice.current = undefined;
+    setFinishLog(undefined);
+    setLiveFeedback(undefined);
     setLiveSteps([]);setLiveDecision(undefined);setLiveMessageId(undefined);setReviewer(undefined);
     setLiveChanges([]);
     const databaseView = !intent&&codex&&followedId ? activeDatabase(followedId) : undefined;
@@ -1861,10 +1894,13 @@ export function ChatPanel({
           if (controller.signal.aborted) return;
           reactToFrame(frame);
           if (localProgress) {
-            if (frame.type === "stage") setLiveStage({...frame.stage, at:Date.now()});
+            if (frame.type === "stage") {
+              setLiveFeedback(prior => observeStage(prior, frame.stage));
+              setLiveStage({...frame.stage, at:Date.now()});
+            }
             else if (frame.type === "activity" || frame.type === "progress" || frame.type === "text" ||
                      frame.type === "web" || frame.type === "change") {
-              setLiveStage({phase:"active", at:Date.now()});
+              setLiveStage({phase:frame.type === "progress" ? frame.event.kind : "active", at:Date.now()});
             }
           }
           if (frame.type === "text") {
@@ -1913,7 +1949,12 @@ export function ChatPanel({
         // it urgently here would briefly replace the chart with a skeleton.
         const renderLatest=await history.readLatest(threadId);
         if(abortRef.current!==controller)return;
+        // Keep the work log open for readers who opened it or scrolled back.
+        // At the tail, ease the automatic fold into the saved answer.
+        const choice = logChoice.current;
+        const keep = choice ?? !atBottomRef.current;
         startTransition(() => {
+          setFinishLog(keep ? "keep" : choice === false ? undefined : "fold");
           renderLatest?.();
           dropOptimistic();
           settle(!failed && !!(text.trim() || edits.size));
@@ -2296,6 +2337,22 @@ export function ChatPanel({
       <div className="assistant-conversation relative flex min-h-0 flex-1 flex-col">
         <div
           ref={listRef}
+          onClickCapture={event => {
+            // A reader deliberately opened the work log. Its expansion must
+            // not push the heading out of view by pinning the bottom instead.
+            const toggle = (event.target as Element).closest(".ai-timeline-toggle[aria-expanded]");
+            if (!toggle) return;
+            const opening = toggle.getAttribute("aria-expanded") === "false";
+            if (toggle.closest(".ai-timeline[data-live]")) logChoice.current = opening;
+            if (opening) {
+              atBottomRef.current = false;
+              if (prefersReducedMotion()) requestAnimationFrame(handleScroll);
+            }
+          }}
+          onTransitionEndCapture={event => {
+            if (event.propertyName === "grid-template-rows" &&
+                (event.target as Element).classList.contains("ai-timeline-fold")) handleScroll();
+          }}
           onScroll={handleScroll}
           className="assistant-scroll min-h-0 flex-1 overflow-y-auto scrollbar-thin"
         >
@@ -2340,6 +2397,7 @@ export function ChatPanel({
                 modelLabel={modelLabel}
                 codex={codex}
                 liveMessageId={liveMessageId}
+                finishLog={finishLog}
                 pending={pending}
                 actions={{
                   send, saveTable, copyMessage, undoAgent, confirmAction, regenerate,
@@ -2366,7 +2424,7 @@ export function ChatPanel({
 
               {stream.phase !== "idle" ? (
                 <li data-testid="chat-streaming" data-message-role="assistant" aria-busy="true" className="animate-fade">
-                  {codex?<AgentTimeline zh={chinese} slug={slug} steps={liveSteps} reviewer={reviewer} decision={liveDecision}
+                  {codex?<AgentTimeline zh={chinese} slug={slug} steps={liveSteps} feedback={liveFeedback} reviewer={reviewer} decision={liveDecision}
                     menu={executionTarget === "cloud" ? <CloudAgentLabel zh={chinese}/> : undefined}
                     live stage={liveStage} responding={!!stream.text}/>:
                     <div className="flex items-center gap-1.5 pb-1 text-2xs text-muted">
@@ -2554,12 +2612,17 @@ export function ChatPanel({
             aria-label={t(locale, "askAI")}
             readOnly={dictating}
             onCompositionStart={event => setCompositionBase(event.currentTarget.value)}
-            onCompositionEnd={() => setCompositionBase(null)}
+            onCompositionEnd={event => {
+              setCompositionBase(null);
+              prepareComposer(!!event.currentTarget.value.trim());
+            }}
             onBlur={() => setCompositionBase(null)}
             placeholder={(chinese ? "询问 " : "Ask ") + (assigned?.name || defaultProfile.name)}
             onChange={event => {
               const field = event.currentTarget;
               setDraft(field.value);
+              if (compositionBase === null && !(event.nativeEvent as InputEvent).isComposing)
+                prepareComposer(!!field.value.trim());
               const nextSlash=chatSlashAt(field.value,field.selectionStart,field.selectionEnd,draft,slash);
               setSlash(nextSlash);
               setMention(nextSlash?null:chatMentionAt(field.value, field.selectionStart, field.selectionEnd, mention));

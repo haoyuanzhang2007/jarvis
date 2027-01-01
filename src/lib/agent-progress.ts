@@ -3,7 +3,8 @@ import type { ActivityMeasure, AgentActivity } from "./agent-changes";
 
 /** Transient transport state. Never include provider messages, IDs or tool arguments. */
 export type LocalStage =
-  | { phase: "checking" | "starting" | "accepted" | "thinking" | "resumed" }
+  | { phase: "checking" | "starting" | "thinking" | "resumed" }
+  | { phase: "accepted"; connectionMs?: number; continued?: boolean }
   | { phase: "retrying"; attempt: number };
 
 export const MAX_PROGRESS_PARTS = 16;
@@ -36,6 +37,34 @@ const units = new Set<ActivityMeasure["unit"]>([
 ]);
 const nonnegative = (n: unknown): n is number =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/** Retain only observations from the local transport, never the reasoning
+ * item or connection identifiers. Older conversations have no observations. */
+export type LocalFeedback = {
+  connectionMs?: number;
+  continued?: boolean;
+  thinking?: true;
+};
+
+export function readFeedback(input: unknown): LocalFeedback | undefined {
+  if (!input || typeof input !== "object") return;
+  const value = input as LocalFeedback;
+  const receipt: LocalFeedback = {};
+  if (nonnegative(value.connectionMs)) {
+    receipt.connectionMs = value.connectionMs;
+    receipt.continued = value.continued === true;
+  }
+  if (value.thinking === true) receipt.thinking = true;
+  return receipt.connectionMs !== undefined || receipt.thinking ? receipt : undefined;
+}
+
+export function observeStage(prior: LocalFeedback | undefined, stage: LocalStage) {
+  if (stage.phase === "thinking" && !prior?.thinking)
+    return { ...prior, thinking: true as const };
+  if (stage.phase === "accepted" && nonnegative(stage.connectionMs))
+    return { ...prior, connectionMs: stage.connectionMs, continued: stage.continued === true };
+  return prior;
+}
 
 function toolStep(input: AgentActivity): Extract<AgentStep, { kind: "tool" }> {
   const { name, state, label, pageId, viewId, elapsedMs, measure, unchanged } =

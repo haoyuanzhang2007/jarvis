@@ -166,6 +166,42 @@ describe("bookmark fallbacks", () => {
       "description":"Article summary","image":[{"url":"/photo.jpg"}]}]}</script>`, { baseUrl });
     expect(meta).toMatchObject({ title: "Social", description: "Article summary", image: "https://docs.example/photo.jpg" });
   });
+  it("falls back to the heading's visible introduction on a plain site", () => {
+    const intro = "这是一段用于检验书签预览的中文简介。";
+    const markup = `<div><h1>演示</h1><p>短句</p><p>这是一段<span hidden>内部标签</span>用于<em>检验</em>书签预览的中文简介。</p></div>`;
+    expect(parseLinkMeta(markup)).toEqual({ title: "演示", description: intro });
+    expect(parseLinkMeta("<h1>Example Domain</h1><p>A short introduction<br>to this website.")).toEqual({
+      title: "Example Domain", description: "A short introduction to this website.",
+    });
+    expect(parseLinkMeta(markup + "<article><p>Official article introduction.</p></article>").description)
+      .toBe("Official article introduction.");
+    expect(parseLinkMeta('<meta property="og:description" content="Official">' + markup).description).toBe("Official");
+  });
+
+  it("allows a lone body paragraph on a titled site but not arbitrary UI copy", () => {
+    const text = "A single paragraph explains this simple example site.";
+    const page = "<title>Plain</title><body>  <p>" + text + "</p>";
+    expect(parseLinkMeta(page + "<script src=/s.js></script>")).toEqual({title:"Plain", description:text});
+    expect(parseLinkMeta(page + "<form><input type=password></form>").description).toBeUndefined();
+    expect(parseLinkMeta(page + "<p>Other unrelated text</p>").description).toBeUndefined();
+    expect(parseLinkMeta(page + "extra nonparagraph copy").description).toBeUndefined();
+  });
+
+  it("excludes boilerplate, hidden UI, unrelated paragraphs and title repetitions", () => {
+    const sentence = "<p>This unrelated UI text must never appear on a card.</p>";
+    expect(parseLinkMeta(sentence)).toEqual({});
+    expect(parseLinkMeta("<h1>A very long title on a page</h1><p>A very long title on a page</p>").description).toBeUndefined();
+    expect(parseLinkMeta("<section><h1>Hi</h1></section>" + sentence).description).toBeUndefined();
+    for (const attr of ["hidden", "aria-hidden=true", "role=dialog", "id=cookie-banner", 'style="display: none;"']) {
+      expect(parseLinkMeta(`<main ${attr}>${sentence}</main>`)).toEqual({});
+      expect(parseLinkMeta(`<h1>Visible</h1><p ${attr}>This text is long enough to appear in a summary.</p>`).description).toBeUndefined();
+    }
+    expect(parseLinkMeta("<h1>Title</h1><p>We use cookies to improve your experience.</p>").description).toBeUndefined();
+    for (const tag of ["footer", "nav", "form", "dialog", "aside"]) {
+      expect(parseLinkMeta(`<main><${tag}>${sentence}</${tag}></main>`).description).toBeUndefined();
+    }
+  });
+
   it("uses an article introduction, never an arbitrary navigation or tracking image", () => {
     const intro = "An article about local mountains and streams.";
     const meta = parseLinkMeta(`<nav><img src="/logo.png"></nav><main><p>${intro}</p>

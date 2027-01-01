@@ -84,6 +84,8 @@ export async function checkComposer(browser, url) {
     await context.route("**/*", (route) => {
       const address = new URL(route.request().url());
       if (address.origin !== url) return route.abort();
+      if (address.pathname === "/api/desktop/codex-status" && route.request().headers()["x-jarvis-local"])
+        return route.fulfill({ status: 204 });
       if (address.pathname.startsWith("/api/chat/stream")) {
         attempts++;
         return route.abort();

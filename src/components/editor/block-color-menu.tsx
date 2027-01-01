@@ -57,6 +57,7 @@ function commonInk(node: PMNode) {
 
 export function BlockColorMenu({
   node,
+  options,
   isMac,
   locale,
   onPickText,
@@ -64,15 +65,16 @@ export function BlockColorMenu({
   onClearHighlight,
 }: {
   node?: PMNode;
+  options?: ReturnType<typeof blockPaintOptions>;
   isMac?: boolean;
   locale: string;
   onPickText: (value: string | null) => void;
   onPickBackground: (value: string | null) => void;
   onClearHighlight: () => void;
 }) {
-  const { text, background } = node
+  const { text, background } = options ?? (node
     ? blockPaintOptions(node)
-    : { text: true, background: true };
+    : { text: true, background: true });
   const ink = node && text ? commonInk(node) : undefined;
   const recent = readPaint();
   const last =

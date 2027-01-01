@@ -237,8 +237,10 @@ export function choosePaste(
   const host = href.startsWith("/")
     ? "Jarvis"
     : url.hostname.replace(/^www\./i, "");
+  // A path is a useful label for an inline mention, but it is not the
+  // site's title. A card shows the host until the real title arrives.
   const title =
-    reference?.title ?? (href.startsWith("/") ? host : webTitle(url));
+    reference?.title ?? (style === "mention" && !href.startsWith("/") ? webTitle(url) : host);
   const { nodes, marks } = state.schema;
   const tr = separateEdit(state.tr).setMeta("preventAutolink", true);
   if (style === "mention") {

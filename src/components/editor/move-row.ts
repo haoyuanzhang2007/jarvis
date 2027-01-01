@@ -1,7 +1,7 @@
 import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { canJoin } from "@tiptap/pm/transform";
-import { editBlocks, placeCaret, recordRowMotion, type BlockRun } from "./block-commands";
+import { editBlocks, placeCaret, recordRowMotion, rowMotion, type BlockRun } from "./block-commands";
 import { separateEdit } from "./edit-history";
 import { collapseIndent } from "./indent-edit";
 import { isList, listPart } from "./list-edit";
@@ -167,4 +167,80 @@ export function moveRow(state: EditorState, run: BlockRun, action: "up" | "down"
   tr.setSelection(placeCaret(state, tr, run, destination));
   recordRowMotion(tr, run, destination);
   return { transaction: tr.scrollIntoView(), destination };
+}
+
+/** Swap a mixed selection with one adjacent visual row. Only its two edge
+ * lists may need to split. Repacking one span avoids a series of destructive
+ * partial deletes and gives the motion tracker exact old/new row pairs. */
+export function moveRowGroup(
+  state: EditorState, range: EditorState["selection"], up: boolean, picked?: Set<number>,
+) {
+  const { doc } = state;
+  const { $from, $to, from, to } = range;
+  const nested = $from.depth > 1 || $to.depth > 1;
+  if ($from.doc !== doc ||
+      (nested && (!picked || !$from.sameParent($to) || !isList($from.parent)))) return null;
+  // A nested group stays among its siblings. Crossing the list edge
+  // would otherwise swap a child with its parent’s title paragraph.
+  const depth = nested ? $from.depth - 1 : 0;
+  const scope = $from.node(depth);
+  let start = $from.index(depth);
+  let end = $to.index(depth) + Number($to.depth > depth);
+  if (!nested && up && (!$from.depth || !$from.index())) start--;
+  if (!nested && !up && (!$to.depth || $to.index() === $to.parent.childCount)) end++;
+  if (start < 0 || end > scope.childCount) return null;
+  const at = $from.posAtIndex(start, depth);
+  const input: (Row & { pos: number })[] = [];
+  let pos = at;
+  for (let i = start; i < end; i++) {
+    const block = scope.child(i);
+    if (isList(block)) {
+      block.forEach((node, offset) => input.push({ node, list: block, pos: pos + offset + 1 }));
+    } else input.push({ node: block, pos });
+    pos += block.nodeSize;
+  }
+  const first = input.findIndex(r => r.pos >= from);
+  const after = input.findIndex(r => r.pos >= to);
+  const last = (after < 0 ? input.length : after) - 1;
+  if (first < 0 || first > last || (up ? !first : last + 1 === input.length)) return null;
+  const adjacent = picked ? null : input.splice(up ? first - 1 : last + 1, 1)[0];
+  if (adjacent) input.splice(up ? last : first, 0, adjacent);
+  else {
+    // Move each run exactly one visual row, keeping the gaps between
+    // separate picks. Walk from the leading edge to avoid double swaps.
+    const step = up ? -1 : 1;
+    for (let i = up ? first : last; i >= first && i <= last; i -= step) {
+      if (!picked?.has(input[i].pos)) continue;
+      [input[i], input[i + step]] = [input[i + step], input[i]];
+    }
+  }
+  const output = pack(input);
+  const content = Fragment.fromArray(output);
+  if (!scope.canReplace(start, end, content)) return null;
+  const tr = separateEdit(state.tr).replaceWith(at, pos, content);
+  const offsets: number[] = [];
+  pos = at;
+  for (const block of output) {
+    if (isList(block)) block.forEach((_, offset) => offsets.push(pos + offset + 1));
+    else offsets.push(pos);
+    pos += block.nodeSize;
+  }
+  const a = first + (up ? -1 : 1), b = last + (up ? -1 : 1);
+  // Reconnect the runs exposed by removing the previous separator.
+  if (adjacent?.list) {
+    const seam = up ? last : first;
+    const left = input[seam - 1], right = input[seam + 1];
+    if (left?.list && left.list !== adjacent.list && left.pos + left.node.nodeSize !== adjacent.pos)
+      joinLists(tr, offsets[seam] - 1);
+    if (right?.list && right.list !== adjacent.list && right.pos !== adjacent.pos + adjacent.node.nodeSize)
+      joinLists(tr, tr.mapping.slice(1).map(offsets[seam + 1] - 1));
+  }
+  const mapping = tr.mapping.slice(1);
+  const pairs = [];
+  for (let i = Math.min(first, a); i <= Math.max(last, b) && pairs.length < 48; i++)
+    pairs.push({ from: input[i].pos, to: mapping.map(offsets[i]) });
+  tr.setMeta(rowMotion, pairs);
+  const moved = picked ? input.flatMap((item, i) => picked.has(item.pos)
+    ? [{ from: offsets[i], to: offsets[i] + item.node.nodeSize }] : []) : null;
+  return { tr, moved, from: mapping.map(offsets[a]), to: mapping.map(offsets[b] + input[b].node.nodeSize, -1) };
 }

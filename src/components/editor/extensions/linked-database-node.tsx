@@ -1,5 +1,7 @@
 "use client";
 
+import { insertFieldBlock } from "../inserted-field";
+
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { Loader2 } from "lucide-react";
@@ -90,8 +92,7 @@ export const LinkedDatabase = Node.create<LinkedDatabaseOptions>({
     return {
       setLinkedDatabase:
         (attrs) =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: attrs ?? {} }),
+        (props) => insertFieldBlock(props, this.name, attrs),
     };
   },
 

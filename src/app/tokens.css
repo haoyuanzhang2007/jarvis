@@ -184,6 +184,60 @@
 }
 
 /* --- Keyframes (paired with the --animate-* theme tokens) ---------------- */
+/* Assistant progress. All travel stays inside the reserved glyph box. */
+@keyframes ai-step-in {
+  from {opacity:0; transform:translateY(4px);}
+  to {opacity:1; transform:translateY(0);}
+}
+@keyframes ai-change-action {
+  from {opacity:.4; transform:translateY(2px);}
+  to {opacity:1; transform:translateY(0);}
+}
+@keyframes ai-signal-beat {
+  0%, 58%, 100% {opacity:.46; transform:translateY(1px);}
+  28% {opacity:1; transform:translateY(-2px);}
+}
+@keyframes ai-progress-pulse {
+  0%, 100% {opacity:.48; transform:scale(.85);}
+  50% {opacity:1; transform:scale(1);}
+}
+@keyframes ai-page-scan {
+  0%, 100% {opacity:0; transform:translateY(-1px);}
+  16% {opacity:1;}
+  70% {opacity:.9; transform:translateY(10px);}
+  85% {opacity:0; transform:translateY(10px);}
+}
+@keyframes ai-search {
+  0%, 100% {transform:translate(-1.5px,0);}
+  32% {transform:translate(1px,-1.5px);}
+  61% {transform:translate(1.5px,1px);}
+  83% {transform:translate(-1px,1px);}
+}
+@keyframes ai-write {
+  0%, 100% {transform:translate(-1px,0);}
+  23% {transform:translate(0,-1.5px);}
+  39% {transform:translate(1px,0);}
+  62% {transform:translate(2px,-1px);}
+  80% {transform:translate(1px,-2px);}
+}
+@keyframes ai-ink {
+  0% {opacity:0; transform:scaleX(.12);}
+  20% {opacity:1;}
+  70% {opacity:1; transform:scaleX(1);}
+  100% {opacity:0; transform:scaleX(1);}
+}
+@keyframes ai-draw-check {from {stroke-dashoffset:24;} to {stroke-dashoffset:0;}}
+@keyframes ai-tool-finish {
+  from {color:var(--accent); transform:scale(.93);}
+  32% {color:var(--accent); transform:scale(1.05);}
+  to {color:var(--muted); transform:scale(1);}
+}
+@keyframes ai-page-finish {
+  from {opacity:.92; transform:translateY(1px);}
+  70% {opacity:.8;}
+  to {opacity:0; transform:translateY(11px);}
+}
+
 @keyframes shimmer {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }

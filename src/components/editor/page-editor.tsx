@@ -48,12 +48,12 @@ import {
 import { nodeAtOffset, replacesBlocks } from "./block-target";
 import { handleBlockKey, retainBlockSelection } from "./block-command-keys";
 import { selectedItem } from "./list-selection";
-import { WholeBlockSelection, wholeBlockSelection, replaceSelectedBlocks, resumeAfterBookmark } from "./whole-block-selection";
+import { WholeBlockSelection, wholeBlockSelection, resumeAfterBookmark } from "./whole-block-selection";
 import { createdBookmarkId } from "./bookmark-preview";
 import { copySelectedBlocks, hasUnloadedRows, pasteLocalBlocks } from "./block-clipboard";
 import { AgentEdits, externalEdit } from "./extensions/agent-edits";
 import { BlockHighlights } from "./extensions/block-highlights";
-import { BlockComposition, committedDocument } from "./block-composition";
+import { BlockComposition, committedDocument, deleteBlockInput, replaceBlockInput } from "./block-composition";
 import { compositionSave } from "./composition-save";
 import { compositionContentGuard } from "./composition-content";
 import { FindHighlights } from "@/components/editor/extensions/find-highlights";
@@ -79,6 +79,7 @@ import { Extension, type JSONContent } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { blockMarquee } from "./block-marquee";
 import { MarqueeRows, marqueeKey } from "./marquee-rows";
+import { extendToRow } from "./row-selection";
 import { handleDrags } from "./handle-drag";
 import { followDocumentMargins, inDocumentMargin, rowHandleKey } from "./block-gutter";
 import { nestedBlockDrag, TABLE_WIDTH_CHANGE } from "./simple-table";
@@ -174,7 +175,6 @@ import { FLIP_ID_ATTRIBUTE, nearViewport } from "@/lib/layout-shift";
 import { dropVerdict } from "@/components/editor/drop-rejection";
 import {
   resolveRange,
-  shiftSelect,
   type BlockRange as SelectionRange,
 } from "@/lib/block-selection";
 import { blankClickPlan } from "@/lib/blank-click";
@@ -1690,18 +1690,27 @@ function PageEditorBody({
         beforeinput(view, event) {
           const input = event as InputEvent;
           compositionContent.beforeInput(view, input);
-          if (!view.editable || view.composing || input.isComposing || !input.cancelable ||
-              input.inputType !== "insertText" || !input.data) return false;
+          if (!view.editable || view.composing || input.isComposing || input.defaultPrevented || !input.cancelable)
+            return false;
+          if (input.inputType === "deleteContentBackward" || input.inputType === "deleteContentForward") {
+            const deletion = deleteBlockInput(view.state);
+            if (!deletion) return false;
+            input.preventDefault();
+            view.dispatch(deletion.scrollIntoView());
+            return true;
+          }
+          if (input.inputType !== "insertText" || !input.data) return false;
           const cursor = tableInputCursor(view.state);
           const tr = cursor ? view.state.tr.setSelection(cursor).insertText(input.data).scrollIntoView() :
-            blockRangeRef.current && replaceSelectedBlocks(view.state, input.data);
+            replaceBlockInput(view.state, input.data);
           if (!tr) return false;
           input.preventDefault();
           view.dispatch(tr);
           return true;
         },
         click(view, event) {
-          if (blockRangeRef.current && event.shiftKey) {
+          if (event.shiftKey && (blockRangeRef.current || view.state.selection instanceof MarqueeRows ||
+              ((event.metaKey || event.ctrlKey) && view.editable))) {
             event.preventDefault();
             return true;
           }
@@ -1738,30 +1747,21 @@ function PageEditorBody({
           // The space under the content is still the page: a click there starts a
           // paragraph at the end instead of landing in the last block.
           if (clickUnderContent(view, mouse)) return true;
-          const toggling = (mouse.metaKey || mouse.ctrlKey) && (active !== null || mouse.shiftKey);
-          if (!mouse.shiftKey && !toggling) {
+          if (!mouse.shiftKey) {
             if (active) paintBlockRange(null);
             return false;
           }
+          if (mouse.button !== 0 || view.composing || !view.editable) return false;
+          if (parts && !parts.ready) {
+            view.dom.dispatchEvent(new Event(MATERIALIZE_BLOCK_EVENT));
+            if (!parts.ready) { mouse.preventDefault(); return true; }
+          }
           const found = view.posAtCoords({ left: mouse.clientX, top: mouse.clientY });
-          const { doc, selection } = view.state;
           // pos may be the gap *after* a card. inside identifies the actual
           // clicked node in both WebKit and Chromium.
           const hit = found && (found.inside >= 0 ? found.inside : found.pos);
-          const targetId = hit !== null ? doc.maybeChild(doc.resolve(hit).index(0))?.attrs.id : null;
-          if (!targetId) return false;
-          const anchorId = doc.maybeChild(selection.$anchor.index(0))?.attrs.id;
-          // Shift-click inside one paragraph still extends a text selection.
-          if (!active && !toggling && (!anchorId || anchorId === targetId)) return false;
-          const base = active ?? (!toggling ? { anchorId, headId: anchorId } : null);
-          if (!view.hasFocus()) view.focus();
-          paintBlockRange(
-            shiftSelect(base, {
-              focusId: targetId,
-              shift: mouse.shiftKey,
-              meta: mouse.metaKey || mouse.ctrlKey,
-            }),
-          );
+          if (hit === null || !extendToRow(view, paintBlockRange, hit))
+            return false;
           mouse.preventDefault();
           return true;
         },
@@ -1826,7 +1826,7 @@ function PageEditorBody({
         if (view.composing || !view.editable) return false;
         const cursor = tableInputCursor(view.state);
         const tr = cursor ? view.state.tr.setSelection(cursor).insertText(text).scrollIntoView() :
-          blockRangeRef.current && replaceSelectedBlocks(view.state, text);
+          replaceBlockInput(view.state, text);
         if (!tr) return false;
         view.dispatch(tr);
         return true;
@@ -1835,6 +1835,14 @@ function PageEditorBody({
         pendingSelection.current = blockRangeRef.current ? null :
           selectionBeforeKey(view, event, pendingSelection.current);
         pasteShortcut(view.dom, event);
+        // Partial list endpoints do not pass through paintBlockRange's
+        // materialization guard. Never extend them into unloaded directory slots.
+        if (parts && !parts.ready && !view.composing && !event.isComposing && event.keyCode !== 229 &&
+            (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+            (blockRangeRef.current || view.state.selection instanceof MarqueeRows || selectedItem(view.state.selection))) {
+          view.dom.dispatchEvent(new Event(MATERIALIZE_BLOCK_EVENT));
+          if (!parts.ready) { event.preventDefault(); return true; }
+        }
         if (marqueeKey(view, event, blockTypeDigit(event))) return true;
         if (view.editable && !view.composing && editorRef.current) {
           const activeBlocks = blockRangeRef.current;
@@ -2200,8 +2208,18 @@ function PageEditorBody({
       },
     },
     onSelectionUpdate: ({ editor: current }) => {
-      if (blockRangeRef.current && !(current.state.selection instanceof WholeBlockSelection)) {
+      const selection = current.state.selection;
+      if (blockRangeRef.current && !(selection instanceof WholeBlockSelection)) {
         paintBlockRange(null);
+      } else if (!blockRangeRef.current && selection instanceof WholeBlockSelection) {
+        // A protected IME composition briefly needs a text caret. Restore
+        // the same command range once the original block selection returns.
+        const first = selection.$from.nodeAfter?.attrs.id, last = selection.$to.nodeBefore?.attrs.id;
+        if (first && last) {
+          blockRangeRef.current = selection.anchor > selection.head
+            ? { anchorId:last, headId:first } : { anchorId:first, headId:last };
+          setBlockSelected(selection.$to.index() - selection.$from.index());
+        }
       }
       if (current.isFocused) window.dispatchEvent(new CustomEvent(SELECTION_CHANGED, { detail: pageId }));
     },

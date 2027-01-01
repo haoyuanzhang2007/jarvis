@@ -22,6 +22,7 @@ import { join, basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { PrismaClient } from "@prisma/client";
+import { checkBlockGestures } from "./check-block-gestures.mjs";
 import { checkBookmarks } from "./check-bookmarks.mjs";
 import { checkLatex, latexThread } from "./check-latex.mjs";
 import { checkSearch, seedSearch } from "./check-search.mjs";
@@ -54,6 +55,7 @@ const host = "127.0.0.1";
 const lang = "en-US";
 const syncOnly = process.argv.includes("--sync");
 const comments = syncOnly || process.argv.includes("--comments");
+const blocks = process.argv.includes("--blocks");
 const bookmarks = process.argv.includes("--bookmarks");
 const settings = process.argv.includes("--settings");
 const latex = process.argv.includes("--latex");
@@ -72,9 +74,9 @@ const search = process.argv.includes("--search");
 const canvas = process.argv.includes("--canvas");
 const statusCount = process.argv.includes("--many-options") ? 100 : 3;
 assert.ok(
-  [bookmarks, settings, motion, opening, reading, launch, search, latex, canvas, composer, meetings, imports, surfaces, jarvis, guide, drafts, syncOnly, process.argv.includes("--comments")].filter(Boolean)
+  [blocks, bookmarks, settings, motion, opening, reading, launch, search, latex, canvas, composer, meetings, imports, surfaces, jarvis, guide, drafts, syncOnly, process.argv.includes("--comments")].filter(Boolean)
     .length < 2,
-  "Choose one of --comments, --bookmarks, --sync, --motion, --opening, --reading, --launch, --search, --canvas, --settings, --latex, --jarvis, --guide, --drafts, --meetings, --imports, --surfaces or --composer.",
+  "Choose one of --comments, --blocks, --bookmarks, --sync, --motion, --opening, --reading, --launch, --search, --canvas, --settings, --latex, --jarvis, --guide, --drafts, --meetings, --imports, --surfaces or --composer.",
 );
 const quiet = { log() {}, warn() {} };
 const paragraph = (id, text) => ({
@@ -820,7 +822,7 @@ async function run() {
         HOSTNAME: host,
         NEXT_TELEMETRY_DISABLED: "1",
         LATENT_LOCAL: "1",
-        ...(launch || opening || reading || bookmarks || motion ? { LATENT_RUNTIME: "desktop" } : {}),
+        ...(launch || opening || reading || blocks || bookmarks || motion ? { LATENT_RUNTIME: "desktop" } : {}),
         LATENT_DATA_DIR: dataDir,
         ...(guideSync ? { STORAGE_DIR: join(dataDir, "uploads"), AUTH_SECRET: randomBytes(32).toString("hex") } : {}),
         ...texEnv,
@@ -842,7 +844,8 @@ async function run() {
     browser = await engine.launch({ headless: true });
     const quick = process.argv.includes("--quick");
     let report;
-    if (bookmarks) report = { bookmarks: await checkBookmarks(browser, url) };
+    if (blocks) report = { blocks: await checkBlockGestures(browser, url) };
+    else if (bookmarks) report = { bookmarks: await checkBookmarks(browser, url) };
     else if (launch) report = { launch: await checkLaunch(browser, url) };
     else if (reading) report = { reading: await checkReading(browser, url, quick ? 2 : 7, summary) };
     else if (opening) report = {

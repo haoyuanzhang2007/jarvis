@@ -29,10 +29,11 @@ export function bookmarkForLine(state: EditorState, at: number) {
   if ((index === 0 && (parent.type.name === "indentGroup" ||
        (parent.type.name === "toggle" && parent.attrs.titleFirst))) ||
       !parent.canReplaceWith(index, index + 1, bookmark)) return null;
-  const url = new URL(href);
+  const host = new URL(href).hostname.replace(/^www\./i, "");
+  const label = text.text!.trim();
   const card = bookmark.create({
-    id: row.attrs.id, url: href, host: url.hostname.replace(/^www\./i, ""),
-    title: link && text.text!.trim() !== href ? text.text!.trim() : webTitle(url),
+    id: row.attrs.id, url: href, host,
+    title: link && label && pastedHref(label) !== href ? label : host,
   });
   const tr = separateEdit(state.tr).replaceWith(at, at + row.nodeSize, card);
   return requestBookmarkPreview(continueAfterBlock(tr, at), at);
@@ -45,7 +46,9 @@ export function cardAddress(value: string, origin: string) {
   try {
     const parsed = new URL(href, origin);
     if (!parsed.host || parsed.username || parsed.password) return null;
-    const host = parsed.hostname.replace(/^www\./i, "");
+    const host = parsed.origin === origin && parsed.pathname.startsWith("/w/")
+      ? "Jarvis"
+      : parsed.hostname.replace(/^www\./i, "");
     return {
       url: href,
       title: webTitle(parsed),
@@ -111,7 +114,7 @@ export function changeLinkStyle(
           ? type.create({
               ...attrs,
               url: card.url,
-              title: label,
+              title: title?.trim() || card.host,
               host: card.host,
             })
           : type.create({

@@ -274,7 +274,7 @@ describe("command catalogue", () => {
     ["turn into h1","Heading 1"],["转换为 标题2","Heading 2"],["color Blue","Blue"],["颜色 红色背景","Red background"],
     ["reminder","Date"],["div","Divider"],["num","Numbered list"],["book","Bookmark"],["bread","Breadcrumb"],
     ["dashboard","Dashboard view"],["仪表盘","Dashboard view"],["自定义","Custom view"],["custom","Custom view"],["c","Callout"],
-    ["map", "Map view"], ["地图", "Map view"], ["board", "Board view"], ["表单", "Form view"],
+    ["map", "Map view"], ["地图", "Map view"], ["地图块", "Map"], ["经纬度", "Map"], ["坐标", "Map"], ["board", "Board view"], ["表单", "Form view"],
     ["table view", "Table view"], ["gallery", "Gallery view"], ["日历", "Calendar view"],
     ["两栏", "Columns · 2"], ["一级标题", "Heading 1"], ["待办", "To-do list"],
     ["蓝色背景", "Blue background"], ["表情符号", "Emoji"], ["三级标题", "Heading 3"],

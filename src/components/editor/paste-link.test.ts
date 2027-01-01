@@ -118,7 +118,7 @@ describe("URL paste conversions", () => {
     edited.doc.check();
     expect(edited.doc.firstChild?.attrs).toMatchObject({
       id: "line",
-      title: "Quick start",
+      title: "example.org",
       host: "example.org",
       url: address,
     });
@@ -127,6 +127,15 @@ describe("URL paste conversions", () => {
     expect(edited.doc.eq(state.doc)).toBe(true);
     expect(undo(edited, (t) => (edited = edited.apply(t)))).toBe(true);
     expect(edited.doc.eq(before.doc)).toBe(true);
+  });
+  it("shows the host before the first preview without guessing from a URL path", () => {
+    const href = "https://jobs.example.org/web/position/detail?job=421#campus";
+    const { state, match } = paste(editor(), href);
+    const card = choosePaste(state, match, "bookmark")!.doc.firstChild!;
+    expect(card.attrs).toMatchObject({ url: href, host: "jobs.example.org", title: "jobs.example.org" });
+    const local = paste(editor(), "/w/personal/home");
+    const linked = choosePaste(local.state, local.match, "bookmark", { title: "本地笔记", pageId: "home" });
+    expect(linked?.doc.firstChild?.attrs.title).toBe("本地笔记");
   });
   it("keeps the next paste menu open while another bookmark receives metadata", () => {
     const { state, match } = paste();

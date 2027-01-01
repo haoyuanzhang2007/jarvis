@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { readSteps, updateSteps, type AgentStep } from "./agent-progress";
+import { observeStage, readFeedback, readSteps, updateSteps, type AgentStep } from "./agent-progress";
 
 it("coalesces streaming text and tool states while preserving chronological order", () => {
   const progress = (text: string, replace = false) => ({
@@ -118,4 +118,15 @@ it("does not turn an interrupted lookup into a completed one", () => {
       },
     ]),
   ).toEqual([{ kind: "tool", name: "query_database_rows", state: "started" }]);
+});
+
+it("retains actual transport facts without treating a reasoning signal as a summary", () => {
+  const start = observeStage(undefined, { phase: "checking" });
+  expect(start).toBeUndefined();
+  const accepted = observeStage(start, { phase: "accepted", connectionMs: 53, continued: true });
+  const thinking = observeStage(accepted, { phase: "thinking" });
+  expect(thinking).toEqual({ connectionMs: 53, continued: true, thinking: true });
+  expect(readFeedback({ ...thinking, input: "secret", account: "private" })).toEqual(thinking);
+  expect(readFeedback({ connectionMs: -1, continued: "yes", thinking: "raw" })).toBeUndefined();
+  expect(readFeedback(undefined)).toBeUndefined();
 });

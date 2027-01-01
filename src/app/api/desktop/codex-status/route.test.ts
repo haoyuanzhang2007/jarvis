@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./route";
 
-const { status, user, limit, owner, config, prepare, release } = vi.hoisted(() => ({
-  owner: vi.fn(), config: vi.fn(), prepare: vi.fn(), release: vi.fn(),
+const { status, user, limit, owner, config, prepare, release, local, stop } = vi.hoisted(() => ({
+  local: vi.fn(), stop: vi.fn(), owner: vi.fn(), config: vi.fn(), prepare: vi.fn(), release: vi.fn(),
   status: vi.fn(), user: vi.fn(), limit: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: user }));
 vi.mock("@/lib/api-guard", () => ({ rateLimit: limit }));
 vi.mock("@/server/actions/codex", () => ({ codexStatusAction: status }));
 
+vi.mock("@/server/codex/session", () => ({ prepareLocal: local, releaseLocal: stop }));
 vi.mock("@/server/codex/access", () => ({ codexOwner: owner }));
 vi.mock("@/lib/ai-provider", () => ({ resolveAiConfig: config }));
 vi.mock("@/server/codex/cloud/client", () => ({ prepareCloud: prepare, releaseCloud: release }));
@@ -88,6 +89,32 @@ describe("local model availability check", () => {
     expect((await select("release")).status).toBe(204);
     expect(release).toHaveBeenCalledExactlyOnceWith("owner-ws_1");
     expect(status).not.toHaveBeenCalled();
+  });
+
+  it("accepts only bodyless local preflight requests for this signed-in owner and local target", async () => {
+    const hint = (extra: Record<string, string> = {}, body?: string) =>
+      POST(new Request("http://127.0.0.1:3210/api/desktop/codex-status", {
+        method: "POST", body, headers: {
+          host: "127.0.0.1:3210", "sec-fetch-site": "same-origin", "x-jarvis-local": "prepare",
+          "x-latent-workspace": "owner-ws_1", ...extra,
+        },
+      }));
+    owner.mockResolvedValue(null);
+    expect((await hint()).status).toBe(403);
+    owner.mockResolvedValue("alice");
+    config.mockResolvedValue({ provider: "other" });
+    expect((await hint()).status).toBe(403);
+    config.mockResolvedValue({ provider: "codex" });
+    expect((await hint({ "x-jarvis-cloud": "prepare" })).status).toBe(400);
+    expect((await hint({ "x-jarvis-thread": "../bad" })).status).toBe(400);
+    expect((await hint({ "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await hint({}, "draft")).status).toBe(400);
+    expect(local).not.toHaveBeenCalled();
+    expect((await hint({ "x-jarvis-thread": "test" })).status).toBe(204);
+    expect(local).toHaveBeenCalledExactlyOnceWith('["owner-ws_1","alice"]', '["owner-ws_1","alice","test"]');
+    expect((await hint({ "x-jarvis-local": "release" })).status).toBe(204);
+    expect(stop).toHaveBeenCalledExactlyOnceWith('["owner-ws_1","alice"]');
+    expect(prepare).not.toHaveBeenCalled();
   });
 
   it("delegates the workspace owner check and never caches the result", async () => {

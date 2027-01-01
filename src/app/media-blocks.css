@@ -335,7 +335,35 @@
 .latent-image-figure[data-tiny-media] .latent-image-resize { width:14px; }
 .latent-image-figure[data-tiny-media] .latent-image-resize::before { inset-inline:4px; }
 .latent-image-block .latent-image-figure[data-small-media] .media-buttons:after {
-  content:""; position:absolute; width:100%; left:0; top:100%; height:5px;
+  content:""; position:absolute; width:100%; left:0; top:100%; height:var(--media-bridge, 5px);
+}
+/* Crossing a thumbnail on the way to the previous paragraph must not
+   put a button over the text or leave the grip attached to the photo.
+   Only dock in unused row space, outside the resize handles. */
+.ProseMirror > .node-image > .latent-image-block[data-media-kind=image] {
+  container: media-row / inline-size;
+}
+/* The four buttons need 126px, plus 16px for the resize handle. */
+@container media-row (min-width: 352px) {
+  .latent-image-block [data-side-tools][data-tiny-media] .media-buttons,
+  .latent-image-block:not([data-align=center]) [data-side-tools] .media-buttons {
+    top: 50%; bottom: auto; left: calc(100% + 16px); right: auto;
+    transform: translateY(-50%); --media-bridge: 0px;
+  }
+  .latent-image-block[data-align=right] [data-side-tools] .media-buttons {
+    left: auto; right: calc(100% + 16px);
+  }
+}
+@container media-row (min-width: 452px) {
+  .latent-image-block[data-align=center] [data-side-tools] .media-buttons {
+    top: 50%; bottom: auto; left: calc(100% + 16px); right: auto;
+    transform: translateY(-50%); --media-bridge: 0px;
+  }
+}
+.latent-block-selected .latent-image-block:not(:focus-within) :is(.media-buttons, .latent-image-resize),
+.latent-page-canvas[data-dragging] .latent-image-block :is(.media-buttons, .latent-image-resize) {
+  pointer-events: none;
+  opacity: 0;
 }
 .latent-bookmark-card {
   container: bookmark / inline-size;
@@ -391,15 +419,34 @@
 }
 .latent-bookmark-link .latent-bookmark-text {
   padding: 19px 24px 14px;
-  gap: 6px;
+  gap: 0;
   min-width: 0;
   text-align: start;
 }
-.latent-bookmark-site {
+/* Keep empty slots at zero height. A late description and favicon can
+   arrive in either order. A stored preview opens in its final state. */
+.latent-bookmark-site,
+.latent-bookmark-excerpt {
   display: grid;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.latent-bookmark-site {
+  height: 0;
   justify-content: start;
-  color: var(--muted);
   line-height: 1;
+}
+.latent-bookmark-site:not(:empty) {
+  opacity: 1;
+  height: 21px;
+  margin-bottom: 6px;
+}
+.latent-bookmark-excerpt { grid-template-rows: 0fr; }
+.latent-bookmark-excerpt:not(:empty) {
+  opacity: 1;
+  grid-template-rows: 1fr;
+  margin-top: 3px;
 }
 .latent-bookmark-link .latent-bookmark-title,
 .latent-bookmark-host > span {
@@ -414,11 +461,14 @@
   line-height: 22px;
 }
 .latent-bookmark-link .latent-bookmark-desc {
+  color: var(--fg);
+  min-height: 0;
   font-size: 13px;
   line-height: 18px;
   overflow-wrap: anywhere;
 }
 .latent-bookmark-link .latent-bookmark-host {
+  margin-top: 6px;
   min-width: 0;
   font-size: 13px;
   line-height: 18px;
@@ -440,7 +490,7 @@
   object-fit: cover;
   border-radius: 0;
 }
-.latent-bookmark-link .latent-bookmark-site :is(img.latent-bookmark-favicon, svg) {
+.latent-bookmark-link .latent-bookmark-site img.latent-bookmark-favicon {
   grid-area: 1 / 1;
   width: 21px;
   height: 21px;
@@ -448,17 +498,23 @@
   object-fit: contain;
   border-radius: 4px;
 }
-.latent-bookmark-site svg + img.latent-bookmark-favicon {
-  opacity: 0;
-}
+.latent-bookmark-host .lucide-loader-circle { flex: none; }
 @container bookmark (max-width: 340px) {
   .latent-bookmark-link { flex-direction: column-reverse; }
   .latent-bookmark-link .latent-bookmark-text { padding: 14px 16px 12px; }
   .latent-bookmark-thumbnail { max-width: none; flex: none; aspect-ratio: 2.4; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .latent-bookmark-card[aria-busy=true] .latent-bookmark-site .lucide-loader-circle {
+  .latent-bookmark-card[aria-busy=true] .latent-bookmark-host .lucide-loader-circle {
     animation: spin var(--dur-pulse) var(--ease-linear) infinite;
+  }
+  .latent-bookmark-link .latent-bookmark-site {
+    transition: height var(--dur-fast) var(--ease-smooth), margin-bottom var(--dur-fast) var(--ease-smooth),
+      opacity var(--dur-fast) var(--ease-smooth);
+  }
+  .latent-bookmark-link .latent-bookmark-excerpt {
+    transition: grid-template-rows var(--dur-fast) var(--ease-smooth), margin-top var(--dur-fast) var(--ease-smooth),
+      opacity var(--dur-fast) var(--ease-smooth);
   }
 }
 :is(.latent-bookmark-actions, .latent-embed-actions):not(:empty) {

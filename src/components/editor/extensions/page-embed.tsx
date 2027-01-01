@@ -1,5 +1,7 @@
 "use client";
 
+import { insertFieldBlock, useInsertedField } from "../inserted-field";
+
 import { PageGlyph } from "@/components/page-glyph";
 import { useEffect, useState } from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
@@ -59,8 +61,7 @@ export const PageEmbed = Node.create<PageEmbedOptions>({
     return {
       setPageEmbed:
         (attrs) =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: attrs ?? {} }),
+        (props) => insertFieldBlock(props, this.name, attrs),
     };
   },
 
@@ -69,7 +70,8 @@ export const PageEmbed = Node.create<PageEmbedOptions>({
   },
 });
 
-function PageEmbedView({ node, updateAttributes, deleteNode, extension }: NodeViewProps) {
+function PageEmbedView({ node, editor, updateAttributes, deleteNode, extension }: NodeViewProps) {
+  const input = useInsertedField(editor, node.attrs.id);
   const options = extension.options as PageEmbedOptions;
   const locale = options.locale;
   const pageId = node.attrs.pageId as string | null;
@@ -115,7 +117,7 @@ function PageEmbedView({ node, updateAttributes, deleteNode, extension }: NodeVi
       <NodeViewWrapper className="latent-page-embed" data-page-embed="">
         <div className="latent-page-embed-picker" contentEditable={false}>
           <input
-            autoFocus
+            ref={input}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t(locale, "syncPageSearchPlaceholder")}

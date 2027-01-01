@@ -1,7 +1,9 @@
+import { crossedDragThreshold, onBlockPress, type DragPoint } from "./block-pointer";
 import type { Editor } from "@tiptap/core";
 import { showDragPreview } from "./drag-preview";
 import { MarqueeRows, moveMarquee } from "./marquee-rows";
-import { scrollEdge } from "./block-marquee";
+import { acceptsPickedDrop } from "./picked-rows";
+import { edgeScroll } from "./block-marquee";
 import { ListSelection } from "./list-selection";
 import type { EditorView } from "@tiptap/pm/view";
 import { dropZone } from "@/lib/drag-indent";
@@ -178,6 +180,29 @@ export function handleDrags(editor: Editor, options: GripOptions) {
   let cancel: (() => void) | undefined;
   let releaseGuard: AbortController | undefined;
   let settling: AbortController | undefined;
+  let leaving: HTMLElement | undefined;
+  const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+  function clearLeaving() {
+    leaving?.remove();
+    leaving = undefined;
+  }
+  function fadeGuide(line: HTMLElement) {
+    clearLeaving();
+    if (!line.isConnected || !motion.matches) return;
+    // A new destination may arrive halfway through the previous fade-in.
+    // Start the departure at the actual opacity instead of flashing to 100%.
+    const alpha = getComputedStyle(line).opacity;
+    if (Number(alpha) <= 0) return;
+    const old = line.cloneNode(false) as HTMLElement;
+    old.style.opacity = alpha;
+    old.removeAttribute("data-block-drop-guide");
+    old.dataset.blockDropOld = "";
+    const remove = () => { if (leaving === old) clearLeaving(); };
+    old.addEventListener("animationend", remove, { once: true });
+    old.addEventListener("animationcancel", remove, { once: true });
+    owner.body.append(old);
+    leaving = old;
+  }
   function selectDrop(span: Parameters<GripOptions["moved"]>[0]) {
     options.moved(span);
     view.focus();
@@ -200,7 +225,7 @@ export function handleDrags(editor: Editor, options: GripOptions) {
         options.moved(span);
     });
   }
-  const down = (event: PointerEvent) => {
+  const down = (event: PointerEvent, early?: DragPoint) => {
     const grip =
       event.target instanceof Element
         ? event.target.closest<HTMLElement>(".latent-drag-handle")
@@ -222,15 +247,16 @@ export function handleDrags(editor: Editor, options: GripOptions) {
       position === null ? null : blockSource(doc, position, options.selected());
     const group =
       row &&
-      (selection instanceof MarqueeRows ||
-        selection instanceof ListSelection) &&
-      row.from >= selection.from &&
-      row.from < selection.to
+      (selection instanceof MarqueeRows ? selection.includes(row.from)
+        : selection instanceof ListSelection && row.from >= selection.from && row.from < selection.to)
         ? selection
         : null;
-    const source = group ? { from: group.from, to: group.to } : row;
+    const picked = group instanceof MarqueeRows ? group.picked : undefined;
+    const source = group && !picked ? { from: group.from, to: group.to } : row;
     if (!source) return;
-    const multi = source.to - source.from !== doc.nodeAt(source.from)?.nodeSize;
+    const accepts = (target: BlockTarget, copy: boolean) => picked
+      ? acceptsPickedDrop(doc, picked, target) : acceptsBlockDrop(source, target, copy);
+    const multi = !!picked || source.to - source.from !== doc.nodeAt(source.from)?.nodeSize;
     event.preventDefault();
     const wrapper = grip.closest<HTMLElement>(".drag-handle");
     const native = wrapper?.draggable;
@@ -244,12 +270,12 @@ export function handleDrags(editor: Editor, options: GripOptions) {
     preview.setAttribute("aria-hidden", "true");
     preview.dataset.blockDragPreview = "";
     line.dataset.blockDropGuide = "";
-    let previous: HTMLElement | undefined;
+    clearLeaving();
     let guideKey = "";
     const hideGuide = () => {
       line.remove();
       guideKey = "";
-      previous?.remove();
+      clearLeaving();
     };
     let dx = 0,
       dy = 0;
@@ -259,6 +285,7 @@ export function handleDrags(editor: Editor, options: GripOptions) {
       x = event.clientX,
       y = event.clientY;
     const rows: number[] = [];
+    const autoScroll = edgeScroll(scroller);
     const setCopy = (next: boolean) => {
       copying = next;
       if (!active) return;
@@ -266,7 +293,8 @@ export function handleDrags(editor: Editor, options: GripOptions) {
       preview.toggleAttribute("data-copy", copying);
       if (!frame) frame = requestAnimationFrame(update);
     };
-    const finish = (cancelledByKey = false) => {
+    const finish = (cancelledByKey = false, dropped = false) => {
+      if (events.signal.aborted) return;
       cancel = undefined;
       events.abort();
       cancelAnimationFrame(frame);
@@ -274,7 +302,10 @@ export function handleDrags(editor: Editor, options: GripOptions) {
       grip.style.cursor = cursor;
       if (grip.hasPointerCapture(event.pointerId))
         grip.releasePointerCapture(event.pointerId);
-      hideGuide();
+      if (dropped) {
+        fadeGuide(line);
+        line.remove();
+      } else hideGuide();
       preview.remove();
       if (active) options.end();
       if (active || cancelledByKey) {
@@ -295,11 +326,11 @@ export function handleDrags(editor: Editor, options: GripOptions) {
         );
       }
     };
-    function update() {
+    function update(time: number) {
       frame = 0;
       if (editor.isDestroyed || !editor.isEditable || view.state.doc !== doc)
         return finish();
-      if (scrollEdge(scroller, x, y)) frame = requestAnimationFrame(update);
+      if (autoScroll(x, y, time)) frame = requestAnimationFrame(update);
       preview.style.transform =
         "translate3d(" +
         Math.round(x + dx) +
@@ -307,24 +338,11 @@ export function handleDrags(editor: Editor, options: GripOptions) {
         Math.round(y + dy) +
         "px,0)";
       const g = landing(view, rows, x, y, event.clientX, multi);
-      if (!g || !acceptsBlockDrop(source!, g.target, copying))
+      if (!g || !accepts(g.target, copying))
         return hideGuide();
       const key = [g.target.at, g.target.side, g.target.list?.zone].join("/");
       if (key !== guideKey) {
-        previous?.remove();
-        if (
-          line.isConnected &&
-          !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ) {
-          const old = line.cloneNode(false) as HTMLElement;
-          old.removeAttribute("data-block-drop-guide");
-          old.dataset.blockDropOld = "";
-          old.addEventListener("animationend", () => old.remove(), {
-            once: true,
-          });
-          owner.body.append(old);
-          previous = old;
-        }
+        fadeGuide(line);
         guideKey = key;
         line.remove();
         line.replaceChildren();
@@ -347,15 +365,16 @@ export function handleDrags(editor: Editor, options: GripOptions) {
       });
       if (!line.isConnected) owner.body.append(line);
     }
+    const indexRows = () => doc.forEach((_, pos) => rows.push(pos));
     const move = (e: PointerEvent) => {
       if (e.pointerId !== event.pointerId) return;
       x = e.clientX;
       y = e.clientY;
       if (!active) {
-        if (Math.hypot(x - event.clientX, y - event.clientY) < 4) return;
+        if (!crossedDragThreshold(event, e)) return;
         active = true;
-        doc.forEach((_, pos) => rows.push(pos));
-        const anchor = showDragPreview(view, source, preview);
+        indexRows();
+        const anchor = showDragPreview(view, source, preview, picked);
         if (!anchor) return finish();
         dx = anchor.left - event.clientX;
         dy = anchor.top - event.clientY;
@@ -380,49 +399,56 @@ export function handleDrags(editor: Editor, options: GripOptions) {
       listen,
     );
     owner.addEventListener("pointermove", move, listen);
-    owner.addEventListener(
-      "pointerup",
-      (e) => {
-        if (e.pointerId !== event.pointerId) return;
-        try {
-          if (
-            !active ||
-            editor.isDestroyed ||
-            !editor.isEditable ||
-            view.state.doc !== doc
-          )
-            return;
-          const guide = landing(
-            view,
-            rows,
-            e.clientX,
-            e.clientY,
-            event.clientX,
-            multi,
-          );
-          if (!guide || !acceptsBlockDrop(source, guide.target, e.altKey))
-            return;
-          const boxed =
-            group instanceof MarqueeRows
-              ? group
-              : guide?.target.list &&
-                  !doc.resolve(source.from).depth &&
-                  guide.target.list.zone === "align"
-                ? MarqueeRows.between(doc, source.from, source.to)
-                : null;
-          const tr = boxed
-            ? moveMarquee(view.state, boxed, guide.target, e.altKey)
-            : blockMove(view.state, source, guide.target, e.altKey);
-          if (tr?.docChanged) {
-            view.dispatch(tr);
-            selectDrop(tr.getMeta("jarvis:drop-range"));
-          }
-        } finally {
-          finish();
+    const up = (e: DragPoint) => {
+      if (e.pointerId !== event.pointerId) return;
+      let dropped = false;
+      try {
+        if (
+          editor.isDestroyed ||
+          !editor.isEditable ||
+          view.state.doc !== doc
+        )
+          return;
+        if (!active) {
+          if (!crossedDragThreshold(event, e)) return;
+          // No intermediate frame. Index destinations, skip mounting a
+          // preview, and still suppress the synthesized click on the grip.
+          active = true;
+          indexRows();
+          options.begin();
         }
-      },
-      listen,
-    );
+        const guide = landing(
+          view,
+          rows,
+          e.clientX,
+          e.clientY,
+          event.clientX,
+          multi,
+        );
+        if (!guide || !accepts(guide.target, e.altKey))
+          return;
+        const boxed =
+          group instanceof MarqueeRows
+            ? group
+            : guide?.target.list &&
+                !doc.resolve(source.from).depth &&
+                guide.target.list.zone === "align"
+              ? MarqueeRows.between(doc, source.from, source.to)
+              : null;
+        const tr = boxed
+          ? moveMarquee(view.state, boxed, guide.target, e.altKey)
+          : blockMove(view.state, source, guide.target, e.altKey);
+        if (tr?.docChanged) {
+          view.dispatch(tr);
+          dropped = true;
+          selectDrop(tr.getMeta("jarvis:drop-range"));
+        }
+      } finally {
+        finish(false, dropped);
+      }
+    };
+    if (early) return up(early);
+    owner.addEventListener("pointerup", up, listen);
     owner.addEventListener(
       "pointercancel",
       (e) => {
@@ -450,13 +476,24 @@ export function handleDrags(editor: Editor, options: GripOptions) {
       listen,
     );
     window.addEventListener("blur", () => finish(), { signal: events.signal });
+    const refresh = () => {
+      if (!active) return;
+      clearLeaving();
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    scroller?.addEventListener("scroll", refresh, { signal: events.signal });
+    window.addEventListener("resize", refresh, { signal: events.signal });
+    grip.addEventListener("lostpointercapture", e => {
+      if (e.pointerId === event.pointerId) finish();
+    }, listen);
     if (grip.isConnected) grip.setPointerCapture(event.pointerId);
   };
-  host.addEventListener("pointerdown", down, true);
+  const unbind = onBlockPress(host, down);
   return () => {
     cancel?.();
     releaseGuard?.abort();
     settling?.abort();
-    host.removeEventListener("pointerdown", down, true);
+    clearLeaving();
+    unbind();
   };
 }

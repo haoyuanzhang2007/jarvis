@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DUR, EASE } from "@/lib/design-tokens";
+import { insertFieldBlock, useInsertedField } from "../inserted-field";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   createdBookmark, prepareBookmarkPreview, readBookmarkPreview, REPLACE_BOOKMARK, requestBookmarkPreview, takeBookmarkPreview,
   type BookmarkDestination, type BookmarkDetails,
@@ -356,7 +357,9 @@ export type BookmarkCardSurfaceProps = {
   onEdit?: () => void;
   onRemove?: () => void;
   actions?:ReactNode;
-  refreshing?:boolean;
+  /** Only an explicit refresh needs a visible progress indicator. */
+  refreshing?: boolean;
+  previewing?: boolean;
 };
 
 /**
@@ -382,6 +385,7 @@ export function BookmarkCardSurface({
   onRemove,
   actions,
   refreshing,
+  previewing,
 }: BookmarkCardSurfaceProps) {
   if (state === "loading") {
     return (
@@ -406,7 +410,7 @@ export function BookmarkCardSurface({
 
   return (
     <div
-      aria-busy={refreshing||undefined}
+      aria-busy={previewing || refreshing || undefined}
       className="latent-bookmark-card u-surface u-interactive rounded-card border border-border bg-surface hover:bg-surface-2"
       data-bookmark-state="ready"
       contentEditable={false}
@@ -445,24 +449,6 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
   const [editing,setEditing,creating]=useLinkEditing(props);
   const [value,setValue]=useState(url);
   const wrapper = useRef<HTMLDivElement>(null);
-  const description = useRef(node.attrs.description);
-  useLayoutEffect(() => {
-    const previous = description.current;
-    description.current = node.attrs.description;
-    if (previous || !node.attrs.description || !wrapper.current) return;
-    const summary = wrapper.current.querySelector<HTMLElement>(".latent-bookmark-desc");
-    const win = summary?.ownerDocument.defaultView;
-    if (!summary?.animate || !win || win.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-        editor.view.composing || !summary.offsetHeight) return;
-    // An asynchronous description adds one or two lines plus the flex gap.
-    // Expand both together, without replaying the card on document load.
-    const gap = win.getComputedStyle(summary.parentElement!).rowGap;
-    const animation = summary.animate([
-      { maxHeight: "0px", marginBlockStart: "-" + gap, opacity: 0 },
-      { maxHeight: summary.offsetHeight + "px", marginBlockStart: "0px", opacity: 1 },
-    ], { id: "latent-block-summary", duration: DUR.fast, easing: EASE.smooth });
-    return () => animation.cancel();
-  }, [editor, node.attrs.description]);
   const [replacing, setReplacing] = useState(false);
   useEffect(() => {
     const root = wrapper.current;
@@ -478,7 +464,7 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
     return () => root.removeEventListener(REPLACE_BOOKMARK, replace);
   }, [editor, setEditing]);
   const [error,setError]=useState<string|null>(null);
-  const [loading,setLoading]=useState(false);
+  const [loading, setLoading] = useState<"preview" | "refresh" | null>(null);
   const running=useRef<AbortController|null>(null);
   const zh=locale.startsWith("zh");
   const host=hostOf(url)||(typeof node.attrs.host==="string"?node.attrs.host:"");
@@ -514,7 +500,7 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
     if (mode === "edit") {
       if (url !== target.url) {
         const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
-          ...node.attrs, url: target.url, title: card.title, host: card.host,
+          ...node.attrs, url: target.url, title: card.host, host: card.host,
           description: null, image: null, icon: null, embed: null,
         });
         if (!url) continueAfterBlock(tr, pos).setMeta(createdBookmark, pos);
@@ -536,7 +522,11 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
     const { signal } = controller;
     running.current = controller;
     const timer = setTimeout(() => controller.abort(), 14_000);
-    setLoading(true);
+    setLoading(refresh ? "refresh" : "preview");
+    // Converting a named link must not discard its label when delayed
+    // metadata arrives. An explicit preview refresh can still replace it.
+    const keepLabel = mode === "insert" && original.attrs.title &&
+      original.attrs.title !== original.attrs.host;
 
     const patch = (details: BookmarkDetails & { embed?: string | null }) => {
       if (signal.aborted || editor.isDestroyed || !editor.isEditable) return;
@@ -546,6 +536,7 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
       // field (e.g. a CDN thumbnail) failed this time.
       const tr = editor.state.tr;
       for (const [field, next] of Object.entries(details)) {
+        if (field === "title" && keepLabel) continue;
         if (next && next !== expected.attrs[field]) tr.setNodeAttribute(at, field, next);
       }
       if (!tr.docChanged) return;
@@ -580,7 +571,7 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
       clearTimeout(timer);
       if (running.current === controller) {
         running.current = null;
-        setLoading(false);
+        setLoading(null);
         if (refresh && signal.aborted) toast.info(zh ? "预览更新超时。" : "Preview timed out.");
       }
     });
@@ -602,14 +593,14 @@ export function BookmarkView(props:NodeViewProps & BookmarkOptions){
       <LinkBlockForm block={props} creating={creating} locale={locale} value={value} error={error} onChange={next=>{setValue(next);setError(null)}}
         placeholder={zh?"粘贴 https://…":"Paste in https://…"} editing={!!url&&!replacing} onSubmit={()=>save("edit")} onDismiss={dismiss}/>
     )}
-    {url?<BookmarkCardSurface state="ready" refreshing={loading} url={url}
+    {url?<BookmarkCardSurface state="ready" previewing={loading === "preview"} refreshing={loading === "refresh"} url={url}
       title={typeof node.attrs.title==="string"?node.attrs.title:null}
       description={typeof node.attrs.description==="string"?node.attrs.description:null}
       image={node.attrs.image} icon={node.attrs.icon} host={host} embedUrl={embedUrl} locale={locale}
       actions={editor.isEditable?<LinkBlockActions block={props} locale={locale} href={url}
         title={typeof node.attrs.title==="string"?node.attrs.title:undefined}
         onEdit={()=>{setValue(url);setEditing(true)}} onRemove={deleteNode}
-        refresh={()=>save("refresh")} refreshing={loading}/>:null}/> : null}
+        refresh={()=>save("refresh")} refreshing={loading !== null}/>:null}/> : null}
   </NodeViewWrapper>;
 }
 /* ------------------------------------------------------------- sandboxed frame */
@@ -797,8 +788,7 @@ export const PdfPreview = Node.create<PdfOptions>({
     return {
       setPdfPreview:
         (attrs) =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: attrs ?? {} }),
+        (props) => insertFieldBlock(props, this.name, attrs),
     };
   },
 
@@ -820,6 +810,7 @@ export const PdfPreview = Node.create<PdfOptions>({
 function PdfPreviewView({
   node, editor, getPos, updateAttributes, deleteNode, locale, request,
 }: NodeViewProps & PdfOptions) {
+  const input = useInsertedField(editor, node.attrs.id);
   const url = node.attrs.url as string | null;
   const safeUrl = url && isSafePdfUrl(url) ? url : null;
   const host = safeUrl ? hostOf(safeUrl) : "";
@@ -844,7 +835,8 @@ function PdfPreviewView({
       {editing || !safeUrl ? (
         <div className="latent-embed-input" contentEditable={false}>
           <input
-            autoFocus
+            ref={input}
+            autoFocus={!!safeUrl}
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
@@ -941,8 +933,7 @@ export const MapBlock = Node.create<{ locale: string }>({
     return {
       setMapBlock:
         (attrs) =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: attrs ?? {} }),
+        (props) => insertFieldBlock(props, this.name, attrs),
     };
   },
 
@@ -954,7 +945,8 @@ export const MapBlock = Node.create<{ locale: string }>({
   },
 });
 
-function MapBlockView({ node, updateAttributes, deleteNode, locale }: NodeViewProps & { locale: string }) {
+function MapBlockView({ node, editor, updateAttributes, deleteNode, locale }: NodeViewProps & { locale: string }) {
+  const input = useInsertedField(editor, node.attrs.id);
   const provider: MapProvider = node.attrs.provider === "google" ? "google" : "osm";
   const storedZoom = typeof node.attrs.zoom === "number" ? node.attrs.zoom : DEFAULT_ZOOM;
   const label =
@@ -1006,7 +998,8 @@ function MapBlockView({ node, updateAttributes, deleteNode, locale }: NodeViewPr
       {editing || !embedUrl ? (
         <div className="latent-embed-input" contentEditable={false}>
           <input
-            autoFocus
+            ref={input}
+            autoFocus={!!embedUrl}
             value={lat}
             onChange={(e) => {
               setLat(e.target.value);

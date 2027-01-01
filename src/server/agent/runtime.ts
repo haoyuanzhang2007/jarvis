@@ -455,6 +455,7 @@ export async function prepareAgent(input: Input, emit: Emit) {
   const context = frameChatSnapshot(JSON.stringify({ ...snapshot, ...conversation }), frame);
   // A live thread already has the prior turns. Refresh only workspace data.
   const continuity = continuous ? {
+    owner: JSON.stringify([workspaceId, userId]),
     key: JSON.stringify([workspaceId, userId, threadId]),
     previous: turns[0]?.role === "assistant" ? turns[0].id : null,
     next: run.messageId,
@@ -466,7 +467,7 @@ export async function prepareAgent(input: Input, emit: Emit) {
   const system = [
     "You are Jarvis, a concise writing and workspace assistant. Reply in the user's language in Markdown.",
     ...(!input.execution ? [
-      "For multi-step work, use short public commentary updates in the user's language at meaningful milestones. Start with a brief bold heading on its own line, then explain the goal of the next action or a verified finding. Keep the final answer separate. Omit routine narration, private reasoning, raw tool arguments, local paths, credentials and document excerpts. Simple answers need no updates.",
+      "For a task that needs tools, give a short public commentary update in the user's language before the first lookup or edit. State what you will check and why it matters to the user. For longer tasks, report a verified finding or next action at meaningful milestones. Avoid repeating tool labels. Use a brief bold heading on its own line when helpful. Keep the final answer separate. Omit private reasoning, raw tool arguments, local paths, credentials and document excerpts. Simple direct answers need no updates.",
     ] : []),
     "The user is working in a local notes app. Use the workspace MCP tools to find, read and edit content. Never guess an id.",
     ...(sources.workspace?["For sibling or parent pages use parentId and get_page_tree. Resolve references by title, quotation or link with search_pages, get_backlinks and the directory. If names repeat, check the parent and live contents. Use continueWith when the requested evidence extends beyond a result window. A search result or list alone does not count as reading a page."]:[]),

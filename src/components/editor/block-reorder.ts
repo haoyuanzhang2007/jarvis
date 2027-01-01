@@ -1,8 +1,9 @@
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
-import { Selection, EditorState } from "@tiptap/pm/state";
+import { Selection, EditorState, type Transaction } from "@tiptap/pm/state";
 import { sinkListItem } from "@tiptap/pm/schema-list";
 import { analyzeBlockDrop, type DropZone } from "@/lib/drag-indent";
 import { copyBlock } from "./block-commands";
+import { listPart } from "./list-edit";
 
 export function insertionIndex(
   count: number,
@@ -84,29 +85,30 @@ export function blockMove(
   state: EditorState,
   source: BlockSource,
   target: BlockTarget,
-  copy = false,
+  copy: boolean | Fragment = false,
 ) {
-  const { doc, tr, schema } = state;
+  const { doc, tr } = state;
   let { from, to } = source;
-  let { at } = target;
+  const { at } = target;
   if (
     ![from, to, at, target.list?.pos ?? 0].every(
       (p) => Number.isInteger(p) && p >= 0 && p <= doc.content.size,
     ) ||
-    !acceptsBlockDrop(source, target, copy)
+    !acceptsBlockDrop(source, target, !!copy)
   )
     return null;
   const start = doc.resolve(from),
     end = doc.resolve(to);
   if (
-    !start.sameParent(end) ||
+    (!start.sameParent(end) && !(copy instanceof Fragment)) ||
     from >= to ||
     start.textOffset ||
     end.textOffset ||
     !start.nodeAfter?.isBlock
   )
     return null;
-  const original = doc.slice(from, to);
+  const original = copy instanceof Fragment ? new Slice(copy, 0, 0) : doc.slice(from, to);
+  if (!original.content.size) return null;
   const slice = copy
     ? new Slice(
         Fragment.fromArray(original.content.content.map(copyBlock)),
@@ -159,19 +161,60 @@ export function blockMove(
   }
   const dest = doc.resolve(at);
   const index = dest.index();
-  let replace = 0,
-    offset = 0;
   if (
     item &&
     dest.parent.type !== start.parent.type &&
     !dest.parent.canReplace(index, index, content)
   ) {
-    content = Fragment.from(start.parent.type.create(null, content));
+    const part = listPart(start.parent, start.index(), content.content);
+    content = Fragment.from(copy || contentInSource !== start.parent.childCount ? copyBlock(part) : part);
   }
   if (item && start.parent.childCount === contentInSource && !copy) {
     from = start.before();
     to = start.after();
   }
+  const placed = placeDrop(tr, content, target, { from, to }, !!copy);
+  if (!placed) return null;
+  const { from: begin, to: finish } = placed;
+  if (copy) {
+    return tr
+      .setSelection(Selection.near(tr.doc.resolve(begin)))
+      .setMeta("uiEvent", "drop")
+      .setMeta("jarvis:drop-range", placed);
+  }
+  const left = tr.mapping.map(from, 1),
+    right = tr.mapping.map(to, -1);
+  if (left >= right) return null;
+  const $left = tr.doc.resolve(left);
+  if (
+    $left.parent.type.name === "column" &&
+    $left.parent.childCount === 1 &&
+    $left.depth >= 2
+  ) {
+    const row = $left.node(-1);
+    if (row.childCount === 2) {
+      const sibling = row.child(1 - $left.index(-1));
+      tr.replaceWith($left.before(-1), $left.after(-1), sibling.content);
+    } else if (row.childCount > 2) tr.delete($left.before(), $left.after());
+    else tr.delete(left, right);
+  } else tr.delete(left, right);
+  const next = tr.mapping.slice(1).map(begin);
+  tr.setSelection(Selection.near(tr.doc.resolve(next))).setMeta(
+    "jarvis:drop-range",
+    { from: next, to: next + (finish - begin) },
+  );
+  return tr.setMeta("uiEvent", "drop");
+}
+
+// A disjoint selection is already detached in an uncommitted transaction.
+// Both paths must use the same placeholder, column and schema checks.
+export function placeDrop(
+  tr: Transaction, content: Fragment, target: BlockTarget, source?: BlockSource, copy = false,
+) {
+  let { at } = target;
+  let replace = 0, offset = 0;
+  const dest = tr.doc.resolve(at);
+  const index = dest.index(), schema = tr.doc.type.schema;
   const insertedSize = content.size;
   if (target.side) {
     const other = dest.nodeAfter;
@@ -203,44 +246,13 @@ export function blockMove(
     at = dest.start();
     replace = dest.parent.content.size;
   }
-  if (
-    replace ? at < to && at + replace > from : !copy && at >= from && at <= to
-  )
+  if (source && (replace ? at < source.to && at + replace > source.from :
+      !copy && at >= source.from && at <= source.to))
     return null;
   const i = replace && !target.side ? 0 : index;
   if (!dest.parent.canReplace(i, i + Number(!!replace), content)) return null;
   // Insert first, so removing the last block of a column can unwrap its
   // neighbour without losing a drop made into that neighbour.
   tr.replaceWith(at, at + replace, content);
-  if (copy) {
-    return tr
-      .setSelection(Selection.near(tr.doc.resolve(at + offset)))
-      .setMeta("uiEvent", "drop")
-      .setMeta("jarvis:drop-range", {
-        from: at + offset,
-        to: at + offset + insertedSize,
-      });
-  }
-  const left = tr.mapping.map(from, 1),
-    right = tr.mapping.map(to, -1);
-  if (left >= right) return null;
-  const $left = tr.doc.resolve(left);
-  if (
-    $left.parent.type.name === "column" &&
-    $left.parent.childCount === 1 &&
-    $left.depth >= 2
-  ) {
-    const row = $left.node(-1);
-    if (row.childCount === 2) {
-      const sibling = row.child(1 - $left.index(-1));
-      tr.replaceWith($left.before(-1), $left.after(-1), sibling.content);
-    } else if (row.childCount > 2) tr.delete($left.before(), $left.after());
-    else tr.delete(left, right);
-  } else tr.delete(left, right);
-  const next = tr.mapping.slice(1).map(at + offset);
-  tr.setSelection(Selection.near(tr.doc.resolve(next))).setMeta(
-    "jarvis:drop-range",
-    { from: next, to: next + insertedSize },
-  );
-  return tr.setMeta("uiEvent", "drop");
+  return { from: at + offset, to: at + offset + insertedSize };
 }

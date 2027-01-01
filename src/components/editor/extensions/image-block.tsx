@@ -179,13 +179,14 @@ function dragResizePercent(input: {
 }
 
 // A document with hundreds of attachments needs a single resize delivery.
-// Only write the two flags used by the existing controls, without reading layout.
+// Classify the controls from the supplied rect, without reading layout.
 let mediaSizes: ResizeObserver | undefined;
 function watchMediaSize(element: HTMLElement) {
   mediaSizes ??= new ResizeObserver(entries => {
     for (const { target, contentRect: { width, height } } of entries) {
       target.toggleAttribute("data-small-media", width < 164 || height < 68);
       target.toggleAttribute("data-tiny-media", width < 66);
+      target.toggleAttribute("data-side-tools", width < 164 && height >= 32);
     }
   });
   mediaSizes.observe(element);

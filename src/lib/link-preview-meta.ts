@@ -32,13 +32,38 @@ function clean(value?: string) {
   return value?.replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim() || undefined;
 }
 
+// Only visible article text is a fallback. Never use menu, consent,
+// form, or hidden UI copy as the description of a minimally marked-up page.
+function skipContent(node: Html.Element) {
+  if (["svg", "style", "template", "noscript", "nav", "footer", "aside", "form", "dialog"].includes(node.tagName))
+    return true;
+  return node.attrs.some(({name, value}) => {
+    if (name === "hidden" || name === "inert") return true;
+    if (name === "aria-hidden") return value.trim().toLowerCase() === "true";
+    if (name === "role") return /^(?:dialog|alertdialog|navigation|contentinfo|menu|search)$/i.test(value.trim());
+    if (name === "style") return /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(value);
+    return (name === "id" || name === "class") &&
+      /(?:^|[\s_-])(?:cookie(?:s|bar|banner)?|consent|gdpr|newsletter)(?:$|[\s_-])/i.test(value);
+  });
+}
+
+function introduction(node: Html.Element) {
+  const text = textOf(node);
+  if (!text || text.length < (/\p{Script=Han}/u.test(text) ? 12 : 20)) return;
+  if (/^(?:(?:we|this (?:site|website)) use cookies\b|accept (?:all )?cookies\b|本网站使用\s*cookie)/i.test(text))
+    return;
+  return text;
+}
+
 function textOf(root: Html.Element) {
   let result = "";
   const stack: Html.Node[] = [root];
   while (stack.length && result.length < 2048) {
     const node = stack.pop()!;
+    if ("attrs" in node && (node.tagName === "script" || skipContent(node))) continue;
     if ("value" in node) result += node.value;
-    if ("childNodes" in node && node.nodeName !== "script" && node.nodeName !== "style")
+    if (node.nodeName === "br") result += " ";
+    if ("childNodes" in node)
       for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]);
   }
   return clean(result);
@@ -78,6 +103,10 @@ export function parseLinkMeta(html: string, options: ParseLinkMetaOptions = {}):
     let icon: string | undefined, canonical: string | undefined, picture: string | undefined;
     let titleTag: string | undefined, heading: string | undefined, intro: string | undefined, hero: string | undefined;
     let article: ReturnType<typeof articleInfo>;
+    let headingParent: Html.ParentNode | null = null;
+    let plainIntro: string | undefined;
+    let standalone: string | undefined;
+    let bodyChecked = false;
     const stack: [Html.Node, boolean][] = [[parse(source), false]];
     while (stack.length) {
       const [node, inContent] = stack.pop()!;
@@ -93,7 +122,7 @@ export function parseLinkMeta(html: string, options: ParseLinkMetaOptions = {}):
           }
           continue;
         }
-        if (["svg", "style", "template", "noscript", "nav", "footer", "aside"].includes(tag)) continue;
+        if (skipContent(node)) continue;
         switch (tag) {
           case "meta": {
             const key = (attr("property") || attr("name") || attr("itemprop"))?.toLowerCase();
@@ -105,14 +134,31 @@ export function parseLinkMeta(html: string, options: ParseLinkMetaOptions = {}):
             base ??= resolveUrl(original, attr("href") ?? "") ?? undefined;
             break;
           case "title": titleTag ??= textOf(node); break;
-          case "h1": heading ??= textOf(node); break;
-          case "p": {
-            if (content && !intro) {
-              const paragraph = textOf(node);
-              if (paragraph && paragraph.length >= 20) intro = paragraph;
+          case "h1":
+            if (!heading) {
+              heading = textOf(node);
+              if (heading) headingParent = node.parentNode;
             }
             break;
-          }
+          case "p":
+            if (content && !intro) intro = introduction(node);
+            // Older sites often have just <div><h1>…</h1><p>…</p>.
+            // Require a preceding sibling heading, not any paragraph on the site.
+            else if (!content && !plainIntro && headingParent && node.parentNode === headingParent) {
+              const text = introduction(node);
+              if (text !== heading && text !== titleTag) plainIntro = text;
+            } else if (!content && !heading && !bodyChecked && titleTag && node.parentNode?.nodeName === "body") {
+              // Some minimalist sites have a <title> and a single <body><p>
+              // with no h1. Do not generalize this to login or application UI.
+              bodyChecked = true;
+              if (node.parentNode.childNodes.every(sibling => sibling === node ||
+                  (sibling.nodeName === "#text" && "value" in sibling && !sibling.value.trim()) ||
+                  ["script", "style", "noscript", "#comment"].includes(sibling.nodeName))) {
+                const text = introduction(node);
+                if (text !== titleTag) standalone = text;
+              }
+            }
+            break;
           case "link": {
             const rel = attr("rel")?.toLowerCase().split(/\s+/) ?? [];
             if (rel.includes("icon") || rel.includes("apple-touch-icon")) icon ??= attr("href");
@@ -141,7 +187,7 @@ export function parseLinkMeta(html: string, options: ParseLinkMetaOptions = {}):
     const link = (value?: string) => resolveUrl(base ?? original, value ?? "") ?? undefined;
     const title = text("og:title") ?? text("twitter:title") ?? titleTag ?? article?.title ?? heading;
     const description = text("og:description") ?? text("twitter:description") ??
-      text("description") ?? article?.description ?? intro;
+      text("description") ?? article?.description ?? intro ?? plainIntro ?? standalone;
     const image = ["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src", "image"]
       .map(key => link(metas.get(key))).find(Boolean) ?? link(picture) ?? link(article?.image) ?? link(hero);
     const favicon = link(icon);

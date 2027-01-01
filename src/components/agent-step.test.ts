@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import type { AgentStep } from "@/lib/agent-progress";
-import { AgentStepRow } from "./agent-step";
+import { AgentStepRow, operationFor } from "./agent-step";
 
 const html = (step: AgentStep, live = false, zh = true) =>
   renderToStaticMarkup(
@@ -63,4 +63,20 @@ it("distinguishes errors, no changes and interrupted work from an active call", 
   expect(html({ ...tool, state: "done", verb: "rename" })).toContain(
     "已重命名",
   );
+});
+
+it.each([
+  ["read_page", "read"], ["get_page", "read"], ["read_file_cells", "read"],
+  ["search_pages", "search"], ["search_web", "search"], ["query_database_view", "query"],
+  ["edit_page", "write"], ["format_blocks", "write"], ["append_blocks", "write"],
+  ["remember_preference", "call"],
+])("uses the matching action for %s", (name, category) => {
+  expect(operationFor(name)).toBe(category);
+  const start = html({ kind: "tool", name, state: "started" }, true);
+  expect(start).toContain('data-operation="' + category + '"');
+  expect(start).toContain("data-active");
+  const done = html({ kind: "tool", name, state: "done", elapsedMs: 14 }, true);
+  expect(done).toContain("data-quick");
+  expect(done).not.toContain("data-active");
+  expect(html({ kind: "tool", name, state: "done", elapsedMs: 3000 }, true)).not.toContain("data-quick");
 });

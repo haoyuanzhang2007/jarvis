@@ -8,6 +8,7 @@ export function showDragPreview(
   view: EditorView,
   source: BlockSource,
   layer: HTMLElement,
+  picked?: BlockSource[],
 ) {
   const root = view.dom,
     owner = root.ownerDocument;
@@ -28,8 +29,9 @@ export function showDragPreview(
   layer.append(frame);
   const doc = view.state.doc;
   let origin: DOMRect | undefined;
-  doc.nodesBetween(source.from, source.to, (node, pos, parent, index) => {
-    if (pos < source.from || pos + node.nodeSize > source.to) return true;
+  let stacked = 0, anchorY: number | undefined;
+  for (const span of picked ?? [source]) doc.nodesBetween(span.from, span.to, (node, pos, parent, index) => {
+    if (pos < span.from || pos + node.nodeSize > span.to) return true;
     const el = view.nodeDOM(pos);
     if (!(el instanceof HTMLElement)) return false;
     const list = parent && isList(parent) && el.parentElement;
@@ -47,7 +49,8 @@ export function showDragPreview(
     }
     entry
       .querySelectorAll(
-        "iframe,video,audio,object,embed,script,source,style,[data-table-grip],.latent-column-resize",
+        "iframe,video,audio,object,embed,script,source,style,[data-table-grip],.latent-column-resize," +
+          ".media-buttons,.latent-image-resize",
       )
       .forEach((n) => n.remove());
     for (const n of [entry, ...entry.querySelectorAll("*")]) {
@@ -62,22 +65,27 @@ export function showDragPreview(
         "draggable",
       ])
         n.removeAttribute(key);
+      if (n.classList.contains("x-post-card")) n.removeAttribute("data-selected");
       n.classList.remove(
         "latent-block-selected",
         "ProseMirror-selectednode",
         "latent-range-atom",
       );
     }
+    // Close skipped gaps, keeping the row under the six dots under the pointer.
+    if (picked && source.from >= span.from && source.from < span.to) anchorY = rect.top - stacked;
     Object.assign(entry.style, {
       position: "absolute",
       left: box.left - origin.x + "px",
-      top: rect.top - origin.y + "px",
+      top: (picked ? stacked : rect.top - origin.y) + "px",
       width: box.width + "px",
       margin: "0",
       transform: "none",
     });
+    stacked += rect.height + 4;
     surface.append(entry);
     return false;
   });
+  if (origin && anchorY !== undefined) origin.y = anchorY;
   return origin;
 }

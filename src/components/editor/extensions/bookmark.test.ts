@@ -35,6 +35,23 @@ describe("BookmarkCardSurface — ready", () => {
     expect(html).not.toContain("latent-bookmark-desc");
     expect(html).not.toContain("latent-bookmark-thumbnail");
   });
+  it("announces a new preview without a spinner competing with the address", () => {
+    const html = renderCard({ previewing: true, host: "jobs.example.org", url: "https://jobs.example.org/detail" });
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toMatch(/latent-bookmark-title[^>]*>jobs\.example\.org</);
+    expect(html).not.toContain("lucide-loader-circle");
+  });
+  it("keeps plain sites free of synthetic artwork and duplicate text", () => {
+    const card = renderCard({ title: "Example Domain", url: "https://example.org/",
+      description: "A short introduction to this website." });
+    expect(card).toMatch(/latent-bookmark-site[^>]*><\/span>/);
+    expect(card).not.toMatch(/lucide-globe|latent-bookmark-favicon|latent-bookmark-thumbnail/);
+    expect(card).toMatch(/Example Domain.*latent-bookmark-desc.*A short introduction.*latent-bookmark-host/);
+    const loading = renderCard({ refreshing: true, title: "Example Domain", url: "https://example.org/" });
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).toMatch(/latent-bookmark-host.*lucide-loader-circle/);
+  });
+
   it("renders the token-based link card with its hover treatment", () => {
     const html = renderCard({
       url: "https://example.com/article",

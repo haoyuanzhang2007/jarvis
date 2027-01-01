@@ -1,5 +1,7 @@
 "use client";
 
+import { useInsertedField } from "../inserted-field";
+
 import { PageGlyph } from "@/components/page-glyph";
 import { ComposedInput, isCompositionKey } from "../use-composed-input";
 import { useEffect, useRef, useState } from "react";
@@ -261,6 +263,7 @@ export function linkedRowsForView(
 }
 
 export function LinkedDatabaseView({ node, updateAttributes, deleteNode, extension, editor }: NodeViewProps) {
+  const input = useInsertedField(editor, node.attrs.id);
   const options = extension.options as LinkedDatabaseOptions;
   const locale = options.locale ?? "en";
   const canConfigure = editor.isEditable;
@@ -347,7 +350,8 @@ export function LinkedDatabaseView({ node, updateAttributes, deleteNode, extensi
       <NodeViewWrapper className="latent-linked-db" data-linked-database="">
         <div className="latent-linked-picker" contentEditable={false}>
           <input
-            autoFocus
+            ref={input}
+            autoFocus={picking}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {

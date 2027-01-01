@@ -21,6 +21,8 @@ export type CodexTools = {
   call: (name: string, args: unknown, signal: AbortSignal) => Promise<ToolReply>;
 };
 export type ChatContinuity = {
+  /** Server-derived owner of a local sidebar request. Never from the prompt. */
+  owner?: string;
   key: string;
   previous: string | null;
   next: string;
@@ -93,8 +95,16 @@ function modelPage(cursor?: string) {
 
 export class CodexSession {
   private account = "";
+  private login = "";
+  private revision = 0;
+  private closed = false;
+  private checking?: Promise<{ status: CodexStatus; at: number; revision: number } | { failure: CodexError }>;
+  private checkTimer?: NodeJS.Timeout;
+  get connected() {
+    return !this.closed && !this.signal.aborted && this.peer.alive?.() !== false;
+  }
   get reusable() {
-    return !!this.account && this.completed && !this.signal.aborted && this.peer.alive?.() !== false;
+    return !!this.account && this.completed && this.connected;
   }
   private initialized = false;
   private prepared?: { status: CodexStatus; at: number };
@@ -108,6 +118,8 @@ export class CodexSession {
   private async receive(): Promise<RpcMessage> {
     const message = await this.peer.next();
     codexAbort(this.signal);
+    if (message.method === "account/updated" || message.method === "account/rateLimits/updated")
+      this.revision++;
     if (message.method === "account/updated" && message.params?.authMode !== "chatgpt") {
       throw new CodexError("account");
     }
@@ -170,6 +182,7 @@ export class CodexSession {
     const account = email || info.accountId ? digest([email, info.accountId]) : "";
     if (this.threadId && (!account || account !== this.account)) throw new CodexError("account");
     this.account = account;
+    this.login = typeof email === "string" && email ? digest(email) : "";
     return { first: results.get("model/list")!, info };
   }
 
@@ -266,6 +279,18 @@ export class CodexSession {
       for (const [index, text] of item.summary.entries()) progress("summary", item.id, index, text, true);
     };
     const commentary = new Set<unknown>();
+    const sections = new Map<string, number>();
+    const sectionIndex = (id: unknown, raw: unknown) => {
+      if (typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0) return raw;
+      return typeof id === "string" ? sections.get(id) ?? 0 : 0;
+    };
+    const finalProgress = (item: Json) => {
+      summary(item);
+      if (item.type === "agentMessage" && (item.phase === "commentary" || commentary.has(item.id))) {
+        commentary.add(item.id);
+        progress("update", item.id, 0, item.text, true);
+      }
+    };
     const streamed = new Set<unknown>();
     const called = new Set<string>();
     let hasAnswer = false;
@@ -315,13 +340,22 @@ export class CodexSession {
           break;
         }
         case "item/started":
-          if (item.type === "reasoning") request.onStage?.({ phase: "thinking" });
+          if (item.type === "reasoning") {
+            request.onStage?.({ phase: "thinking" });
+            summary(item);
+          }
           if (item.type === "agentMessage" && item.phase === "commentary") commentary.add(item.id);
           break;
+        case "item/reasoning/summaryPartAdded":
+          // Some CLI versions put the section index only on the boundary.
+          if (typeof params.itemId === "string" && sections.size < MAX_PROGRESS_PARTS)
+            sections.set(params.itemId, sectionIndex(params.itemId, params.summaryIndex));
+          break;
         case "item/reasoning/summaryTextDelta":
-          progress("summary",params.itemId,params.summaryIndex,params.delta);
+          progress("summary", params.itemId, sectionIndex(params.itemId, params.summaryIndex), params.delta);
           break;
         case "item/agentMessage/delta":
+          if (params.phase === "commentary") commentary.add(params.itemId);
           if(commentary.has(params.itemId)){
             progress("update",params.itemId,0,params.delta);
             break;
@@ -333,11 +367,7 @@ export class CodexSession {
           }
           break;
         case "item/completed":
-          summary(item);
-          if(item.type==="agentMessage"&&(item.phase==="commentary"||commentary.has(item.id))){
-            progress("update",item.id,0,item.text,true);
-            break;
-          }
+          finalProgress(item);
           if (item.type === "agentMessage" && item.phase !== "commentary" && !commentary.has(item.id)
               && !streamed.has(item.id) && typeof item.text === "string" && item.text) {
             streamed.add(item.id);
@@ -356,9 +386,9 @@ export class CodexSession {
           if (turn.id !== turnId) break;
           this.completed = true;
           if (turn.status !== "completed") throw classify(turn.error);
-          // Some versions include public summaries only in the final turn.
-          // Do not forward the turn object or any other reasoning fields.
-          if (request.onProgress) for (const part of list(turn.items)) summary(part);
+          // Recover public summaries or commentary provided only on completion.
+          // Never forward a turn, private content, tool input or diagnostics.
+          if (request.onProgress) for (const part of list(turn.items)) finalProgress(part);
           if (!hasAnswer) throw new CodexError("disconnected");
           return;
         }
@@ -372,7 +402,50 @@ export class CodexSession {
     this.prepared = { status: await this.inspect(), at: performance.now() };
   }
 
+  // Start exactly one metadata pass for an upcoming local sidebar turn.
+  // No thread/start, tools, instructions or user text before the real send.
+  // Even if Send wins the race there is only one consumer of the CLI pipe.
+  checkAhead() {
+    if (this.checking || !this.connected) return;
+    const timer = this.checkTimer = setTimeout(() => this.close(), 12_000);
+    timer.unref();
+    const pending = this.inspect().then(status => ({
+      status, at: performance.now(), revision: this.revision,
+    })).catch((error: unknown) => {
+      // An incomplete metadata pass may have left unread replies in the pipe.
+      this.close();
+      return { failure: error instanceof CodexError ? error : new CodexError("disconnected") };
+    }).finally(() => clearTimeout(timer));
+    this.checking = pending;
+    void pending.then(result => {
+      if ("failure" in result || this.checking !== pending) return;
+      const expiry = this.checkTimer = setTimeout(() => {
+        if (this.checking === pending) this.checking = undefined;
+      }, 12_000);
+      expiry.unref();
+    });
+  }
+
   async takeStatus() {
+    const check = this.checking;
+    this.checking = undefined;
+    if (check) {
+      clearTimeout(this.checkTimer);
+      const ready = await check;
+      codexAbort(this.signal);
+      if ("failure" in ready) throw ready.failure;
+      if (!this.connected) throw new CodexError("disconnected");
+      if (this.login && performance.now() - ready.at < 12_000) {
+        // Reconfirm the signed-in identity after drafting. Notifications read
+        // before the reply also invalidate the prepared quota and catalogue.
+        const result = await this.rpc("account/read", { refreshToken: false }, "account");
+        const account = obj(result.account);
+        if (account.type !== "chatgpt" || !account.email || digest(account.email) !== this.login)
+          throw new CodexError("account");
+        if (this.revision === ready.revision && performance.now() - ready.at < 12_000)
+          return ready.status;
+      }
+    }
     const prepared = this.prepared;
     this.prepared = undefined;
     return prepared && performance.now() - prepared.at < 12_000 ? prepared.status : this.inspect();
@@ -394,6 +467,9 @@ export class CodexSession {
   }
 
   close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.checkTimer);
     if (!this.completed && this.threadId && this.turnId) {
       try {
         this.peer.write({ id: ++this.sequence, method: "turn/interrupt", params: { threadId: this.threadId, turnId: this.turnId } });
@@ -427,9 +503,63 @@ export async function inspectCodex(model?: string, open: ChannelFactory = openCh
 const digest = (data: unknown) => createHash("sha256").update(JSON.stringify(data)).digest("hex");
 type SessionHandle = { session: CodexSession; lifetime: AbortController };
 type IdleSession = SessionHandle & {
-  last: string; signature: string; frame: ChatContinuity["frame"]; timer: NodeJS.Timeout;
+  last: string; owner?: string; signature: string; frame: ChatContinuity["frame"]; timer: NodeJS.Timeout;
 };
-const idle = new Map<string, IdleSession>();
+// Status and stream routes can be compiled into different Next bundles.
+type Standby = {
+  owner: string;
+  lifetime: AbortController;
+  timer: NodeJS.Timeout;
+  session: Promise<CodexSession | null>;
+};
+const desktop = globalThis as typeof globalThis & {
+  jarvisLocalIdle?: Map<string, IdleSession>;
+  jarvisLocalStandby?: Standby;
+};
+const idle = desktop.jarvisLocalIdle ??= new Map<string, IdleSession>();
+
+function claim(owner?: string) {
+  const slot = desktop.jarvisLocalStandby;
+  if (!slot || slot.owner !== owner) return;
+  delete desktop.jarvisLocalStandby;
+  clearTimeout(slot.timer);
+  return slot;
+}
+
+export function releaseLocal(owner: string) {
+  const slot = claim(owner);
+  if (!slot) return;
+  slot.lifetime.abort();
+  void slot.session.then(session => session?.close());
+}
+
+/** At most one empty helper in addition to the four completed conversations.
+ * Existing threads never leave the normal scope, history and tools checks. */
+export function prepareLocal(owner: string, threadKey?: string, open: ChannelFactory = openChannel) {
+  const entry = threadKey ? idle.get(threadKey) : undefined;
+  if (entry?.owner === owner && entry.session.reusable) {
+    entry.session.checkAhead();
+    return;
+  }
+  if (desktop.jarvisLocalStandby) return;
+  const lifetime = new AbortController();
+  const timer = setTimeout(() => releaseLocal(owner), 15_000);
+  timer.unref();
+  const session = open(lifetime.signal).then(peer => {
+    const pending = new CodexSession(peer, lifetime.signal);
+    if (!pending.connected) {
+      pending.close();
+      return null;
+    }
+    pending.checkAhead();
+    return pending;
+  }).catch(() => null);
+  const slot = { owner, lifetime, timer, session };
+  desktop.jarvisLocalStandby = slot;
+  void session.then(ready => {
+    if (!ready && desktop.jarvisLocalStandby === slot) releaseLocal(owner);
+  });
+}
 
 function takeIdle(key: string) {
   const entry = idle.get(key);
@@ -446,7 +576,7 @@ function park(handle: SessionHandle, chat: ChatContinuity, signature: string, fr
   const key = chat.key;
   const timer = setTimeout(() => takeIdle(key)?.session.close(), 30 * 60_000);
   timer.unref();
-  idle.set(key, { session: handle.session, lifetime: handle.lifetime, frame, signature, last: chat.next, timer });
+  idle.set(key, { session: handle.session, lifetime: handle.lifetime, frame, signature, owner: chat.owner, last: chat.next, timer });
 }
 
 // The system names a random snapshot delimiter. Keep that thread's original
@@ -456,6 +586,7 @@ function withFrame(value: string, from: ChatContinuity["frame"], to: ChatContinu
 }
 
 export async function* codexStream(request: CodexRequest, open: ChannelFactory = openChannel) {
+  const connecting = performance.now();
   const timeout = AbortSignal.timeout(request.tools ? 240_000 : 120_000);
   // Bound connection setup separately. Once accepted, allow the full tool
   // budget, even for long edits. Never start a second turn on timeout.
@@ -468,19 +599,29 @@ export async function* codexStream(request: CodexRequest, open: ChannelFactory =
     withFrame(request.system, chat.frame, {open:"<snapshot>",close:"</snapshot>"}),
     request.tools?.definitions]) : "";
   let cached = chat ? takeIdle(chat.key) : undefined;
-  if (cached && (!cached.session.reusable || cached.last !== chat?.previous || cached.signature !== signature)) {
+  if (cached && (!cached.session.reusable || cached.owner !== chat?.owner || cached.last !== chat?.previous || cached.signature !== signature)) {
     cached.session.close();
     cached = undefined;
   }
-  const lifetime = cached?.lifetime ?? new AbortController();
+  const waiting = cached ? undefined : claim(chat?.owner);
+  const lifetime = cached?.lifetime ?? waiting?.lifetime ?? new AbortController();
   const abort = () => lifetime.abort(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
   let session = cached?.session;
   let complete = false;
   try {
+    if (waiting) {
+      const warm = await waiting.session;
+      if (warm?.connected) session = warm;
+      else warm?.close();
+      codexAbort(signal);
+    }
     session ??= new CodexSession(await open(lifetime.signal), lifetime.signal);
     yield* session.run({ ...request,
       input: cached && chat ? withFrame(chat.input, chat.frame, cached.frame) : request.input,
+      onStage: request.onStage && (stage => request.onStage?.(stage.phase === "accepted" ? {
+        phase: "accepted", connectionMs: Math.round(performance.now() - connecting), continued: !!cached,
+      } : stage)),
       onAccepted() {
         clearTimeout(timer);
         request.onAccepted?.();

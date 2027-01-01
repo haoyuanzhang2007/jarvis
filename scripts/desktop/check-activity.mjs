@@ -141,7 +141,21 @@ export async function checkActivity(browser, url) {
         check.observe(column);
       }).observe(main.parentElement, { subtree: true, attributes: true, attributeFilter: ["data-slide"] });
     });
-    await trigger.hover();
+    // Locator.hover() and click() ask WebKit to scroll the target into view.
+    // On a sticky bar that can move the reading line after pointerenter and
+    // correctly dismiss the pending card. Hit-test the already visible button.
+    const activityPoint = async () => {
+      const box = await trigger.boundingBox();
+      assert.ok(box, "Missing activity button");
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      assert.ok(await trigger.evaluate((el, { x, y }) =>
+        el.contains(document.elementFromPoint(x, y)), point), "Activity button is covered");
+      return point;
+    };
+    const enter = await activityPoint();
+    const scrollTop = () => trigger.evaluate(el => el.closest("main").scrollTop);
+    const originalTop = await scrollTop();
+    await page.mouse.move(enter.x, enter.y);
     // A coalesced scroll event at the same offset is not a new gesture.
     // Exercise both the hover delay and the already mounted card.
     const repeatScroll = () => trigger.evaluate(el => el.closest("main").dispatchEvent(new Event("scroll")));
@@ -152,6 +166,7 @@ export async function checkActivity(browser, url) {
     await repeatScroll();
     await settle(page);
     await expect(card).toHaveAttribute("aria-hidden", "false");
+    assert.equal(await scrollTop(), originalTop, "Activity hover displaced the document");
     const bounds = await card.boundingBox();
     assert.equal(bounds.width, 300);
     assert.equal(bounds.height, 119);
@@ -172,7 +187,8 @@ export async function checkActivity(browser, url) {
       assert.ok(shift <= 2, step + " moved the reading line by " + shift + "px");
       checks.push(shift);
     };
-    await trigger.click();
+    const open = await activityPoint();
+    await page.mouse.click(open.x, open.y);
     await expect(pane).toBeVisible();
     await expect(card).toHaveCount(0);
     await expect(tabs.first()).toHaveAttribute("aria-selected", "true");

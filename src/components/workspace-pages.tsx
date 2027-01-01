@@ -8,6 +8,7 @@ import type { PageTreeNode } from "@/server/queries";
 // The layout has already scoped the tree to this viewer. Keeping lookups here
 // also lets existing page links follow renames without rewriting note content.
 export const AppendCreatedPage = createContext<((page: PageTreeNode) => Promise<void>) | null>(null);
+export const ConfirmedPageTitle = createContext<((id: string, title: string) => void) | null>(null);
 export const WorkspacePages = createContext<ReadonlyMap<string, PageTreeNode>>(new Map());
 export function useWorkspacePages() {
   return useContext(WorkspacePages);

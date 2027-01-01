@@ -105,8 +105,8 @@ describe("a freshly created bookmark", () => {
 });
 
 describe("IME over block selections", () => {
-  function composer(first: string, last = first) {
-    const original = page();
+  function composer(first: string, last = first, content = rows) {
+    const original = page(content);
     let state = original.reconfigure({ plugins: [history(), blockCompositionPlugin()] });
     const dispatch = (tr: Transaction) => { state = state.apply(tr); };
     dispatch(state.tr.insertText("X"));
@@ -130,7 +130,7 @@ describe("IME over block selections", () => {
 
   it.each([["note", "title"], ["title", "note"], ["card", "card"]])(
     "keeps pending text local and records one replacement for %s to %s", (a, b) => {
-      const c = composer(a, b);
+      const c = composer(a, b, a === "card" ? rows : [rows[0], title, p("middle"), rows[3], rows[4]]);
       c.input("x");
       c.input("xin'ci");
       c.input("新词");
@@ -145,6 +145,17 @@ describe("IME over block selections", () => {
       expect(c.state.doc.eq(final)).toBe(true);
     },
   );
+
+  it.each(["新词", ""])("keeps the group around a bookmark on an IME finish with %s", (value) => {
+    const c = composer("note", "title");
+    c.input("xin'ci");
+    c.input(value);
+    c.finish();
+    expect(c.state.doc.eq(c.prior)).toBe(true);
+    expect(c.state.selection).toBeInstanceOf(WholeBlockSelection);
+    expect(c.state.selection.anchor).toBeGreaterThan(c.state.selection.head);
+    expect(undoDepth(c.state)).toBe(1);
+  });
 
   it("cancels without consuming an undo step or dropping earlier edits", () => {
     const c = composer("title", "note");

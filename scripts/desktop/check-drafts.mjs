@@ -94,8 +94,13 @@ export async function checkDrafts(browser, url) {
     await expect(trigger).toBeInViewport();
     // Complete model discovery between pointerdown and pointerup. The menu
     // opens upwards, so growing below Auto used to move the target mid-click.
+    const preflights = [];
     const discovery = Promise.withResolvers();
     await page.route("**/api/desktop/codex-status*", async route => {
+      if (route.request().headers()["x-jarvis-local"]) {
+        preflights.push({ action: route.request().headers()["x-jarvis-local"], body: route.request().postData() });
+        return route.fulfill({ status: 204 });
+      }
       await discovery.promise;
       const models = Array.from({ length: 6 }, (_, index) => ({
         id: "local-" + index, label: "Local " + index, efforts: ["low"],
@@ -137,7 +142,9 @@ export async function checkDrafts(browser, url) {
     await box.fill("pin");
     await page.waitForTimeout(260);
     await expect(preview).toHaveCount(0);
+    assert.deepEqual(preflights, [], "opening, focus and preedit stay local");
     await commit("拼音");
+    await expect.poll(() => preflights.length).toBe(1);
     await expect(preview).toBeVisible();
     const previous = await preview.innerText();
     const badge = await preview.elementHandle();
@@ -160,6 +167,7 @@ export async function checkDrafts(browser, url) {
       await page.waitForTimeout(220);
       await expect(preview).toBeVisible();
     }
+    assert.deepEqual(preflights, [{ action: "prepare", body: null }], "never send draft text or poll on input");
     await box.fill("");
     await expect(preview).toHaveCount(0);
     if (browser.browserType().name() === "chromium") {

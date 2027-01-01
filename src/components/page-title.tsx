@@ -1,7 +1,7 @@
 "use client";
 import { localEditTime, subscribeLocalEdits } from "@/lib/page-commits";
 import { previousPlacement } from "@/lib/page-placement";
-import { useWorkspacePages } from "./workspace-pages";
+import { ConfirmedPageTitle, useWorkspacePages } from "./workspace-pages";
 import { savedRow } from "@/lib/autofill-rules";
 import { pageTitleSave, registerTitle } from "@/lib/page-title-save";
 import { saveDesktopTitle } from "@/lib/desktop-document";
@@ -10,6 +10,7 @@ import { refreshIfStaying } from "@/lib/editor-reload";
 
 import { desktopLabel } from "@/lib/desktop-locale";
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -159,6 +160,8 @@ export type PageTitleRowProps = {
   workspaceName: string;
   pageId: string;
   title: string;
+  /** Only the textarea can include an in-progress IME composition. */
+  fieldValue?: string;
   database?: boolean;
   icon: PageIcon;
   crumbs: readonly HeaderCrumb[];
@@ -224,6 +227,7 @@ export function PageTitleRow({
   workspaceName,
   pageId,
   title,
+  fieldValue = title,
   database = false,
   icon,
   crumbs,
@@ -590,8 +594,8 @@ export function PageTitleRow({
               maxLength={500}
               aria-label={t(locale, "pageTitle")}
               aria-roledescription={t(locale, "pageTitleRoleDescription")}
-              value={title}
-              dir={titleDirection.dir}
+              value={fieldValue}
+              dir={contentDirProps(fieldValue).dir}
               readOnly={!canEdit}
               placeholder={t(locale, database ? "newDatabase" : "newPage")}
               rows={1}
@@ -686,6 +690,8 @@ export function PageTitle({
 }) {
   const router = useRouter();
   const workspacePages = useWorkspacePages();
+  const confirmTitle = useContext(ConfirmedPageTitle);
+  const deferredTitleRefresh = useRef(false);
   const [, startTransition] = useTransition();
   // A background document save skips route refresh. Keep the activity label
   // and block menu in step with the database, including on history return.
@@ -698,8 +704,11 @@ export function PageTitle({
   const defaultTitle = t(locale, database ? "newDatabase" : "untitled");
   const serverTitle = initialTitle === defaultTitle || initialTitle === t(locale, "untitled") ? "" : initialTitle;
   const [title, setTitle] = useState(serverTitle);
+  // Keep the last confirmed edit (even before its save finishes) in the
+  // breadcrumb, find index and print output. Only size the field to marked text.
+  const [markedTitle, setMarkedTitle] = useState<string | null>(null);
+  const fieldValue = markedTitle ?? title;
   const [titleWriter] = useState(() => pageTitleSave(initialTitle));
-  const titleComposing = useRef(false);
   const [autocorrect, setAutocorrect] = useState(false);
   const [icon, setIcon] = useState(initialIcon);
   const [cover, setCover] = useState(initialCover);
@@ -888,7 +897,7 @@ export function PageTitle({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [title, icon, cover]);
+  }, [fieldValue, icon, cover]);
 
   // Undo, redo, and edits in another window arrive as new server props.
   useEffect(() => setCover(initialCover), [initialCover]);
@@ -963,7 +972,7 @@ export function PageTitle({
     });
 
   const saveTitle = () => {
-    if (titleComposing.current) return Promise.resolve(false);
+    if (titleWriter.composing()) return Promise.resolve(false);
     if (!canEdit) return Promise.resolve(!titleWriter.dirty());
     if (!database && !title.trim()) {
       const name = titleWriter.current();
@@ -986,14 +995,24 @@ export function PageTitle({
       }
       savedRow({ rowId: pageId });
       recordPageUndo("Rename page", { title: previous }, { title: next });
-      refreshIfStaying(() => router.refresh());
+      if (localInfo && confirmTitle && titleRef.current === document.activeElement) {
+        confirmTitle(pageId, next);
+        deferredTitleRefresh.current = true;
+      } else {
+        deferredTitleRefresh.current = false;
+        refreshIfStaying(() => router.refresh());
+      }
       return true;
     };
     return titleWriter.save((previous, next) => localInfo
       ? saveInOrder(pageId, () => rename(previous, next))
       : rename(previous, next));
   };
-  useLayoutEffect(() => registerTitle(titleWriter, saveTitle));
+  // The registration spans a mounted field. Re-rendering during input
+  // must not be mistaken for a tab close or restart the idle timer.
+  const latestSaveTitle = useRef(saveTitle);
+  useLayoutEffect(() => { latestSaveTitle.current = saveTitle; });
+  useLayoutEffect(() => registerTitle(titleWriter, () => latestSaveTitle.current()), [titleWriter]);
   usePublishFindTitle(titleRef,title);
 
   const pickIcon = (next: string | null) => {
@@ -1299,6 +1318,7 @@ export function PageTitle({
         workspaceName={workspaceName}
         pageId={pageId}
         title={title}
+        fieldValue={fieldValue}
         icon={pageIcon}
         crumbs={crumbs}
         locked={locked}
@@ -1316,13 +1336,25 @@ export function PageTitle({
         h1Ref={h1Ref}
         titleRef={titleRef}
         onTitleChange={value => {
+          if (titleWriter.composing()) {
+            setMarkedTitle(value);
+            return;
+          }
+          setMarkedTitle(null);
           titleWriter.edit(database && !value.trim() ? defaultTitle : value);
           setTitle(value);
         }}
-        onTitleComposition={active => { titleComposing.current = active; }}
-        onTitleBlur={saveTitle}
+        onTitleComposition={titleWriter.composition}
+        onTitleBlur={() => {
+          void saveTitle().then(ok => {
+            if (ok && deferredTitleRefresh.current && titleRef.current !== document.activeElement) {
+              deferredTitleRefresh.current = false;
+              refreshIfStaying(() => router.refresh());
+            }
+          });
+        }}
         onTitleKeyDown={(event) => {
-          if (event.defaultPrevented || titleComposing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.defaultPrevented || titleWriter.composing() || event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "ArrowDown" && canEdit && !event.altKey && !event.ctrlKey && !event.shiftKey) {
             const field = event.currentTarget;
             // Keep normal cursor movement in a wrapped or multiline title.
